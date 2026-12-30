@@ -29,7 +29,7 @@ nol-git-file-layout-button {
   display: flex;
 }
 
-.line-ends {
+.format-note {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nol-space-2);
@@ -37,12 +37,12 @@ nol-git-file-layout-button {
   padding-block: 0.25rem;
 }
 
-.line-ends-text {
+.format-note-text {
   flex: 1 1 10rem;
   min-width: 0;
 }
 
-.line-ends-actions {
+.format-note-actions {
   display: flex;
   flex: none;
   gap: var(--nol-space-2);
@@ -309,7 +309,7 @@ nol-git-file-layout-button {
 /* The actions show on the place of the counts and the letter, which is at least as wide as they are, so the name never moves and nothing covers it. While a row
    shows its actions, its counts and letter are hidden whole, never cut; a screen reader still reads them. */
 :is(.file, .folder-row):is(:hover, :focus-within, .open):has(> .actions):not(:not(:hover, .open):has(> :is(.name, .folder):focus:not(:focus-visible)))
-  > .name > :is(.counts, .state) {
+  > .name :is(.counts, .state) {
   clip-path: inset(50%);
 }
 
@@ -342,6 +342,28 @@ nol-git-file-layout-button {
   white-space: nowrap;
 }
 
+/* The path and what else changed share one line while both fit; otherwise the second wraps below it, out of sight, and the path keeps the room. As in every row, the
+   path ends where the row's actions begin. */
+.words {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: var(--nol-space-2);
+  align-items: center;
+  min-width: 0;
+  height: 1lh;
+  overflow: clip;
+}
+
+.words > .path {
+  flex: 1 1 auto;
+  max-width: min(100%, 100% - var(--git-strip) + var(--nol-icon) + var(--nol-space-2));
+}
+
+.words > .format {
+  margin-inline-start: auto;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -357,7 +379,7 @@ nol-git-file-layout-button {
   text-align: end;
 }
 
-.counts + .state {
+:is(.counts, .words) ~ .state {
   flex: none;
   width: var(--nol-icon);
 }

@@ -46,7 +46,7 @@ export class GitDiscards {
     dialog.componentRef?.setInput("files", asked.files);
     dialog.componentRef?.setInput("everything", Object.isNull(asked.paths));
     dialog.componentRef?.setInput("newFiles", asked.newFiles);
-    dialog.componentRef?.setInput("lineEnds", asked.lineEnds);
+    dialog.componentRef?.setInput("formats", asked.formats);
     return new Promise(resolve => {
       dialog.componentInstance?.answered.subscribe(isDiscarded => {
         dialog.close();

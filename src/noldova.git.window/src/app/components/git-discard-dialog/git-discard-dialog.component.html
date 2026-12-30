@@ -6,9 +6,10 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-dialog [title]="lineEnds() ? resources.restoreLineEndsTitle : resources.discardTitle" (dismissed)="answered.emit(false)">
-  @if (lineEnds()) {
-    <p class="text">{{ resources.formatRestoreLineEnds(files() ?? 0, undoable()) }}</p>
+@let isRestore = formats().length > 0;
+<nol-dialog [title]="isRestore ? resources.formatRestoreTitle(files() ?? 0) : resources.discardTitle" (dismissed)="answered.emit(false)">
+  @if (isRestore) {
+    <p class="text">{{ resources.formatRestore(files() ?? 0, formats(), undoable()) }}</p>
   } @else if (everything()) {
     <p class="text">{{ resources.formatDiscardAll(files() ?? 0, newFiles(), undoable()) }}</p>
   } @else if (files(); as count) {
@@ -17,5 +18,5 @@ LICENSE file in the root directory of this source tree.
     <p class="text">{{ untracked() ? resources.formatDiscardUntracked(path(), undoable()) : resources.formatDiscardTracked(path(), undoable()) }}</p>
   }
   <button nol-button nolDialogAction="cancel" type="button" class="cancel" [variant]="secondary" (click)="answered.emit(false)">{{ resources.cancelLabel }}</button>
-  <button nol-button nolDialogAction="main" type="button" class="discard" (click)="answered.emit(true)">{{ lineEnds() ? resources.restoreLabel : resources.discardLabel }}</button>
+  <button nol-button nolDialogAction="main" type="button" class="discard" (click)="answered.emit(true)">{{ isRestore ? resources.restoreLabel : resources.discardLabel }}</button>
 </nol-dialog>

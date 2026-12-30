@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { LineCounts, LineEndChange } from "@noldova/git.protocol";
 
 import { Resources } from "../../resources.ts";
+import { GitFormatKind } from "../enums/git-format-kind.ts";
 
 // What a change did to a file besides its lines' text: its line ends, its byte order mark and its executable bit, each null when it stayed.
 export class GitFormatChange {
@@ -36,16 +37,20 @@ export class GitFormatChange {
     return isOnly && parts.length === 1 ? Resources.formatOnlyChange(parts.join("")) : parts.map(t => Resources.formatChangeSentence(t)).join(" ");
   }
 
-  // The words a row shows in the place of its counts when no line's text changed, or null when it has counts to show.
-  public static rowTextOf(counts: LineCounts | null, executable: boolean | null): string | null {
+  // What changed when no line's text did, which a row names in the place of its counts; none when it has counts to show.
+  public static kindsOf(counts: LineCounts | null, executable: boolean | null): readonly GitFormatKind[] {
     if (Object.isNull(counts) || counts.added > 0 || counts.removed > 0)
-      return null;
-    const words: readonly string[] = [
-      ...counts.lineEnds ? [Resources.lineEndsText] : [],
-      ...counts.byteOrderMark ? [Resources.byteOrderMarkText] : [],
-      ...Object.isNull(executable) ? [] : [Resources.executableText]
-    ];
+      return [];
 
-    return words.length === 0 ? null : words.join(Resources.wordsSeparator);
+    return [
+      ...counts.lineEnds ? [GitFormatKind.LineEnds] : [],
+      ...counts.byteOrderMark ? [GitFormatKind.ByteOrderMark] : [],
+      ...Object.isNull(executable) ? [] : [GitFormatKind.Executable]
+    ];
+  }
+
+  // The kinds that any of the lists holds, each once and always in the same order.
+  public static allOf(lists: readonly (readonly GitFormatKind[])[]): readonly GitFormatKind[] {
+    return Object.values(GitFormatKind).filter(t => lists.some(u => u.includes(t)));
   }
 }

@@ -18,6 +18,7 @@ import { ButtonComponent, ButtonVariant, DialogService, FileBadgeComponent, Icon
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitFileTone } from "../../enums/git-file-tone.ts";
+import type { GitFormatKind } from "../../enums/git-format-kind.ts";
 import type { IGitDiscardAsk } from "../../interfaces/i-git-discard-ask.ts";
 import { GitCodeSpan } from "../../models/git-code-span.ts";
 import { GitDiffRow } from "../../models/git-diff-row.ts";
@@ -25,6 +26,7 @@ import type { GitFileItem } from "../../models/git-file-item.ts";
 import { GitFileSegment } from "../../models/git-file-segment.ts";
 import type { GitFileGroup } from "../../models/git-file-group.ts";
 import type { GitFileRow } from "../../models/git-file-row.ts";
+import { GitFormatChange } from "../../models/git-format-change.ts";
 import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
@@ -92,7 +94,9 @@ export class GitFileGroupComponent {
   protected readonly rowPixels: Signal<number> = new GitRowSize(this.host, inject(DestroyRef)).pixels;
   protected readonly discardable: Signal<readonly GitFileRow[]> = computed(() => this.group().rows.filter(t => !t.isSubmodule));
   // The files of the Changes group whose only change is their line ends, also those a long list doesn't show.
-  protected readonly lineEndRows: Signal<readonly GitFileRow[]> = computed(() => GitFileGroupComponent.lineEndRowsOf(this.group().rows));
+  protected readonly formatRows: Signal<readonly GitFileRow[]> = computed(() => GitFileGroupComponent.formatRowsOf(this.group().rows));
+  protected readonly formatNote: Signal<string> = computed(() =>
+    Resources.formatOnlyKinds(this.formatRows().length, GitFileGroupComponent.formatsOf(this.formatRows())));
   protected readonly hiddenCount: Signal<number> = computed(() => this.group().rows.length - this.shownRows().length);
   protected readonly codes: Signal<ReadonlyMap<string, readonly (readonly GitCodeSpan[])[]>> = computed(() => {
     const open: ReadonlySet<string> = this.open();
@@ -158,8 +162,6 @@ export class GitFileGroupComponent {
 
   // How many characters a row shows between its name and its letter, without the counts' signs.
   protected detailCharactersOf(row: GitFileRow): number {
-    if (!Object.isNull(row.format))
-      return row.format.length;
     const counts: LineCounts | null = row.counts;
     return Object.isNull(counts) ? row.kind?.length ?? 0 : `${counts.added}${row.tone === GitFileTone.Untracked ? "" : counts.removed}`.length;
   }
@@ -225,16 +227,16 @@ export class GitFileGroupComponent {
   // Submodules are left out, as the runtime leaves them, and the discard is based on the status the dialog counted from, so one that moved is asked again.
   protected discardAllAsync(): Promise<void> {
     return this.askDiscardAsync(() => this.currentRows().filter(t => !t.isSubmodule),
-      rows => ({ paths: null, path: "", untracked: false, files: rows.length, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length, lineEnds: false }));
+      rows => ({ paths: null, path: "", untracked: false, files: rows.length, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length, formats: [] }));
   }
 
-  protected restoreLineEndsAsync(): Promise<void> {
-    return this.askDiscardAsync(() => GitFileGroupComponent.lineEndRowsOf(this.currentRows()),
-      rows => ({ ...GitFileGroupComponent.askOf("", rows, rows.length), lineEnds: true }));
+  protected restoreFormatsAsync(): Promise<void> {
+    return this.askDiscardAsync(() => GitFileGroupComponent.formatRowsOf(this.currentRows()),
+      rows => ({ ...GitFileGroupComponent.askOf("", rows, rows.length), formats: GitFileGroupComponent.formatsOf(rows) }));
   }
 
-  protected stageLineEnds(): void {
-    void this.state.stageAsync(this.lineEndRows().map(t => t.path));
+  protected stageFormats(): void {
+    void this.state.stageAsync(this.formatRows().map(t => t.path));
   }
 
   protected move(row: GitFileRow): void {
@@ -263,7 +265,7 @@ export class GitFileGroupComponent {
   }
 
   private static askOf(path: string, rows: readonly GitFileRow[], files: number | null): IGitDiscardAsk {
-    return { paths: rows.map(t => t.path), path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, newFiles: 0, lineEnds: false };
+    return { paths: rows.map(t => t.path), path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, newFiles: 0, formats: [] };
   }
 
   // The group's rows as the status reads now: a dialog asks again right after a read, before the group's input catches up.
@@ -314,8 +316,13 @@ export class GitFileGroupComponent {
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
   }
 
-  private static lineEndRowsOf(rows: readonly GitFileRow[]): readonly GitFileRow[] {
-    return rows.filter(t => t.group === GitFileGroupKind.Changes && t.isLineEndsOnly);
+  // The rows of files whose lines all read the same, each of which names what else changed.
+  private static formatRowsOf(rows: readonly GitFileRow[]): readonly GitFileRow[] {
+    return rows.filter(t => t.group === GitFileGroupKind.Changes && t.formats.length > 0);
+  }
+
+  private static formatsOf(rows: readonly GitFileRow[]): readonly GitFormatKind[] {
+    return GitFormatChange.allOf(rows.map(t => t.formats));
   }
 
   private static toggled<T>(current: ReadonlySet<T>, key: T): ReadonlySet<T> {

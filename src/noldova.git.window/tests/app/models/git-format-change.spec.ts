@@ -9,7 +9,9 @@
 import { LineCounts, LineEndChange } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
+import { GitFormatKind } from "../../../src/app/enums/git-format-kind.ts";
 import { GitFormatChange } from "../../../src/app/models/git-format-change.ts";
+import { Resources } from "../../../src/resources.ts";
 
 describe("GitFormatChange", () => {
   it.each([
@@ -34,11 +36,31 @@ describe("GitFormatChange", () => {
   });
 
   it("names a row's changes in the place of counts of zero, and leaves a row with counted lines, or with nothing to name, its counts", () => {
-    const textOf = (lineEnds: boolean, byteOrderMark: boolean, executable: boolean | null, added: number = 0, removed: number = 0): string | null =>
-      GitFormatChange.rowTextOf(new LineCounts(added, removed, undefined, lineEnds, byteOrderMark), executable);
+    const textOf = (lineEnds: boolean, byteOrderMark: boolean, executable: boolean | null, added: number = 0, removed: number = 0): string =>
+      Resources.formatKinds(GitFormatChange.kindsOf(new LineCounts(added, removed, undefined, lineEnds, byteOrderMark), executable));
 
     expect([textOf(true, false, null), textOf(false, true, null), textOf(false, false, true), textOf(false, false, false), textOf(true, true, true)])
       .toEqual(["line ends", "byte order mark", "executable bit", "executable bit", "line ends, byte order mark, executable bit"]);
-    expect([textOf(true, false, true, 1), textOf(true, false, null, 0, 1), textOf(false, false, null), GitFormatChange.rowTextOf(null, true)]).toEqual([null, null, null, null]);
+    expect([textOf(true, false, true, 1), textOf(true, false, null, 0, 1), textOf(false, false, null), GitFormatChange.kindsOf(null, true).join()]).toEqual(["", "", "", ""]);
+  });
+
+  it("names in one sentence, and in the question before putting them back, the kinds that any of the files changed in, and no other", () => {
+    const { LineEnds, ByteOrderMark, Executable } = GitFormatKind;
+    const kindsOf = (...rows: readonly (readonly GitFormatKind[])[]): readonly GitFormatKind[] => GitFormatChange.allOf(rows);
+    const cases: readonly (readonly [number, readonly GitFormatKind[]])[] = [
+      [5, kindsOf([LineEnds], [LineEnds])], [5, kindsOf([ByteOrderMark])], [5, kindsOf([Executable])], [6, kindsOf([ByteOrderMark], [LineEnds])],
+      [7, kindsOf([Executable], [LineEnds, ByteOrderMark])]
+    ];
+
+    expect(cases.map(([files, kinds]) => Resources.formatOnlyKinds(files, kinds))).toEqual([
+      "Only the line ends changed in five files.", "Only the byte order mark changed in five files.", "Only the executable bit changed in five files.",
+      "Only line ends or byte order marks changed in six files.", "Only line ends, byte order marks or executable bits changed in seven files."
+    ]);
+    expect([Resources.formatRestoreTitle(5), Resources.formatRestore(5, [LineEnds], false), Resources.formatRestore(6, [LineEnds, ByteOrderMark], false),
+      Resources.formatRestoreTitle(1), Resources.formatRestore(1, [LineEnds, ByteOrderMark], false)].map(t => t.replace(" This can't be undone.", ""))).toEqual([
+      "Restore five files?", "Five files in the working folder go back to what is staged. Only their line ends changed.",
+      "Six files in the working folder go back to what is staged. Only their line ends or byte order marks changed.",
+      "Restore one file?", "One file in the working folder goes back to what is staged. Only its line ends and byte order mark changed."
+    ]);
   });
 });

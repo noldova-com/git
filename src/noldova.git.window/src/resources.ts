@@ -15,6 +15,7 @@ import type { IconName } from "@noldova/ui.components.angular";
 import { GitPullRequestState } from "./app/enums/git-pull-request-state.ts";
 import { GitAgentState } from "./app/enums/git-agent-state.ts";
 import { GitFileGroupKind } from "./app/enums/git-file-group-kind.ts";
+import { GitFormatKind } from "./app/enums/git-format-kind.ts";
 import { GitHostFeature } from "./app/enums/git-host-feature.ts";
 import { GitHistoryAction } from "./app/enums/git-history-action.ts";
 import { GitFileLayout } from "./app/enums/git-file-layout.ts";
@@ -538,12 +539,32 @@ export class Resources {
     return `${change.charAt(0).toUpperCase()}${change.slice(1)}.`;
   }
 
-  public static formatLineEndFiles(files: number): string {
-    return `Only the line ends changed in ${Resources.formatFileCount(files)}.`;
+  public static formatKinds(kinds: readonly GitFormatKind[]): string {
+    return kinds.map(t => Resources.formatKindTexts[t]).join(Resources.wordsSeparator);
   }
 
-  public static formatRestoreLineEnds(files: number, undoable: boolean): string {
-    return `The line ends of ${Resources.formatFileCount(files)} in the working folder go back to what is staged. Nothing else changed in them. ${Resources.undoNoteOf(undoable)}`;
+  public static formatRowTooltip(path: string, change: string): string {
+    return `${path}: ${change}`;
+  }
+
+  // Several kinds are joined with "or", since each of the files changed in one of them at least.
+  public static formatOnlyKinds(files: number, kinds: readonly GitFormatKind[]): string {
+    const words: string = kinds.length === 1 ? `the ${Resources.formatKinds(kinds)}` : Resources.formatKindPlurals(kinds);
+    return `Only ${words} changed in ${Resources.formatFileCount(files)}.`;
+  }
+
+  public static formatRestoreTitle(files: number): string {
+    return `${Resources.restoreLabel} ${Resources.formatFileCount(files)}?`;
+  }
+
+  public static formatRestore(files: number, kinds: readonly GitFormatKind[], undoable: boolean): string {
+    const what: string = files === 1 ? `its ${Resources.formatKindNames.format(kinds.map(t => Resources.formatKindTexts[t]))}` : `their ${Resources.formatKindPlurals(kinds)}`;
+    return `${Resources.formatCountStart(files)} ${files === 1 ? "file" : "files"} in the working folder ${files === 1 ? "goes" : "go"} back to what is staged. Only ${what} changed. `
+      + Resources.undoNoteOf(undoable);
+  }
+
+  private static formatKindPlurals(kinds: readonly GitFormatKind[]): string {
+    return Resources.formatKindAlternatives.format(kinds.map(t => Resources.formatKindPluralTexts[t]));
   }
 
   // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
@@ -1313,14 +1334,22 @@ export class Resources {
   public static readonly markRemovedNote: string = "the byte order mark was removed";
   public static readonly executableAddedNote: string = "the executable bit was added";
   public static readonly executableRemovedNote: string = "the executable bit was removed";
-  public static readonly lineEndsText: string = "line ends";
-  public static readonly byteOrderMarkText: string = "byte order mark";
-  public static readonly executableText: string = "executable bit";
+  private static readonly formatKindTexts: Readonly<Record<GitFormatKind, string>> = {
+    [GitFormatKind.LineEnds]: "line ends",
+    [GitFormatKind.ByteOrderMark]: "byte order mark",
+    [GitFormatKind.Executable]: "executable bit"
+  };
+  private static readonly formatKindPluralTexts: Readonly<Record<GitFormatKind, string>> = {
+    [GitFormatKind.LineEnds]: "line ends",
+    [GitFormatKind.ByteOrderMark]: "byte order marks",
+    [GitFormatKind.Executable]: "executable bits"
+  };
+  private static readonly formatKindNames: Intl.ListFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
+  private static readonly formatKindAlternatives: Intl.ListFormat = new Intl.ListFormat("en-GB", { type: "disjunction" });
   public static readonly wordsSeparator: string = ", ";
-  // From how many files on the list says once that only their line ends changed.
-  public static readonly lineEndFilesNoted: number = 5;
+  // From how many files on the list says once that no line's text changed in them.
+  public static readonly formatFilesNoted: number = 5;
   public static readonly restoreLabel: string = "Restore";
-  public static readonly restoreLineEndsTitle: string = "Restore line ends?";
   public static readonly repositoryLeftNote: string =
     "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";

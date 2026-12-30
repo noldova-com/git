@@ -23,17 +23,20 @@ describe("GitFileGroupComponent with changed line ends", () => {
   const others: readonly StatusEntry[] = [
     GitFixtures.entry("besides.ts", FileState.Unmodified, FileState.Modified, new LineCounts(1, 1, undefined, true)),
     GitFixtures.entry("staged.ts", FileState.Modified, FileState.Unmodified, only),
-    new StatusEntry("run.sh", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, new LineCounts(0, 0), undefined, null, true)
+    GitFixtures.entry("real.ts", FileState.Unmodified, FileState.Modified, new LineCounts(3, 0)),
+    GitFixtures.entry("new.ts", FileState.Unmodified, FileState.Untracked, new LineCounts(0, 0))
   ];
+  const run: StatusEntry = new StatusEntry("run.sh", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, new LineCounts(0, 0), undefined, null, true);
+  const mark: StatusEntry = GitFixtures.entry("mark.ts", FileState.Unmodified, FileState.Modified, new LineCounts(0, 0, undefined, false, true));
   const dialogText = (): string => [".nol-dialog-title", ".text", ".discard"].map(t => document.querySelector(`nol-git-discard-dialog ${t}`)?.textContent?.trim() ?? "").join("|");
 
   it("marks a row whose only change is its line ends, byte order mark or executable bit in the place of its counts", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...five.slice(0, 1), ...others]).toJson() });
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...five.slice(0, 1), ...others.slice(0, 2), mark, run]).toJson() });
 
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".path, .counts")].map(u => u.textContent).join(" "))).toEqual([
-      "staged.ts line ends", "a.ts line ends", "besides.ts +1\u22121", "run.sh executable bit"
+      "staged.ts line ends", "a.ts line ends", "besides.ts +1\u22121", "mark.ts byte order mark", "run.sh executable bit"
     ]);
-    expect(view.all(".line-ends")).toEqual([]);
+    expect(view.all(".format-note")).toEqual([]);
   });
 
   it("says once from five such files on what they are, with both actions inside the group at its narrowest and its widest", async () => {
@@ -44,20 +47,41 @@ describe("GitFileGroupComponent with changed line ends", () => {
     const isInside = (width: string): readonly boolean[] => {
       group.style.width = width;
       const box: DOMRect = group.getBoundingClientRect();
-      return [".line-ends-text", ".restore-line-ends", ".stage-line-ends"].map(t => {
+      return [".format-note-text", ".restore-formats", ".stage-formats"].map(t => {
         const part: HTMLElement = GitFileRows.partOf(group, t);
         const inner: DOMRect = part.getBoundingClientRect();
         return inner.left >= box.left && inner.right <= box.right && part.scrollWidth <= part.offsetWidth;
       });
     };
 
-    expect(view.texts(".line-ends-text, .line-ends button")).toEqual(["Only the line ends changed in five files.", "Restore", "Stage"]);
+    expect(view.texts(".format-note-text, .format-note button")).toEqual(["Only the line ends changed in five files.", "Restore", "Stage"]);
     expect([isInside("14rem"), isInside("40rem")]).toEqual([[true, true, true], [true, true, true]]);
+  });
+
+  it("names every kind of change such files have, counts them all, and puts back or stages them and no other", async () => {
+    const files: readonly StatusEntry[] = [...five.slice(0, 3), mark, run];
+    const paths: readonly string[] = files.map(t => t.path);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson(), "git.stage": null, "git.discard": null,
+      "git.status": GitFixtures.status([...files, ...others]).toJson()
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const note: readonly string[] = view.texts(".format-note-text");
+    view.find(".restore-formats").click();
+    await view.untilAsync(() => dialogText() !== "||");
+    const question: string = dialogText();
+    await rows.answerDiscardAsync(".discard", [vi.spyOn(view.state, "discardAsync")]);
+    await rows.clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
+
+    expect(note).toEqual(["Only line ends, byte order marks or executable bits changed in five files."]);
+    expect(question).toBe("Restore five files?|Five files in the working folder go back to what is staged. Only their line ends, byte order marks or executable bits changed. "
+      + "A checkpoint is kept, so you can undo it.|Restore");
+    expect([view.requested("git.discard"), view.requested("git.stage")].map(t => t.map(u => Object(u).paths.toSorted()))).toEqual([[paths.toSorted()], [paths.toSorted()]]);
   });
 
   it("stages only those files", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.status": GitFixtures.status([...five, ...others]).toJson() });
-    await new GitFileRows(view).clickInGroupAsync(2, ".stage-line-ends", [vi.spyOn(view.state, "stageAsync")]);
+    await new GitFileRows(view).clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
 
     expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: five.map(t => t.path), basedOn: "f1", progress: expect.any(String) }]);
   });
@@ -81,24 +105,24 @@ describe("GitFileGroupComponent with changed line ends", () => {
       await view.state.refreshAsync();
     };
 
-    view.find(".restore-line-ends").click();
+    view.find(".restore-formats").click();
     const first: string = await askAsync();
     await rows.answerDiscardAsync(".cancel", writes);
     const cancelled: number = view.requested("git.discard").length;
-    view.find(".restore-line-ends").click();
+    view.find(".restore-formats").click();
     await askAsync();
     await moveAsync([...five, ended("f.ts"), ...others], "f2");
     await rows.answerDiscardAsync(".discard", writes);
     const again: string = await askAsync();
     await rows.answerDiscardAsync(".discard", writes);
-    view.find(".restore-line-ends").click();
+    view.find(".restore-formats").click();
     await askAsync();
     await moveAsync(others, "f3");
     await rows.answerDiscardAsync(".discard", writes);
 
     expect([first, again, cancelled]).toEqual([
-      "Restore line ends?|The line ends of five files in the working folder go back to what is staged. Nothing else changed in them. A checkpoint is kept, so you can undo it.|Restore",
-      "Restore line ends?|The line ends of six files in the working folder go back to what is staged. Nothing else changed in them. A checkpoint is kept, so you can undo it.|Restore", 0
+      "Restore five files?|Five files in the working folder go back to what is staged. Only their line ends changed. A checkpoint is kept, so you can undo it.|Restore",
+      "Restore six files?|Six files in the working folder go back to what is staged. Only their line ends changed. A checkpoint is kept, so you can undo it.|Restore", 0
     ]);
     const paths: readonly string[] = five.map(t => t.path);
     expect(view.requested("git.discard")).toEqual([["f1", paths], ["f2", [...paths, "f.ts"]], ["f2", [...paths, "f.ts"]]]
