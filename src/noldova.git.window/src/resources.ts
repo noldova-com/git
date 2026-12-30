@@ -814,7 +814,6 @@ export class Resources {
   public static readonly forcePushBranchField: string = "branch";
   public static readonly forcePushUpstreamField: string = "upstream";
   public static readonly pushMovedMessage: string = "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.";
-  public static readonly pushLeftMessage: string = "The Git view went to another repository before the push. The commit is made, and nothing was pushed.";
   public static readonly forcePushHeadField: string = "head";
   public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
@@ -1360,6 +1359,11 @@ export class Resources {
     return `Git couldn't read ${Resources.formatHistoryTitle(folder)}, so it can't ${verb} it. The Git view says why.`;
   }
 
+  public static formatPushLeft(folder: string): string {
+    return `The commit is made, but not pushed yet. ${Resources.formatShowRepositoryFirst(Resources.pushVerb, folder)}`;
+  }
+
+  public static readonly pushVerb: string = "push";
   public static readonly fetchVerb: string = "fetch";
   public static readonly forcePushVerb: string = "force push";
   public static formatForcePushText(branch: string, upstream: string, shortId: string): string {

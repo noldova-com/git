@@ -490,9 +490,13 @@ export class GitViewStateService {
       return Promise.resolve(false);
     const offer: GitForcePushOffer | null = GitForcePushOffer.of(folder, this.status());
     return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), (at, basedOn) => this.client.pushAsync(at, basedOn), false,
-      error => GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
-        ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), { [Resources.fetchFolderField]: folder }))
-        : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))]);
+      GitViewStateService.pushOffersOf(folder, offer));
+  }
+
+  private static pushOffersOf(folder: string, offer: GitForcePushOffer | null): (error: unknown) => readonly NotificationAction[] {
+    return error => GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
+      ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), { [Resources.fetchFolderField]: folder }))
+      : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))];
   }
 
   // Asks first, naming the branch, its upstream and the commit it leases, as the push-refused notification's Force push does.
@@ -525,10 +529,19 @@ export class GitViewStateService {
       (folder, basedOn) => this.client.unstageAllAsync(folder, basedOn));
   }
 
+  // Creates the branch in the repository the dialog named, also when the view shows another one by the time the person answers.
   public async newBranchAsync(): Promise<void> {
-    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(this.readFolder()));
-    if (!Object.isNull(name))
+    const folder: string | null = this.folder();
+    const basedOn: string | null = this.shownFingerprint();
+    if (Object.isNull(folder) || Object.isNull(basedOn))
+      return;
+    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(folder));
+    if (Object.isNull(name))
+      return;
+    if (this.folder() === folder)
       await this.createBranchAsync(name);
+    else
+      await this.tryWriteAsync(Resources.createBranchTitle, (at, based) => this.client.createBranchAsync(at, name, based), folder, basedOn, true, () => []);
   }
 
   public async forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
@@ -635,21 +648,35 @@ export class GitViewStateService {
     if (isSameOpen)
       this.endAmending();
     this.dropCommitted(from, message, isSameOpen);
-    if (!isSameOpen || this.folder() !== from) {
-      if (pushes)
-        await this.notices.warnAsync(this.titleOf(Resources.pushLabel, from), Resources.pushLeftMessage);
-      return false;
-    }
-    if (pushes) {
-      const after = this.status();
-      if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
-        || head === before.head || after?.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
-        || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
-        await this.notices.warnAsync(Resources.pushLabel, Resources.pushMovedMessage);
-      else
-        await this.pushAsync();
-    }
-    return true;
+    const isShown: boolean = isSameOpen && this.folder() === from;
+    if (pushes && !Object.isNull(from))
+      await this.pushCommittedAsync(from, before, head, isShown);
+    return isShown;
+  }
+
+  // Pushes the commit just made in the repository it was made in, also once the view shows another one, which its status and lists then stay out of.
+  private async pushCommittedAsync(folder: string, before: GitStatus | null, head: string | null, isShown: boolean): Promise<void> {
+    const title: string = Resources.formatRepositoryAction(Resources.pushLabel, folder);
+    let after: GitStatus | null = this.status();
+    if (!isShown)
+      try {
+        after = await this.client.statusAsync(folder);
+      }
+      catch (error) {
+        if (!GitRuntimeClient.isFailure(error))
+          throw error;
+        await this.notices.warnAsync(title, Resources.formatPushLeft(folder));
+        return;
+      }
+    if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
+      || head === before.head || Object.isNull(after) || after.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
+      || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
+      await this.notices.warnAsync(isShown ? Resources.pushLabel : title, Resources.pushMovedMessage);
+    else if (isShown)
+      await this.pushAsync();
+    else
+      await this.tryWriteAsync(title, (at, basedOn) => this.client.pushAsync(at, basedOn), folder, after.fingerprint, true,
+        GitViewStateService.pushOffersOf(folder, GitForcePushOffer.of(folder, after)));
   }
 
   public async commitAndPushAsync(message: string): Promise<void> {
