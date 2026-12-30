@@ -182,6 +182,7 @@ describe("The module's own git commands", () => {
     await repository.runGitAsync(["switch", "--quiet", "main"]);
     await repository.writeAsync("merged.txt", "main\n");
     await repository.runGitAsync(["commit", "--quiet", "-am", "Main"]);
+    await repository.runGitAsync(["remote", "add", "origin", path.join(repository.root, "remote.git")]);
     const signature = ["gpgsig -----BEGIN PGP SIGNATURE-----", " ", " none", " -----END PGP SIGNATURE-----"].join("\n");
     const signed = (await repository.runGitAsync(["cat-file", "commit", "HEAD"])).replace(/^committer .*$/mv, t => `${t}\n${signature}`);
     await repository.runGitAsync(["reset", "--quiet", "--soft", (await repository.runGitAsync(["hash-object", "-t", "commit", "-w", "--stdin"], signed)).trim()]);

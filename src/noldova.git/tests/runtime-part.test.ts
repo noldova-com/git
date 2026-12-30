@@ -251,6 +251,7 @@ describe("RuntimePart", () => {
       GitNames.commitSignatureMethod,
       GitNames.commitSigningMethod,
       GitNames.pullHooksMethod,
+      GitNames.pushDestinationMethod,
       GitNames.avatarMethod,
       GitNames.scanRepositoriesMethod,
       GitNames.conflictMethod,
@@ -487,18 +488,6 @@ describe("RuntimePart", () => {
     await chmod(hook, 0o755);
 
     assert.deepEqual(await callAsync(GitNames.pullHooksMethod, { folder: repository.folder }), { hooks: ["post-merge"] });
-  });
-
-  it("registers git.pushDestination, whose mark git.push refuses once the remote's push address changed", async () => {
-    await repository.runGitAsync(["remote", "add", "origin", "https://example.com/team/one.git"]);
-    const readAsync = async (): Promise<string> => GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder: repository.folder, remote: "origin" })).id;
-    const destination = await readAsync();
-    await repository.runGitAsync(["remote", "set-url", "--push", "origin", "https://example.com/team/two.git"]);
-    const { fingerprint } = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
-
-    assert.notEqual(await readAsync(), destination);
-    await assert.rejects(callFromAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: fingerprint, destination }, 2), (error: unknown) =>
-      error instanceof MethodFailureException && error.message.startsWith("The address this repository pushes to changed"));
   });
 
   it("says when a window starts watching a repository which file an earlier run's save left cut short", async () => {
@@ -1505,6 +1494,32 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
 
       assert.equal((await repository.runGitAsync(["-C", remote, "log", "-1", "--format=%s"])).trim(), "Ahead");
+    });
+
+    it("answers git.pushDestination with a mark that git.push refuses once the remote's push address changed", async () => {
+      const remote = path.join(repository.root, "remote.git");
+      const other = path.join(repository.root, "other.git");
+      await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, remote]);
+      await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, other]);
+      await repository.runGitAsync(["remote", "add", "origin", remote]);
+      await repository.runGitAsync(["fetch", "--quiet", "origin"]);
+      await repository.runGitAsync(["branch", "--quiet", "--set-upstream-to=origin/main"]);
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Ahead"]);
+      const readAsync = async (): Promise<string> =>
+        GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder: repository.folder, remote: "origin" })).id;
+      const subjectAsync = async (folder: string): Promise<string> => (await repository.runGitAsync(["-C", folder, "log", "-1", "--format=%s"])).trim();
+      const before = await subjectAsync(other);
+      const destination = await readAsync();
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", other]);
+      const moved = await readAsync();
+
+      await assert.rejects(writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync(), destination }), (error: unknown) =>
+        error instanceof MethodFailureException && error.failure.message.startsWith("The address this repository pushes to changed"));
+      const refused = [await subjectAsync(remote), await subjectAsync(other)];
+      await writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync(), destination: moved });
+
+      assert.notEqual(moved, destination);
+      assert.deepEqual([refused, await subjectAsync(remote), await subjectAsync(other)], [[before, before], before, "Ahead"]);
     });
 
     it("stashes the folder's changes with their message for a person's click", async () => {
