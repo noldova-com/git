@@ -191,6 +191,102 @@ describe("GitFolder", () => {
       .toEqual([true, "/work/site", [], null, "/second"]);
   });
 
+  it("shows the repository of the app's page that comes to the front while a history of another one stays open, there and back, and keeps none of either while no page has one", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const roots: WritableSignal<readonly string[]> = signal(["/work/alpha"]);
+    unregisters.push(GitFolder.provideRoots(scans.context, roots, signal(null)));
+    const active: WritableSignal<boolean> = signal(false);
+    unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+    const seen: (string | null)[] = [];
+    const showAsync = async (isHistory: boolean, shown: readonly string[]): Promise<void> => {
+      active.set(isHistory);
+      roots.set(shown);
+      seen.push(GitFolder.folder());
+      for (const root of isHistory ? [] : shown)
+        await scans.answerAsync(root, new GitRepositoryScan(ScanEnd.Repository, [root]));
+      seen.push(GitFolder.folder());
+    };
+
+    GitFolder.folder();
+    await scans.answerAsync("/work/alpha", new GitRepositoryScan(ScanEnd.Repository, ["/work/alpha"]));
+    await showAsync(true, []);
+    await showAsync(false, []);
+    await showAsync(true, []);
+    await showAsync(false, ["/work/beta"]);
+    await showAsync(false, []);
+    await showAsync(true, []);
+    await showAsync(false, ["/work/beta"]);
+
+    expect(seen).toEqual(["/work/alpha", "/work/alpha", "/work/alpha", "/work/alpha", "/work/alpha", "/work/alpha", null, "/work/beta", null, null, "/work/alpha", "/work/alpha",
+      null, "/work/beta"]);
+  });
+
+  it("puts the Git document in front ahead of the app's page beside it, and that page's repository ahead once the document leaves the front", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    unregisters.push(GitFolder.provideRoots(scans.context, signal(["/work/beta"]), signal(null)));
+    const active: WritableSignal<boolean> = signal(false);
+    unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+    GitFolder.folder();
+    await scans.answerAsync("/work/beta", new GitRepositoryScan(ScanEnd.Repository, ["/work/beta"]));
+    const seen: (string | null)[] = [GitFolder.folder()];
+    active.set(true);
+    seen.push(GitFolder.folder());
+    active.set(false);
+    seen.push(GitFolder.folder());
+
+    expect(seen).toEqual(["/work/beta", "/work/alpha", "/work/beta"]);
+  });
+
+  it.each([["the repository itself", "/work/alpha", "/work/alpha"], ["a folder in it", "/work/alpha/src", "/work/alpha"], ["a folder around it", "/work", "/work/alpha"],
+    ["a folder whose name starts the same", "/work/alpha-2", null], ["another folder", "/work/beta", null]] as const)(
+    "keeps a history's repository while the root of the app's page is looked through only when that root may hold it: %s", async (_name, root, meanwhile) => {
+      const scans: GitRootScans = new GitRootScans();
+      const roots: WritableSignal<readonly string[]> = signal([]);
+      unregisters.push(GitFolder.provideRoots(scans.context, roots, signal(null)));
+      const active: WritableSignal<boolean> = signal(true);
+      unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+      GitFolder.folder();
+      active.set(false);
+      roots.set([root]);
+      const waiting: string | null = GitFolder.folder();
+      await scans.answerAsync(root, new GitRepositoryScan(ScanEnd.Repository, ["/work/found"]));
+
+      expect([waiting, GitFolder.folder()]).toEqual([meanwhile, "/work/found"]);
+    });
+
+  it("keeps the folder a diff was opened from ahead of an older history's while that diff has yet to show", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const roots: WritableSignal<readonly string[]> = signal(["/work/beta"]);
+    unregisters.push(GitFolder.provideRoots(scans.context, roots, signal("/work/beta")));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+    GitFolder.folder();
+    active.set(false);
+    const chosen: string | null = GitFolder.folder();
+    GitFolder.expectDocument();
+    roots.set([]);
+    const opening: string | null = GitFolder.folder();
+    GitFolder.expectNoDocument();
+
+    expect([chosen, opening]).toEqual(["/work/beta", "/work/beta"]);
+  });
+
+  it("knows the repositories it has shown, those of the roots and those of open Git documents, each once, and forgets those shown for a removed provider", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work"]), signal(null));
+    unregisters.push(remove);
+    GitFolder.known();
+    await scans.answerAsync("/work", new GitRepositoryScan(ScanEnd.Complete, ["/work/alpha", "/work/beta"]));
+    const active: WritableSignal<boolean> = signal(true);
+    const release: () => void = GitFolder.follow(signal("/home/gamma"), active);
+    const open: readonly string[] = GitFolder.known().toSorted();
+    release();
+    const closed: readonly string[] = GitFolder.known().toSorted();
+    remove();
+
+    expect([open, closed, GitFolder.known()]).toEqual([["/home/gamma", "/work/alpha", "/work/beta"], ["/home/gamma", "/work/alpha", "/work/beta"], []]);
+  });
+
   it("logs no failure from a scan that ends after its roots were removed", async () => {
     const scans: GitRootScans = new GitRootScans();
     const remove: () => void = GitFolder.provideRoots(scans.context, signal(["/work/site"]), signal(null));

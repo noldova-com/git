@@ -13,6 +13,7 @@ import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
 import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts";
 import { Resources } from "../../resources.ts";
+import { GitFolderKeys } from "./git-folder-keys.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 
 export class GitFolderRoots implements IGitFolderProvider {
@@ -28,6 +29,8 @@ export class GitFolderRoots implements IGitFolderProvider {
   private readonly waiting: string[] = [];
   private readonly scanning: Set<string> = new Set();
   private readonly answered: WritableSignal<number> = signal(0);
+  // Whether there are roots and every one of them was looked through.
+  public readonly isListed: Signal<boolean>;
   private readonly settled: Signal<boolean>;
   private wanted: ReadonlySet<string> = new Set();
   private isStopped: boolean = false;
@@ -47,7 +50,19 @@ export class GitFolderRoots implements IGitFolderProvider {
       this.answered();
       return this.roots().every(t => this.found.has(t));
     });
+    this.isListed = computed(() => this.hasRoots() && this.settled());
     this.folder = computed(() => this.folderOf(this.repositories(), this.chosen()));
+  }
+
+  public hasRoots(): boolean {
+    return this.roots().length > 0;
+  }
+
+  // Whether a root may give the repository once it is looked through: one of the two is in the other.
+  public mayHold(repository: string): boolean {
+    const key: string = GitFolderKeys.ofWindow.keyOf(repository);
+    return this.roots().map(t => GitFolderKeys.ofWindow.keyOf(t))
+      .some(t => t === key || t.startsWith(`${key}${Resources.slash}`) || key.startsWith(`${t}${Resources.slash}`));
   }
 
   public choose(folder: string): void {

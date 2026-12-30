@@ -81,6 +81,12 @@
   justify-content: flex-end;
 }
 
+.repository {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .signing,
 .hint {
   color: var(--nol-text-muted);

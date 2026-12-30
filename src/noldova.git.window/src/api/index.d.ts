@@ -876,6 +876,8 @@ export declare class GitFolder {
    * as it does with {@link GitFolder.provide}. The view shows the chosen repository, or else the first; while a root is still being looked through, it
    * waits for it rather than show a later root's repository first, and keeps a chosen repository it hasn't found yet. A root left out of `roots` drops
    * its repositories, and a chosen one among them falls back to the first. With no repository at all, the view shows the first root.
+   * Give the roots of the page in view and none while no such page is: while there are roots, their repository is shown unless a Git document is in front, and
+   * a Git document that was in front before keeps its repository in the view only while there are none.
    * @param context The window part's context, which logs a folder the view refuses or a root that couldn't be looked through.
    * @param roots The roots, each an absolute path of at most 4096 characters; an app adds or drops a root by giving a new list.
    * @param chosen The folder of the repository the person picked, or `null` for none; the picker sets it, and the app may keep it, such as across a

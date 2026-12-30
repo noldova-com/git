@@ -25,11 +25,14 @@ LICENSE file in the root directory of this source tree.
     <span class="signing">{{ note }}</span>
   }
 </div>
+@if (repository(); as name) {
+  <p class="repository" [id]="repositoryId" [nolTooltip]="state.folder() ?? ''">{{ resources.formatCommitsTo(name) }}</p>
+}
 <div class="actions">
   @if (canPush()) {
-    <button nol-button type="button" class="commit-push" [variant]="secondary" [disabled]="!canCommit()" (click)="commitAndPush()">{{ resources.commitAndPushLabel }}</button>
+    <button nol-button type="button" class="commit-push" [attr.aria-describedby]="repository() ? repositoryId : null" [variant]="secondary" [disabled]="!canCommit()" (click)="commitAndPush()">{{ resources.commitAndPushLabel }}</button>
   }
-  <button nol-button type="button" class="commit" [disabled]="!canCommit()" (click)="commit()">{{ label() }}</button>
+  <button nol-button type="button" class="commit" [attr.aria-describedby]="repository() ? repositoryId : null" [disabled]="!canCommit()" (click)="commit()">{{ label() }}</button>
 </div>
 @if (hint(); as hint) {
   <span class="hint">{{ hint }}</span>
