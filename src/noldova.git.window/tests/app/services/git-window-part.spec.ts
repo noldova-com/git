@@ -43,6 +43,7 @@ import { GitViewOptions } from "../../../src/app/services/git-view-options.ts";
 import { GitWindowPart } from "../../../src/app/services/git-window-part.ts";
 import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
+import { Wait } from "../../fixtures/wait.fixture.ts";
 import { Resources } from "../../../src/resources.ts";
 import menus from "../../../../noldova.git/menus.json" with { type: "json" };
 import manifest from "../../../../noldova.git/module.json" with { type: "json" };
@@ -59,6 +60,7 @@ describe("GitWindowPart", () => {
   it("reconnects only while it is active", async () => {
     const part: GitWindowPart = new GitWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
@@ -87,7 +89,7 @@ describe("GitWindowPart", () => {
     expect(answers).toEqual([false, true, true, false, false]);
     expect(offers).toEqual([true, false]);
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
-    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "registerDocument", "registerDocument", "registerDocument", "registerView",
+    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "listOpenDocumentsAsync", "registerDocument", "registerDocument", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
       "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "requestAsync", "provideUndo", "onEvent"]);
@@ -96,6 +98,7 @@ describe("GitWindowPart", () => {
 
   it("registers only the views, documents and commands its module declares, every one of them but the Commit document, which the Commit view stands for, and Across repositories as a document and no longer as a view, so the app keeps a saved layout's old dock tab of it hidden", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: string[] = [];
     const documents: string[] = [];
@@ -169,6 +172,7 @@ describe("GitWindowPart", () => {
     GitViewOptions.parts.set([GitPart.History]);
     onTestFinished(() => GitViewOptions.parts.set(null));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: string[] = [];
     const documents: string[] = [];
@@ -210,6 +214,7 @@ describe("GitWindowPart", () => {
     GitViewOptions.parts.set([GitPart.View, GitPart.Commit]);
     onTestFinished(() => GitViewOptions.parts.set(null));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: string[] = [];
     const documents: string[] = [];
@@ -242,6 +247,7 @@ describe("GitWindowPart", () => {
   it("gives the Git view Gravatar's pictures as the fallback while it is active", async () => {
     const part: GitWindowPart = new GitWindowPart();
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     GitFixtures.answerWith(context, { "git.avatar": { image: "data:image/png;base64,QQ==" } });
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
@@ -257,6 +263,7 @@ describe("GitWindowPart", () => {
 
   it("registers the Git view in the right dock's first group at order 20, shown by default, with no padding, loading the view's component", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -286,6 +293,7 @@ describe("GitWindowPart", () => {
 
   it("registers the repository view in the left dock's first group at order 20, after the Workspaces view, shown by default, with no padding, loading its component", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -314,6 +322,7 @@ describe("GitWindowPart", () => {
 
   it("registers the Workspaces view in the left dock's first group at order 10, first, shown by default, with no padding, loading its component", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -342,6 +351,7 @@ describe("GitWindowPart", () => {
 
   it("registers the command log as a view with an instance per repository, in the bottom dock's first group at order 20, hidden by default, with the app's padding for a docked view, as other views have, loading its component", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -370,6 +380,7 @@ describe("GitWindowPart", () => {
 
   it("registers the Commit view with one instance, in the right dock's first group at order 45, hidden by default, with no padding, loading its component, and follows its closing", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -399,6 +410,7 @@ describe("GitWindowPart", () => {
 
   it("registers the Conflict view with one instance, in the right dock's first group at order 50, hidden by default, with no padding, loading its component, and follows its closing", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -428,6 +440,7 @@ describe("GitWindowPart", () => {
 
   it("registers the Rebase preview view with one instance, in the right dock's first group after the Conflict view, hidden by default, with no padding, loading its component, and follows its closing", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const views: ViewContribution[] = [];
     context.answer("registerView", t => {
@@ -465,6 +478,7 @@ describe("GitWindowPart", () => {
       GitAddRequests.clear();
     });
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     const commands: CommandContribution[] = [];
     context.allow("provideUndo");
     context.allow("registerView");
@@ -496,6 +510,7 @@ describe("GitWindowPart", () => {
 
   it("registers Across repositories as a document in the middle, with no padding, loading its component, and a command, which the View menu runs, that opens its one tab, showing the open tab again rather than a second", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const documents: DocumentContribution[] = [];
     const commands: CommandContribution[] = [];
@@ -533,6 +548,7 @@ describe("GitWindowPart", () => {
 
   it("opens a repository's command log as the log view's instance, reopens the logs left open when it activates again, and forgets one the person closes", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const commands: CommandContribution[] = [];
     context.allow("registerView");
@@ -617,10 +633,32 @@ describe("GitWindowPart", () => {
     expect(await command?.runAsync({ folder: "/home/kim/site" })).toBeNull();
     expect(context.callsOf("openDocument")).toEqual([
       ["git.conflicts", "/home/kim/site/", "Conflicts: site"],
-      ["git.history", "C:\\Repos\\commitline", "commitline"],
-      ["git.history", "/home/kim/site", "site"]
+      ["git.history", "C:\\Repos\\commitline", "Git: commitline", { imageGlyph: "account_tree" }],
+      ["git.history", "/home/kim/site", "Git: site", { imageGlyph: "account_tree" }]
     ]);
     expect(GitRecentRepositories.recent()).toEqual(["/work/project"]);
+  });
+
+  it("gives each history tab the window restored Git's name and icon, without its activation waiting for the window to list them", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+    let list: (folders: readonly string[]) => void = () => undefined;
+    const listed: Promise<readonly string[]> = new Promise(resolve => {
+      list = resolve;
+    });
+    context.answer("listOpenDocumentsAsync", async name => name === "git.history" ? await listed : []);
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+
+    const before: number = context.callsOf("updateDocument").length;
+    list(["C:\\Repos\\commitline", "/home/kim/site"]);
+    await Wait.until(() => context.callsOf("updateDocument").length === 2);
+
+    expect([before, context.callsOf("updateDocument"), context.callsOf("openDocument")]).toEqual([0, [
+      ["git.history", "C:\\Repos\\commitline", { title: "Git: commitline", imageGlyph: "account_tree" }],
+      ["git.history", "/home/kim/site", { title: "Git: site", imageGlyph: "account_tree" }]
+    ], []]);
   });
 
   it("reads the workspaces, the repositories opened lately and the rebase targets, and registers the workspace page and a command that opens a workspace's page or the open repositories'", async () => {
@@ -634,6 +672,7 @@ describe("GitWindowPart", () => {
       GitRebasing.restore();
     });
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const documents: DocumentContribution[] = [];
     const commands: CommandContribution[] = [];
@@ -677,6 +716,7 @@ describe("GitWindowPart", () => {
 
   it("registers the branch's and the fetch's status-bar items at the start and the command's at the end, hidden until the Git panel shows a repository, and lets them go when it deactivates", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const items: StatusBarItem[] = [];
     context.allow("registerView");
@@ -718,6 +758,7 @@ describe("GitWindowPart", () => {
 
   it("refuses to open the history without a folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const commands: CommandContribution[] = [];
     context.allow("registerView");
@@ -744,6 +785,7 @@ describe("GitWindowPart", () => {
 
   it("registers Accounts and hosts, the Settings page its module declares, loading the accounts' component", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const pages: SettingsPageContribution[] = [];
     context.allow("registerView");
@@ -770,6 +812,7 @@ describe("GitWindowPart", () => {
 
   it("gives Settings search a row for each host's account while it is active, following the hosts, and none once it deactivates", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
     context.allow("provideUndo");
     const host: FakeWindowPartContext = new FakeWindowPartContext();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));

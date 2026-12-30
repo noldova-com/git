@@ -68,7 +68,7 @@ describe("GitWorkspacePages", () => {
 
     await GitWorkspacePages.openRepositoryAsync(context, "/work/site");
 
-    expect([context.callsOf("openDocument"), GitRecentRepositories.recent().slice(0, 2)]).toEqual([[["git.history", "/work/site", "site"]], ["/work/api", "/work/site"]]);
+    expect([context.callsOf("openDocument"), GitRecentRepositories.recent().slice(0, 2)]).toEqual([[["git.history", "/work/site", "Git: site", { imageGlyph: "account_tree" }]], ["/work/api", "/work/site"]]);
   });
 
   it("opens one tab per repository whatever the folder's separators, trailing separators or, where the system ignores it, letter case", async () => {
@@ -83,13 +83,13 @@ describe("GitWorkspacePages", () => {
     await GitWorkspacePages.openRepositoryAsync(context, "//");
 
     expect(context.callsOf("openDocument")).toEqual([
-      ["git.history", "C:\\Work\\Site", "Site"],
-      ["git.history", "C:\\Work\\Site", "Site"],
-      ["git.history", "C:\\Work\\Site", "Site"],
-      ignoresCase ? ["git.history", "C:\\Work\\Site", "Site"] : ["git.history", "c:\\work\\site", "site"],
-      ["git.history", "/work/api", "api"],
-      ["git.history", "D:\\", "D:"],
-      ["git.history", "/", "History"]
+      ["git.history", "C:\\Work\\Site", "Git: Site", { imageGlyph: "account_tree" }],
+      ["git.history", "C:\\Work\\Site", "Git: Site", { imageGlyph: "account_tree" }],
+      ["git.history", "C:\\Work\\Site", "Git: Site", { imageGlyph: "account_tree" }],
+      ignoresCase ? ["git.history", "C:\\Work\\Site", "Git: Site", { imageGlyph: "account_tree" }] : ["git.history", "c:\\work\\site", "Git: site", { imageGlyph: "account_tree" }],
+      ["git.history", "/work/api", "Git: api", { imageGlyph: "account_tree" }],
+      ["git.history", "D:\\", "Git: D:", { imageGlyph: "account_tree" }],
+      ["git.history", "/", "Git: History", { imageGlyph: "account_tree" }]
     ]);
   });
 
@@ -107,7 +107,7 @@ describe("GitWorkspacePages", () => {
     await expect(GitWorkspacePages.openRepositoryAsync(context, "/work/site")).rejects.toThrow("The part deactivated.");
     await GitWorkspacePages.openRepositoryAsync(context, "/work/site/");
 
-    expect(context.callsOf("openDocument")).toEqual([["git.history", "/work/site", "site"]]);
+    expect(context.callsOf("openDocument")).toEqual([["git.history", "/work/site", "Git: site", { imageGlyph: "account_tree" }]]);
   });
 
   it("hands a failed open from a page's click to the page's error handler, and opens nothing", async () => {
@@ -123,5 +123,22 @@ describe("GitWorkspacePages", () => {
     await Wait.until(() => errors.handled.length === 1);
 
     expect([errors.handled, context.callsOf("openDocument")]).toEqual([[failure], []]);
+  });
+
+  it("changes no restored tab when the window can't list them, and logs why when listing them fails", async () => {
+    const withdrawn: FakeWindowPartContext = new FakeWindowPartContext();
+    withdrawn.answer("listOpenDocumentsAsync", async () => null);
+    const failing: FakeWindowPartContext = new FakeWindowPartContext();
+    failing.answer("listOpenDocumentsAsync", async () => {
+      throw new Error("The part deactivated.");
+    });
+
+    GitWorkspacePages.labelRestored(withdrawn);
+    GitWorkspacePages.labelRestored(failing);
+    await Wait.until(() => failing.callsOf("log").length === 1);
+
+    expect([failing.callsOf("log"), failing.callsOf("updateDocument"), withdrawn.callsOf("log"), withdrawn.callsOf("updateDocument")]).toEqual([
+      [["The restored history tabs couldn't be given Git's name and icon: Error: The part deactivated."]], [], [], []
+    ]);
   });
 });

@@ -85,6 +85,7 @@ export class GitWindowPart implements IWindowPart {
     if (takesHistory) {
       context.registerDocument(new DocumentContribution(Resources.historyDocumentName,
         () => import("../components/git-history/git-history.component.ts").then(t => t.GitHistoryComponent), ContentPadding.None));
+      GitWorkspacePages.labelRestored(context);
     }
     if (takesHistory && !takesCommit) {
       context.registerDocument(new DocumentContribution(Resources.commitDocumentName,

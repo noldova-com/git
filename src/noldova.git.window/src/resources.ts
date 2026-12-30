@@ -917,6 +917,14 @@ export class Resources {
     return name.length === 0 ? Resources.historyTitleFallback : name;
   }
 
+  public static formatHistoryTabTitle(folder: string): string {
+    return `${Resources.viewTitle}: ${Resources.formatHistoryTitle(folder)}`;
+  }
+
+  public static formatHistoryTabsUnlabeled(reason: string): string {
+    return `The restored history tabs couldn't be given Git's name and icon: ${reason}`;
+  }
+
   public static formatParentFolder(folder: string): string {
     return folder.replace(/[\\/]+$/u, "").replace(/[\\/]+[^\\/]*$/u, "");
   }
