@@ -33,7 +33,8 @@ export class GitDiscards {
       return isDiscarded && !await state.hasLeftAsync(target.folder, Resources.discardLabel) ? true : null;
     }, async target => {
       const outcome: GitDiscardOutcome = await (Object.isNull(asked.paths) ? state.discardAllAsync(target) : state.discardAsync(asked.paths, target));
-      if (outcome === GitDiscardOutcome.Moved)
+      // What the question says of the files' lines has to be counted anew first.
+      if (outcome === GitDiscardOutcome.Moved && (asked.formats.length === 0 || await state.isRecountedAsync(target.folder, Resources.restoreLabel)))
         await GitDiscards.askAsync(state, dialogs, read, target.folder);
     });
   }

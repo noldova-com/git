@@ -26,8 +26,8 @@ LICENSE file in the root directory of this source tree.
     <div class="format-note">
       <span class="format-note-text">{{ formatNote() }}</span>
       <span class="format-note-actions">
-        <button nol-button type="button" class="restore-formats" [variant]="secondary" [disabled]="state.busy()" (click)="restoreFormatsAsync()">{{ resources.restoreLabel }}</button>
-        <button nol-button type="button" class="stage-formats" [variant]="secondary" [disabled]="state.busy()" (click)="stageFormats()">{{ resources.stageLabel }}</button>
+        <button nol-button type="button" class="restore-formats" [variant]="secondary" [disabled]="state.busy() || !state.isCounted()" (click)="restoreFormatsAsync()">{{ resources.restoreLabel }}</button>
+        <button nol-button type="button" class="stage-formats" [variant]="secondary" [disabled]="state.busy() || !state.isCounted()" (click)="stageFormats()">{{ resources.stageLabel }}</button>
       </span>
     </div>
   }

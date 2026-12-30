@@ -1350,6 +1350,7 @@ export class Resources {
   // From how many files on the list says once that no line's text changed in them.
   public static readonly formatFilesNoted: number = 5;
   public static readonly restoreLabel: string = "Restore";
+  public static readonly recountFailedMessage: string = "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.";
   public static readonly repositoryLeftNote: string =
     "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";

@@ -30,6 +30,43 @@ describe("GitFileGroupComponent with changed line endings", () => {
   const mark: StatusEntry = GitFixtures.entry("mark.ts", FileState.Unmodified, FileState.Modified, new LineCounts(0, 0, undefined, false, true));
   const dialogText = (): string => [".nol-dialog-title", ".text", ".discard"].map(t => document.querySelector(`nol-git-discard-dialog ${t}`)?.textContent?.trim() ?? "").join("|");
 
+  const isOff = (view: GitViewFixture): readonly boolean[] => [".restore-formats", ".stage-formats"].map(t => view.find(t).matches(":disabled"));
+  const pressAsync = async (view: GitViewFixture, button: string): Promise<void> => {
+    await view.untilAsync(() => !view.find(button).matches(":disabled"));
+    view.find(button).click();
+  };
+
+  // Six such files, of which the first gets real text once `edit` is called. The next counted read then waits for `counts`, and fails when that asks for it.
+  const renderEditedAsync = async (counts: Promise<boolean>): Promise<readonly [GitViewFixture, () => void]> => {
+    let isEdited: boolean = false;
+    const files: readonly StatusEntry[] = [...five, ended("f.ts")];
+    const edited: StatusEntry = GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified, new LineCounts(1, 1, undefined, true));
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status(files).toJson() });
+    await view.untilAsync(() => view.all(".format-note").length === 1 && !isOff(view).includes(true));
+    view.context.answer("requestAsync", async (method: string, params: unknown) => {
+      const fingerprint: string = isEdited ? "f2" : "f1";
+      const text: string = JSON.stringify(params) ?? "";
+      if (method === "git.stage" || method === "git.discard") {
+        if (!text.includes(`"basedOn":"${fingerprint}"`))
+          throw GitFixtures.failure(FailureCode.Stale);
+        return null;
+      }
+      if (method !== "git.status")
+        return GitFixtures.answerFor({ ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson() }, method);
+      if (text.includes(`"counted":false`))
+        return GitFixtures.status(files.map(t => GitFixtures.entry(t.path, t.index, t.worktree, null)), null, { fingerprint }).toJson();
+      if (isEdited && !await counts)
+        throw GitFixtures.failure(FailureCode.TimedOut);
+      return GitFixtures.status(isEdited ? [edited, ...files.slice(1)] : files, null, { fingerprint }).toJson();
+    });
+
+    return [view, () => {
+      isEdited = true;
+    }];
+  };
+  const writesOf = (view: GitViewFixture): readonly unknown[] => ["git.discard", "git.stage"].flatMap(t => view.requested(t))
+    .map(t => [Object(t).basedOn, Object(t).paths]);
+
   it("marks a row whose only change is its line endings, byte order mark or executable bit in the place of its counts", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...five.slice(0, 1), ...others.slice(0, 2), mark, run]).toJson() });
     await view.clickAsync(".more");
@@ -68,11 +105,13 @@ describe("GitFileGroupComponent with changed line endings", () => {
     });
     const rows: GitFileRows = new GitFileRows(view);
     const note: readonly string[] = view.texts(".format-note-text");
-    view.find(".restore-formats").click();
+    await pressAsync(view, ".restore-formats");
     await view.untilAsync(() => dialogText() !== "||");
     const question: string = dialogText();
     await rows.answerDiscardAsync(".discard", [vi.spyOn(view.state, "discardAsync")]);
-    await rows.clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
+    const stages = vi.spyOn(view.state, "stageAsync");
+    await pressAsync(view, ".stage-formats");
+    await GitFileRows.settleAsync([stages]);
 
     expect(note).toEqual(["Only line endings, byte order marks or executable bits changed in five files."]);
     expect(question).toBe("Restore five files?|Five files in the working folder go back to what is staged. Only their line endings, byte order marks or executable bits changed. "
@@ -89,7 +128,9 @@ describe("GitFileGroupComponent with changed line endings", () => {
 
   it("stages only those files", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.stage": null, "git.status": GitFixtures.status([...five, ...others]).toJson() });
-    await new GitFileRows(view).clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
+    const stages = vi.spyOn(view.state, "stageAsync");
+    await pressAsync(view, ".stage-formats");
+    await GitFileRows.settleAsync([stages]);
 
     expect(view.requested("git.stage")).toEqual([{ folder: GitFixtures.folder, paths: five.map(t => t.path), basedOn: "f1", progress: expect.any(String) }]);
   });
@@ -113,17 +154,17 @@ describe("GitFileGroupComponent with changed line endings", () => {
       await view.state.refreshAsync();
     };
 
-    view.find(".restore-formats").click();
+    await pressAsync(view, ".restore-formats");
     const first: string = await askAsync();
     await rows.answerDiscardAsync(".cancel", writes);
     const cancelled: number = view.requested("git.discard").length;
-    view.find(".restore-formats").click();
+    await pressAsync(view, ".restore-formats");
     await askAsync();
     await moveAsync([...five, ended("f.ts"), ...others], "f2");
     await rows.answerDiscardAsync(".discard", writes);
     const again: string = await askAsync();
     await rows.answerDiscardAsync(".discard", writes);
-    view.find(".restore-formats").click();
+    await pressAsync(view, ".restore-formats");
     await askAsync();
     await moveAsync(others, "f3");
     await rows.answerDiscardAsync(".discard", writes);
@@ -136,5 +177,56 @@ describe("GitFileGroupComponent with changed line endings", () => {
     expect(view.requested("git.discard")).toEqual([["f1", paths], ["f2", [...paths, "f.ts"]], ["f2", [...paths, "f.ts"]]]
       .map(([basedOn, files]) => ({ folder: GitFixtures.folder, paths: files, basedOn })));
     expect(document.querySelector("nol-git-discard-dialog")).toBeNull();
+  });
+
+  it.each([["are read", true], ["fail", false]] as const)("neither restores nor stages by the counts of the status before, until the new ones %s", async (_, isRead) => {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const [view, edit] = await renderEditedAsync(promise);
+    edit();
+    await view.state.refreshAsync();
+    // Pressed before the view has drawn the buttons again.
+    const early: readonly boolean[] = isOff(view);
+    view.find(".restore-formats").click();
+    view.find(".stage-formats").click();
+    await view.untilAsync(() => !isOff(view).includes(false));
+    const held: readonly unknown[] = [view.texts(".format-note-text"), dialogText(), writesOf(view)];
+    resolve(isRead);
+    if (isRead) {
+      await pressAsync(view, ".stage-formats");
+      await vi.waitUntil(() => writesOf(view).length > 0);
+    }
+    else
+      await expect(view.state.isRecountedAsync(GitFixtures.folder, "Restore")).resolves.toBe(false);
+
+    expect([early, held]).toEqual([[false, false], [["Only the line endings changed in six files."], "||", []]]);
+    expect([writesOf(view), isRead || !isOff(view).includes(false)]).toEqual([isRead ? [["f2", ["b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]]] : [], true]);
+  });
+
+  it.each([["asks again by the new counts", true], ["says that nothing was restored once they fail", false]] as const)("%s when the files changed while the question was open", async (_, isRead) => {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const [view, edit] = await renderEditedAsync(promise);
+    const rows: GitFileRows = new GitFileRows(view);
+    const all: readonly string[] = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"];
+    await pressAsync(view, ".restore-formats");
+    await view.untilAsync(() => dialogText() !== "||");
+    edit();
+    GitFileRows.partOf(document, "nol-git-discard-dialog .discard").click();
+    await vi.waitUntil(() => view.state.status()?.fingerprint === "f2" && !view.state.busy());
+    await view.fixture.whenStable();
+    const held: readonly unknown[] = [dialogText(), writesOf(view)];
+    resolve(isRead);
+    if (isRead) {
+      await view.untilAsync(() => dialogText() !== "||");
+      const question: string = dialogText();
+      await rows.answerDiscardAsync(".discard", [vi.spyOn(view.state, "discardAsync")]);
+      expect(question).toContain("Restore five files?|Five files in the working folder go back");
+    }
+    else
+      await vi.waitUntil(() => view.context.callsOf("postNotificationAsync").length > 0);
+
+    expect(held).toEqual(["||", [["f1", all]]]);
+    expect(writesOf(view)).toEqual([["f1", all], ...isRead ? [["f2", all.slice(1)]] : []]);
+    expect([dialogText(), view.context.callsOf("postNotificationAsync")]).toEqual(["||", isRead ? [] : [[GitFixtures.warnedNotice("Restore",
+      "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.")]]]);
   });
 });

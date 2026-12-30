@@ -231,12 +231,14 @@ export class GitFileGroupComponent {
   }
 
   protected restoreFormatsAsync(): Promise<void> {
-    return this.askDiscardAsync(() => GitFileGroupComponent.formatRowsOf(this.currentRows()),
+    return this.askDiscardAsync(() => this.countedFormatRows(),
       rows => ({ ...GitFileGroupComponent.askOf("", rows, rows.length), formats: GitFileGroupComponent.formatsOf(rows) }));
   }
 
   protected stageFormats(): void {
-    void this.state.stageAsync(this.formatRows().map(t => t.path));
+    const rows: readonly GitFileRow[] = this.countedFormatRows();
+    if (rows.length > 0)
+      void this.state.stageAsync(rows.map(t => t.path));
   }
 
   protected move(row: GitFileRow): void {
@@ -271,6 +273,11 @@ export class GitFileGroupComponent {
   // The group's rows as the status reads now: a dialog asks again right after a read, before the group's input catches up.
   private currentRows(): readonly GitFileRow[] {
     return this.state.groups().filter(t => t.kind === this.group().kind).flatMap(t => t.rows);
+  }
+
+  // Those files by the counts of the very status a write would rest on. Counts from a status before it may miss a line edited since.
+  private countedFormatRows(): readonly GitFileRow[] {
+    return this.state.isCounted() ? GitFileGroupComponent.formatRowsOf(this.currentRows()) : [];
   }
 
   private discardableUnder(folder: string): readonly GitFileRow[] {

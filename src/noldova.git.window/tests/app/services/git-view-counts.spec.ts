@@ -64,6 +64,29 @@ describe("GitViewStateService's line counts", () => {
     expect([before, shown, carried]).toEqual([[], ["+3−1", "+3−1"], ["+3−1", "+3−1"]]);
   });
 
+  it("takes the counts for the shown status's own only while its fingerprint is the one they were read for", async () => {
+    let fingerprint: string = "f2";
+    let held: Gate = Gate.closed();
+    held.open();
+    const view: GitViewFixture = await renderAsync(async counted => {
+      if (!counted)
+        return statusOf(fingerprint, null);
+      await held.promise;
+      return statusOf(fingerprint, new LineCounts(3, 1));
+    });
+    const afterReadAsync = async (next: string): Promise<boolean> => {
+      fingerprint = next;
+      held = Gate.closed();
+      await view.state.refreshAsync();
+      const isCounted: boolean = view.state.isCounted();
+      held.open();
+      await Wait.until(() => view.state.isCounted());
+      return isCounted;
+    };
+
+    expect([await afterReadAsync("f2"), await afterReadAsync("f2"), await afterReadAsync("f3"), await afterReadAsync("f3")]).toEqual([false, true, false, true]);
+  });
+
   it("runs one counted read at a time, drops one a newer read began after, and then runs one more, for the last read asked for meanwhile", async () => {
     const held: Gate = Gate.closed();
     let reads: number = 1;

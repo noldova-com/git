@@ -126,6 +126,7 @@ describe("GitFileGroupComponent in the kit's look", () => {
     });
     view.element.style.width = width;
     await view.leavePointerAsync();
+    await view.untilAsync(() => !view.find(".restore-formats").matches(":disabled"));
     await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-line-ends-${size}-${mode}.png` });
     const boxOf = (selector: string): DOMRect => view.find(selector).getBoundingClientRect();
     const [group, text, restore, stage, rows]: readonly DOMRect[] = [".format-note", ".format-note-text", ".restore-formats", ".stage-formats", ".segments"].map(boxOf);
