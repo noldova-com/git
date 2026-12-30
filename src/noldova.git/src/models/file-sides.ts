@@ -9,7 +9,6 @@
 import "@noldova/context.core";
 
 import { Resources } from "../resources.ts";
-import { FileText } from "./file-text.ts";
 
 // A file's two sides as they are stored, null for one that isn't text.
 export class FileSides {
@@ -29,9 +28,11 @@ export class FileSides {
 
   // Whether the byte order mark was added, or removed, or null when that didn't change.
   public get addedMark(): boolean | null {
-    const [before, after] = [this.original, this.modified].map(t => FileText.hasBom(t ?? ""));
+    if (!this.isCompared)
+      return null;
+    const [before, after] = [this.original, this.modified].map(t => t?.startsWith(Resources.byteOrderMark) === true);
 
-    return this.isCompared && before !== after ? after === true : null;
+    return before === after ? null : after === true;
   }
 
   // A side that is empty, as a new or a deleted file's is, has nothing to compare the other with.

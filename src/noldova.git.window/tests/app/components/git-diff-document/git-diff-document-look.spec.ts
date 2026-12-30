@@ -14,7 +14,7 @@ import { DiffEditorComponent } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCode, GitFileTexts } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCode, GitFileTexts, LineEndChange } from "@noldova/git.protocol";
 import type {} from "@vitest/browser-playwright";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -99,6 +99,19 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
       .toEqual([2, 0, 0, true]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("says under the toolbar that only the line ends changed, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, false, undefined,
+      new GitFileTexts("src/app/total.ts", original, original.replaceAll("\n", "\r\n"), false, false, undefined, LineEndChange.ToCrLf));
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-line-ends-${mode}.png` });
+    const [head, note, diff, path]: readonly DOMRect[] = [".head", ".format", ".diff", ".path"].map(t => Geometry.box(element.querySelector(t)));
+
+    expect(element.querySelector(".format")?.textContent).toBe("Only the line ends changed, from LF to CRLF.");
+    const insetOf = (selector: string): number => parseFloat(getComputedStyle(element.querySelector(selector) ?? element).paddingLeft);
+    expect([Geometry.rem((note?.top ?? 0) - (head?.bottom ?? 1)), Geometry.rem((diff?.top ?? 0) - (note?.bottom ?? 1)), Geometry.rem((note?.width ?? 0) - (head?.width ?? 1))]).toEqual([0, 0, 0]);
+    expect(Geometry.rem((note?.left ?? 0) + insetOf(".format"))).toBe(Geometry.rem(path?.left ?? 0));
   });
 
   it.each(AppearanceFixture.modes)("paints no background but the changed lines' own, so the view's color shows behind the diff, solid or see-through, in %s mode", async mode => {

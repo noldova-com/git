@@ -185,7 +185,7 @@ describe("LineCountsReader", () => {
       runner.throwing = ["--unified=0", lost];
       assert.deepEqual(await readAsync(`${mark}a\n`), whole);
       runner.throwing = null;
-      runner.answering = ["--unified=0", ":100644 100644 0123456 0123456 M\0a.txt\0"];
+      runner.answering = ["--unified=0", ["a.txt", "b.txt"].map(t => `:100644 100644 0123456 0123456 M\0${t}\0`).join("")];
       assert.deepEqual(await readAsync(`${mark}a\n`), whole);
       runner.answering = null;
       assert.deepEqual(await readAsync(`${mark}a\n`), { added: 0, removed: 0, byteOrderMark: true });

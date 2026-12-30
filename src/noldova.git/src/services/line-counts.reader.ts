@@ -215,18 +215,17 @@ export class LineCountsReader {
       return count?.added === 1 && count.removed === 1 && Object.isUndefined(t.pathBytes) && Object.isUndefined(t.originalPathBytes);
     }).slice(0, Resources.markCheckFiles);
     const gitArguments = (staged ? LineCountsReader.CHANGED_LINES.withOption(Resources.cachedOption) : LineCountsReader.CHANGED_LINES).withSettings(filters);
-    const marked = await LimitedMap.mapAsync(LineCountsReader.batchesOf(checked), Resources.markChecksAtOnce, async paths => {
-      const result = await this.runAsync(folders, gitArguments.withPaths(paths), Resources.diffCommand, signal);
-      return Object.isNull(result) ? [] : LineCountsReader.markedOf(result);
-    });
+    const marked = await LimitedMap.mapAsync(LineCountsReader.batchesOf(checked), Resources.markChecksAtOnce,
+      paths => this.markedAsync(folders, gitArguments.withPaths(paths), signal));
     for (const file of marked.flat())
       counts.set(file, new LineCounts(0, 0, undefined, counts.get(file)?.lineEnds ?? false, true));
   }
 
   // A file put back since it was counted is listed without its lines, which reads as an incomplete diff; its counts stay until the next status.
-  private static markedOf(result: ProgramResult): readonly string[] {
+  private async markedAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<readonly string[]> {
     try {
-      return DiffParser.parse(result.output, result.isTruncated).files.filter(t => ByteOrderMarkChange.isAllOf(t)).map(t => t.path);
+      const result = await this.runAsync(folders, gitArguments, Resources.diffCommand, signal);
+      return Object.isNull(result) ? [] : DiffParser.parse(result.output, result.isTruncated).files.filter(t => ByteOrderMarkChange.isAllOf(t)).map(t => t.path);
     } catch (error) {
       if (error instanceof UnreadableOutputException)
         return [];
