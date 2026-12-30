@@ -92,6 +92,8 @@ class Rig {
     const github = new FakeGitHub();
     const secrets = new FakeModuleSecrets();
     const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ["git-github.account2", "hubot"]]);
+    secrets.answer("saveAsync", () => Promise.resolve());
+    secrets.answer("removeAsync", () => Promise.resolve());
     secrets.answer("readAsync", async name => {
       await gateOf?.(name);
       const failure = failureOf(name);
@@ -1121,6 +1123,43 @@ describe("GitHubRepositoryEvents", () => {
       await assert.rejects(checking.checkAsync(["2"]), t => t instanceof MethodFailureException && !(t instanceof GitHubRateLimitedException) && t.failure.code === "Unavailable", name);
       const [reading, start] = await readyAsync();
       assert.deepEqual(await reading.readAsync(RepositoryEventKind.IssueOpened, start), kept(start), name);
+    }
+  });
+
+  it("rejects with the reason, in both calls, when the account gets one that can't be read, or leaves one behind, while GitHub is asked", async () => {
+    const changes: readonly (readonly [string, (accounts: GitHubAccounts) => unknown])[] = [
+      ["the folder's remote names the unread one", accounts => accounts.useUser("github.com", "octocat/hello-world", "hubot")],
+      ["the readable one signs out", accounts => accounts.signOutAsync(1)]];
+    const path = "/collaborators/monalisa/permission";
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    for (const [name, change] of changes) {
+      for (const ask of [(rig: Rig): Promise<unknown> => rig.checkAsync(["2"]), (rig: Rig): Promise<unknown> => rig.readAsync(RepositoryEventKind.IssueOpened, place)]) {
+        const rig = new Rig({ "/user/2": user("monalisa"), "/issues": [item(1, "monalisa", at(1))], [path]: { permission: "write" } });
+        const accounts = await rig.useKeptAsync(t => t === "git-github.account2" ? KeptSecrets.failure(SecretFailureReason.Unprotected) : null);
+        const late = new LateAnswer(path, 5000, rig.resetAt);
+        rig.late = late;
+        const asked = assert.rejects(ask(rig), t => t instanceof MethodFailureException && t.failure.code === "Unavailable" && t.failure.message.includes("couldn't be read"), name);
+        await vi.waitUntil(() => rig.asked.includes(path));
+        await change(accounts);
+        late.release();
+        await asked;
+      }
+    }
+  });
+
+  it("tells for each event by itself whether its person can write, in either order of one that names no type, or an old login, beside one that does", async () => {
+    const person = user("monalisa");
+    const pairs: readonly (readonly [string, Row, boolean])[] = [["no type", { id: 2, login: "monalisa" }, false], ["a bot", { ...person, type: "Bot" }, false],
+      ["an old login", { ...person, login: "mona-before" }, true]];
+    for (const [name, other, canWrite] of pairs) {
+      for (const users of [[other, person], [person, other]]) {
+        const rig = new Rig({ "/collaborators/monalisa/permission": { permission: "write" } });
+        const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+        rig.answers.set("/issues", users.map((t, index) => ({ ...item(index + 1, null, at(index + 1)), user: t })));
+
+        assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, start)).rows.map(t => [t.number, t.actorId, t.canWrite]),
+          users.map((t, index) => [index + 1, "2", t === person || canWrite]), name);
+      }
     }
   });
 

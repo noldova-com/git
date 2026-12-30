@@ -59,7 +59,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   // Asks with the repository's account and one budget of requests; `later` answers for an ask that a low limit, an answer GitHub didn't give in full, or a
   // change of the repository or its account meanwhile ended. While a kept sign-in can't be read, an answer that another account could give otherwise, which
-  // `mayDiffer` tells, rejects with the reason, as does an ask whose own account is the unread one.
+  // `mayDiffer` tells, rejects with the reason, as does an ask whose own account is the unread one, at its start or its end.
   private async askAsync<T>(host: string, path: string, signal: AbortSignal, signedOut: T, unseen: T, ask: (requests: EventRequests) => Promise<T | null>,
     later: (budget: EventBudget) => T, mayDiffer: (answer: T) => boolean): Promise<T> {
     await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
@@ -82,8 +82,11 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       const answer: T | null = await ask(new EventRequests(this.api, this.turns, budget, repository, token, signal));
       const chosen: string | null = await chooseAsync();
       signal.throwIfAborted();
-      if (!this.tokens.holds(token))
+      GitHubRepositoryEvents.refuseUnread(this.tokens.unreadChoiceOf(host, path));
+      if (!this.tokens.holds(token)) {
+        GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
         return signedOut;
+      }
       if (chosen !== token || Object.isNull(answer))
         return later(budget);
       if (mayDiffer(answer))
@@ -266,12 +269,12 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     const repositoryId: number = GitHubRepositoryEvents.idOf(shown);
     const parents: ReadonlyMap<number, FoundEvent | null> = new Map(await Promise.all(GitHubRepositoryEvents.parentsOf(batch)
       .map(async t => [t.number, await this.parentAsync(requests, t)] as const)));
-    const writers: ReadonlySet<number> = GitHubRepositoryEvents.canPush(shown) ? await this.writersAsync(requests, GitHubRepositoryEvents.actorsOf(batch)) : new Set<number>();
+    const writers: ReadonlySet<number> = GitHubRepositoryEvents.canPush(shown) ? await this.writersAsync(requests, GitHubRepositoryEvents.peopleOf(batch)) : new Set<number>();
     if (requests.isCut)
       return null;
     return batch.map(t => {
       const item: FoundEvent | null = t.kind === RepositoryEventKind.Commented ? parents.get(t.number) ?? null : t;
-      return new HostRepositoryEvent(t.id, t.number, t.isPullRequest, t.happenedAt, !Object.isNull(t.actor) && writers.has(t.actor.id), t.actor?.id === accountId,
+      return new HostRepositoryEvent(t.id, t.number, t.isPullRequest, t.happenedAt, t.actor?.isPerson === true && writers.has(t.actor.id), t.actor?.id === accountId,
         item?.opener?.id === accountId, undefined, Object.isNull(t.actor) ? null : String(t.actor.id), t.isPullRequest && item?.headRepositoryId !== repositoryId);
     });
   }
@@ -362,15 +365,16 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   }
 
   private static readsOf(batch: readonly FoundEvent[]): number {
-    return batch.length === 0 ? 0 : 1 + GitHubRepositoryEvents.parentsOf(batch).length + GitHubRepositoryEvents.actorsOf(batch).length;
+    return batch.length === 0 ? 0 : 1 + GitHubRepositoryEvents.parentsOf(batch).length + GitHubRepositoryEvents.peopleOf(batch).length;
   }
 
   private static parentsOf(batch: readonly FoundEvent[]): readonly FoundEvent[] {
     return [...new Map(batch.filter(t => t.kind === RepositoryEventKind.Commented).map(t => [t.number, t])).values()];
   }
 
-  private static actorsOf(batch: readonly FoundEvent[]): readonly EventActor[] {
-    return [...new Map(batch.flatMap(t => Object.isNull(t.actor) ? [] : [[t.actor.id, t.actor] as const])).values()];
+  // The people the rows name, one with both logins when a rename fell between two rows, so no row's result hangs on their order.
+  private static peopleOf(batch: readonly FoundEvent[]): readonly EventActor[] {
+    return [...new Map(batch.flatMap(t => t.actor?.isPerson === true ? [[`${t.actor.id}${Resources.repositoryPathSeparator}${t.actor.login}`, t.actor] as const] : [])).values()];
   }
 
   private static idOf(row: JsonReader): number {
