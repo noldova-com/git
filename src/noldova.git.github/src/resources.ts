@@ -201,6 +201,7 @@ export class Resources {
   public static readonly accountIdField: string = "accountId";
   public static readonly signedInUserPath: string = "/user";
   public static readonly actorIdPattern: RegExp = /^[1-9][0-9]{0,14}$/;
+  public static readonly changedMeanwhileMessage: string = "The repository, its account or the right to write changed while GitHub was asked, or an answer was incomplete. Ask again.";
   public static readonly actorIdsMessage: string = "A check takes 1 to 40 different people, each as an event names them.";
   public static readonly fromField: string = "from";
   public static readonly pageField: string = "page";

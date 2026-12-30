@@ -740,7 +740,7 @@ export interface IGitHubRepositoryEvents {
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns What the check found out, and the ids of those who can write.
    * @throws {MethodFailureException} Rejected with the reason when there are no ids, over 40, the same one twice or one that is no GitHub id; when the kept
-   * sign-in can't be read; when GitHub can't be reached or refuses the request; when somebody's login changes hands during the check; and while GitHub's
+   * sign-in can't be read; when GitHub can't be reached or refuses the request; when somebody's login, the repository at the address, its account or that account's right to push changes during the check; and while GitHub's
    * request limit is nearly used up, with when to ask again.
    * @example
    * ```ts

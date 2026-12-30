@@ -926,7 +926,7 @@ describe("GitHubRepositoryEvents", () => {
     const next = await rig.checkAsync(["3", "2", "77", "1"]);
 
     assert.deepEqual([first, next], [new HostActorsCheck(ActorsCheckState.Checked, ["2", "1"]), new HostActorsCheck(ActorsCheckState.Checked, ["1"])]);
-    assert.deepEqual([asked.slice(0, 2), asked.length, rig.asked.length], [["", "/user"], 9, 9]);
+    assert.deepEqual([asked.slice(0, 2), asked.at(-1), asked.length, rig.asked.length], [["", "/user"], "", 10, 10]);
   });
 
   it("checks 40 people at once, also at an address that moved, within the requests of a read", async () => {
@@ -950,7 +950,8 @@ describe("GitHubRepositoryEvents", () => {
     await expected(ActorsCheckState.OtherAccount, "43", "4");
     await expected(ActorsCheckState.OtherRepository, "43");
     rig.answers.set("", { id: 42, permissions: { push: false } });
-    await expected(ActorsCheckState.Checked);
+    rig.asked.length = 0;
+    assert.deepEqual([await rig.checkAsync(["2"]), rig.asked], [new HostActorsCheck(ActorsCheckState.Checked), ["", "/user", ""]]);
     rig.answers.delete("");
     await expected(ActorsCheckState.NotVisible);
     await expected(ActorsCheckState.OtherAccount, "42", "4");
@@ -959,6 +960,52 @@ describe("GitHubRepositoryEvents", () => {
     assert.deepEqual([await signedOut.checkAsync(["2"]), signedOut.asked], [new HostActorsCheck(ActorsCheckState.SignedOut), []]);
     rig.asked.length = 0;
     assert.deepEqual([await rig.events.checkActorsAsync("github.com", "octocat", "42", "1", ["2"], signal), rig.asked], [new HostActorsCheck(ActorsCheckState.NotVisible), []]);
+  });
+
+  it("discards both a check and the events it read when the repository, the right to push or the chosen account changed after it asked who can write", async () => {
+    const changes: readonly (readonly [string, (rig: Rig) => void])[] = [
+      ["another repository", rig => rig.answers.set("", { ...shown, id: 43 })], ["no right to push", rig => rig.answers.set("", { id: 42, permissions: { push: false } })],
+      ["no repository", rig => rig.answers.delete("")],
+      ["another account", rig => rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_hubot"))]];
+    for (const [name, change] of changes) {
+      const readyAsync = async (): Promise<readonly [Rig, string]> => {
+        const rig = new Rig({ "/user/2": user("monalisa") });
+        const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+        rig.answers.set("/issues", [item(1, "monalisa", at(1))]);
+        rig.answers.set("/collaborators/monalisa/permission", () => {
+          change(rig);
+          return { permission: "admin" };
+        });
+        return [rig, start];
+      };
+      const [checking] = await readyAsync();
+      await assert.rejects(checking.checkAsync(["2"]), t => t instanceof MethodFailureException && !(t instanceof GitHubRateLimitedException) && t.failure.code === "Unavailable", name);
+      const [reading, start] = await readyAsync();
+      assert.deepEqual(await reading.readAsync(RepositoryEventKind.IssueOpened, start), kept(start), name);
+    }
+  });
+
+  it("gives no place for a first read whose repository or account changed during it", async () => {
+    for (const change of [(rig: Rig): unknown => rig.answers.set("", { ...shown, id: 43 }),
+      (rig: Rig): unknown => rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_hubot"))]) {
+      const rig = new Rig({ "/issues": () => {
+        change(rig);
+        return [];
+      } });
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, null), t => t instanceof MethodFailureException && !(t instanceof GitHubRateLimitedException));
+    }
+  });
+
+  it("checks and answers the people it was given, whatever happens to their list meanwhile", async () => {
+    const rig = new Rig({ "/user/2": user("monalisa"), "/user/3": user("stranger"), "/collaborators/monalisa/permission": { permission: "write" },
+      "/collaborators/stranger/permission": { permission: "read" } });
+    const ids = ["2", "3"];
+    const check = rig.checkAsync(ids);
+    ids.reverse();
+    ids.push("77");
+
+    assert.deepEqual((await check).writerIds, ["2"]);
+    assert.equal(rig.asked.includes("/user/77"), false);
   });
 
   it("answers a check signed out when the account signs out during it", async () => {
