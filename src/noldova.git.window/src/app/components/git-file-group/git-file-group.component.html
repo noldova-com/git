@@ -22,6 +22,15 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-section-header>
 @if (isOpen()) {
+  @if (lineEndRows().length >= resources.lineEndFilesNoted) {
+    <div class="line-ends">
+      <span class="line-ends-text">{{ resources.formatLineEndFiles(lineEndRows().length) }}</span>
+      <span class="line-ends-actions">
+        <button nol-button type="button" class="restore-line-ends" [variant]="secondary" [disabled]="state.busy()" (click)="restoreLineEndsAsync()">{{ resources.restoreLabel }}</button>
+        <button nol-button type="button" class="stage-line-ends" [variant]="secondary" [disabled]="state.busy()" (click)="stageLineEnds()">{{ resources.stageLabel }}</button>
+      </span>
+    </div>
+  }
   <div class="segments" role="group" [attr.aria-label]="resources.groupTitles[group().kind]" [id]="rowsId" tabindex="-1" data-focus-rest>
     @for (segment of segments(); track segment.key) {
       @if (!segment.isVirtual) {
@@ -147,6 +156,8 @@ LICENSE file in the root directory of this source tree.
   <span class="visually-hidden">{{ row.path }}</span>
   @if (row.kind; as kind) {
     <span class="kind">{{ kind }}</span>
+  } @else if (row.format; as format) {
+    <span class="counts format">{{ format }}</span>
   } @else if (row.counts; as counts) {
     <span class="counts"><span class="added">{{ resources.addedPrefix }}{{ counts.added }}</span>@if (row.tone !== tones.Untracked) {<span class="removed">{{ resources.removedSign }}{{ counts.removed }}</span>}</span>
   }

@@ -23,7 +23,7 @@ export class GitStatusCounts {
       const before = counted.get(t.path);
       return Object.isUndefined(before) || before.index !== t.index || before.worktree !== t.worktree ? t
         : new StatusEntry(t.path, t.pathBytes, t.originalPath, t.originalPathBytes, t.index, t.worktree, t.conflict, t.submodule, before.indexCounts,
-          before.worktreeCounts);
+          before.worktreeCounts, undefined, t.indexExecutable, t.worktreeExecutable);
     });
 
     return new GitStatus(next.branch, next.head, next.upstream, entries, next.truncated, next.fingerprint, next.operation, next.remote, next.uncheckedLfsFiles,

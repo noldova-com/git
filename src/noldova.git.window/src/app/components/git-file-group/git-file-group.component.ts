@@ -12,7 +12,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inje
   output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { DiffFile, DiffHunk, GitDiff, LineCounts } from "@noldova/git.protocol";
-import { DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
+import { ButtonComponent, ButtonVariant, DialogService, FileBadgeComponent, IconButtonComponent, SectionHeaderActionDirective, SectionHeaderCaretPosition, SectionHeaderComponent,
   SectionHeaderDetailDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { GitDiffRowKind } from "../../enums/git-diff-row-kind.ts";
@@ -46,11 +46,12 @@ interface IDiscardAsk {
   readonly files: number | null;
   readonly everything: boolean;
   readonly newFiles: number;
+  readonly lineEnds: boolean;
 }
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet,
+  imports: [ButtonComponent, FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet,
     ScrollingModule, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
@@ -70,6 +71,7 @@ export class GitFileGroupComponent {
   protected readonly tones: typeof GitFileTone = GitFileTone;
   protected readonly offersInlineDiff: boolean = GitViewOptions.offersInlineDiff;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   // The id of the rows' element, which the header's fold button names as the region it controls.
   protected readonly rowsId: string = `nol-git-file-group-${++GitFileGroupComponent.groupIds}`;
@@ -99,6 +101,8 @@ export class GitFileGroupComponent {
   protected readonly segments: Signal<readonly GitFileSegment[]> = computed(() => GitFileSegment.of(this.items(), this.open(), Resources.fileRunDrawnMaximum));
   protected readonly rowPixels: Signal<number> = new GitRowSize(this.host, inject(DestroyRef)).pixels;
   protected readonly discardable: Signal<readonly GitFileRow[]> = computed(() => this.group().rows.filter(t => !t.isSubmodule));
+  // The files of the Changes group whose only change is their line ends, also those a long list doesn't show.
+  protected readonly lineEndRows: Signal<readonly GitFileRow[]> = computed(() => GitFileGroupComponent.lineEndRowsOf(this.group().rows));
   protected readonly hiddenCount: Signal<number> = computed(() => this.group().rows.length - this.shownRows().length);
   protected readonly codes: Signal<ReadonlyMap<string, readonly (readonly GitCodeSpan[])[]>> = computed(() => {
     const open: ReadonlySet<string> = this.open();
@@ -164,6 +168,8 @@ export class GitFileGroupComponent {
 
   // How many characters a row shows between its name and its letter, without the counts' signs.
   protected detailCharactersOf(row: GitFileRow): number {
+    if (!Object.isNull(row.format))
+      return row.format.length;
     const counts: LineCounts | null = row.counts;
     return Object.isNull(counts) ? row.kind?.length ?? 0 : `${counts.added}${row.tone === GitFileTone.Untracked ? "" : counts.removed}`.length;
   }
@@ -230,11 +236,26 @@ export class GitFileGroupComponent {
   protected async discardAllAsync(): Promise<void> {
     const rows: readonly GitFileRow[] = this.currentRows().filter(t => !t.isSubmodule);
     const basedOn: string | null = this.state.shownFingerprint();
-    await this.askAsync({ path: "", untracked: false, files: rows.length, everything: true, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length },
+    await this.askAsync({ path: "", untracked: false, files: rows.length, everything: true, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length,
+      lineEnds: false },
       async () => {
         if (await this.state.discardAllAsync(basedOn) === GitDiscardOutcome.Moved && this.currentRows().some(t => !t.isSubmodule))
           await this.discardAllAsync();
       });
+  }
+
+  // Asks first, and is based on the status the dialog counted from, so one that moved is asked again.
+  protected async restoreLineEndsAsync(): Promise<void> {
+    const rows: readonly GitFileRow[] = GitFileGroupComponent.lineEndRowsOf(this.currentRows());
+    const basedOn: string | null = this.state.shownFingerprint();
+    await this.askAsync({ path: "", untracked: false, files: rows.length, everything: false, newFiles: 0, lineEnds: true }, async () => {
+      if (await this.state.discardAsync(rows.map(t => t.path), basedOn) === GitDiscardOutcome.Moved && GitFileGroupComponent.lineEndRowsOf(this.currentRows()).length > 0)
+        await this.restoreLineEndsAsync();
+    });
+  }
+
+  protected stageLineEnds(): void {
+    void this.state.stageAsync(this.lineEndRows().map(t => t.path));
   }
 
   protected move(row: GitFileRow): void {
@@ -262,7 +283,7 @@ export class GitFileGroupComponent {
 
   private async askDiscardAsync(path: string, rows: readonly GitFileRow[], files: number | null,
     discard: () => Promise<unknown> = () => this.state.discardAsync(rows.map(t => t.path))): Promise<void> {
-    await this.askAsync({ path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, everything: false, newFiles: 0 }, discard);
+    await this.askAsync({ path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, everything: false, newFiles: 0, lineEnds: false }, discard);
   }
 
   private async askAsync(ask: IDiscardAsk, discard: () => Promise<unknown>): Promise<void> {
@@ -274,6 +295,7 @@ export class GitFileGroupComponent {
     dialog.componentRef?.setInput("files", ask.files);
     dialog.componentRef?.setInput("everything", ask.everything);
     dialog.componentRef?.setInput("newFiles", ask.newFiles);
+    dialog.componentRef?.setInput("lineEnds", ask.lineEnds);
     dialog.componentInstance?.answered.subscribe(isDiscarded => {
       dialog.close();
       if (isDiscarded)
@@ -327,6 +349,10 @@ export class GitFileGroupComponent {
     const left: ReadonlyMap<string, GitMissingContent> = new Map([...this.missing()].filter(([key]) => key !== row.key));
     this.missing.set(Object.isNull(missing) ? left : new Map([...left, [row.key, missing]]));
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
+  }
+
+  private static lineEndRowsOf(rows: readonly GitFileRow[]): readonly GitFileRow[] {
+    return rows.filter(t => t.group === GitFileGroupKind.Changes && t.isLineEndsOnly);
   }
 
   private static toggled<T>(current: ReadonlySet<T>, key: T): ReadonlySet<T> {

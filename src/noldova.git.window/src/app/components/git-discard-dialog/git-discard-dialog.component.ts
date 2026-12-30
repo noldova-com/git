@@ -28,5 +28,7 @@ export class GitDiscardDialogComponent {
   // Whether the discard takes every change of the working folder, and how many of its files are new, which discarding deletes.
   public readonly everything: InputSignal<boolean> = input<boolean>(false);
   public readonly newFiles: InputSignal<number> = input<number>(0);
+  // Whether the files' line ends are all that the discard puts back.
+  public readonly lineEnds: InputSignal<boolean> = input<boolean>(false);
   public readonly answered: OutputEmitterRef<boolean> = output<boolean>();
 }

@@ -15,6 +15,7 @@ export { FileChange } from "../enums/file-change.ts";
 export { FileState } from "../enums/file-state.ts";
 export { GitCode } from "../enums/git-code.ts";
 export { GitMessageReferenceKind } from "../enums/git-message-reference-kind.ts";
+export { LineEndChange } from "../enums/line-end-change.ts";
 export { LineKind } from "../enums/line-kind.ts";
 export { OperationKind } from "../enums/operation-kind.ts";
 export { RemoteTransport } from "../enums/remote-transport.ts";

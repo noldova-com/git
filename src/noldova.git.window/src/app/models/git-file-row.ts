@@ -12,6 +12,7 @@ import { DiffScopeKind, FileState, type LineCounts, type StatusEntry } from "@no
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileTone } from "../enums/git-file-tone.ts";
 import { Resources } from "../../resources.ts";
+import { GitFormatChange } from "./git-format-change.ts";
 
 export class GitFileRow {
   public readonly group: GitFileGroupKind;
@@ -21,6 +22,8 @@ export class GitFileRow {
   public readonly letter: string;
   public readonly tone: GitFileTone;
   public readonly counts: LineCounts | null;
+  public readonly format: string | null;
+  public readonly isLineEndsOnly: boolean;
   public readonly kind: string | null;
   public readonly scope: DiffScopeKind;
   public readonly isSubmodule: boolean;
@@ -36,6 +39,8 @@ export class GitFileRow {
     this.letter = Object.isNull(entry.conflict) ? Resources.stateLetters[state] : Resources.conflictLetter;
     this.tone = Object.isNull(entry.conflict) ? GitFileRow.toneOf(state) : GitFileTone.Conflict;
     this.counts = group === GitFileGroupKind.Staged ? entry.indexCounts : group === GitFileGroupKind.Changes ? entry.worktreeCounts : null;
+    this.format = GitFormatChange.rowTextOf(this.counts, group === GitFileGroupKind.Staged ? entry.indexExecutable : entry.worktreeExecutable);
+    this.isLineEndsOnly = this.format === Resources.lineEndsText;
     this.kind = Object.isNull(entry.conflict) ? null : Resources.conflictKinds[entry.conflict];
     this.scope = group === GitFileGroupKind.Staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree;
     this.isSubmodule = !Object.isNull(entry.submodule);

@@ -27,7 +27,9 @@ export class StatusEntry {
     Resources.conflictField,
     Resources.submoduleField,
     Resources.indexCountsField,
-    Resources.worktreeCountsField
+    Resources.worktreeCountsField,
+    Resources.indexExecutableField,
+    Resources.worktreeExecutableField
   ];
   private static readonly MOVED: readonly FileState[] = [FileState.Renamed, FileState.Copied];
 
@@ -41,6 +43,8 @@ export class StatusEntry {
   public readonly submodule: SubmoduleStatus | null;
   public readonly indexCounts: LineCounts | null;
   public readonly worktreeCounts: LineCounts | null;
+  public readonly indexExecutable: boolean | null;
+  public readonly worktreeExecutable: boolean | null;
 
   public constructor(
     path: string,
@@ -53,7 +57,9 @@ export class StatusEntry {
     submodule: SubmoduleStatus | null,
     indexCounts: LineCounts | null,
     worktreeCounts: LineCounts | null,
-    reader?: JsonReader) {
+    reader?: JsonReader,
+    indexExecutable: boolean | null = null,
+    worktreeExecutable: boolean | null = null) {
     FieldCheck.requireText(path, Resources.pathField, reader);
     FieldCheck.requirePathBytes(pathBytes, Resources.pathBytesField, reader);
     if ((StatusEntry.MOVED.includes(index) || StatusEntry.MOVED.includes(worktree)) !== (!Object.isNull(originalPath)))
@@ -78,6 +84,8 @@ export class StatusEntry {
     this.submodule = submodule;
     this.indexCounts = indexCounts;
     this.worktreeCounts = worktreeCounts;
+    this.indexExecutable = indexExecutable;
+    this.worktreeExecutable = worktreeExecutable;
   }
 
   public static fromJson(value: unknown, path?: string): StatusEntry {
@@ -98,7 +106,9 @@ export class StatusEntry {
       FieldCheck.readNullableModel(reader, Resources.submoduleField, SubmoduleStatus.fromReader),
       FieldCheck.readNullableModel(reader, Resources.indexCountsField, LineCounts.fromReader),
       FieldCheck.readNullableModel(reader, Resources.worktreeCountsField, LineCounts.fromReader),
-      reader);
+      reader,
+      reader.hasField(Resources.indexExecutableField) ? reader.readBoolean(Resources.indexExecutableField) : null,
+      reader.hasField(Resources.worktreeExecutableField) ? reader.readBoolean(Resources.worktreeExecutableField) : null);
   }
 
   public toJson(): JsonObject {
@@ -112,7 +122,9 @@ export class StatusEntry {
       [Resources.conflictField]: this.conflict,
       [Resources.submoduleField]: this.submodule?.toJson() ?? null,
       [Resources.indexCountsField]: this.indexCounts?.toJson() ?? null,
-      [Resources.worktreeCountsField]: this.worktreeCounts?.toJson() ?? null
+      [Resources.worktreeCountsField]: this.worktreeCounts?.toJson() ?? null,
+      ...Object.isNull(this.indexExecutable) ? {} : { [Resources.indexExecutableField]: this.indexExecutable },
+      ...Object.isNull(this.worktreeExecutable) ? {} : { [Resources.worktreeExecutableField]: this.worktreeExecutable }
     };
   }
 }

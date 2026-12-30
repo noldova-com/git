@@ -74,6 +74,13 @@
   color: var(--nol-text-muted);
 }
 
+.format {
+  flex: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-bottom: var(--nol-border-width) solid var(--nol-border);
+}
+
 .changed {
   display: flex;
   box-sizing: border-box;

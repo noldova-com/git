@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
+import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, LineEndChange, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
   RemoteTransport, SignatureState, type SigningFormat } from "@noldova/git.protocol";
 import { FileChangeKind, ThreadStatus } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
@@ -527,6 +527,22 @@ export class Resources {
   }
 
   // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
+  public static formatOnlyChange(change: string): string {
+    return `Only ${change}.`;
+  }
+
+  public static formatChangeSentence(change: string): string {
+    return `${change.charAt(0).toUpperCase()}${change.slice(1)}.`;
+  }
+
+  public static formatLineEndFiles(files: number): string {
+    return `Only the line ends changed in ${Resources.formatFileCount(files)}.`;
+  }
+
+  public static formatRestoreLineEnds(files: number, undoable: boolean): string {
+    return `The line ends of ${Resources.formatFileCount(files)} in the working folder go back to what is staged. Nothing else changed in them. ${Resources.undoNoteOf(undoable)}`;
+  }
+
   public static formatDiscardAll(files: number, untracked: number, undoable: boolean): string {
     const every: string = files === 1 ? "the one file" : files === 2 ? "both files" : `all ${Resources.formatCount(files)} files`;
     if (untracked === 0)
@@ -1274,6 +1290,23 @@ export class Resources {
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
+  public static readonly lineEndChanges: Readonly<Record<LineEndChange, string>> = {
+    [LineEndChange.ToCrLf]: "the line ends changed, from LF to CRLF",
+    [LineEndChange.ToLf]: "the line ends changed, from CRLF to LF",
+    [LineEndChange.Mixed]: "the line ends changed, some to CRLF and others to LF"
+  };
+  public static readonly markAddedNote: string = "a byte order mark was added";
+  public static readonly markRemovedNote: string = "the byte order mark was removed";
+  public static readonly executableAddedNote: string = "the executable bit was added";
+  public static readonly executableRemovedNote: string = "the executable bit was removed";
+  public static readonly lineEndsText: string = "line ends";
+  public static readonly byteOrderMarkText: string = "byte order mark";
+  public static readonly executableText: string = "executable bit";
+  public static readonly wordsSeparator: string = ", ";
+  // From how many files on the list says once that only their line ends changed.
+  public static readonly lineEndFilesNoted: number = 5;
+  public static readonly restoreLabel: string = "Restore";
+  public static readonly restoreLineEndsTitle: string = "Restore line ends?";
   public static readonly repositoryLeftNote: string =
     "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";

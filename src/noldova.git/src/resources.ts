@@ -313,6 +313,9 @@ export class Resources {
   public static readonly spaceByte: number = 0x20;
   public static readonly statusFieldCounts: ReadonlyMap<string, number> = new Map([["1", 8], ["2", 9], ["u", 10], ["?", 1], ["!", 1]]);
   public static readonly renamedEntryKind: string = "2";
+  // Where a changed entry has its mode in HEAD; the index's and the worktree's follow it.
+  public static readonly headModeField: number = 3;
+  public static readonly indexModeField: number = 4;
   public static readonly lineOutputBytes: number = 64 * 1024;
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
@@ -670,6 +673,15 @@ export class Resources {
   public static readonly numstatCommand: string = "diff --numstat";
   public static readonly numstatArguments: readonly string[] = ["diff", "--numstat", "-z", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--ignore-submodules=none"];
   public static readonly findRenamesOption: string = "--find-renames";
+  public static readonly ignoredReturnsOption: string = "--ignore-cr-at-eol";
+  public static readonly changedLinesDiffArguments: readonly string[] = [...Resources.trackedDiffArguments, "--unified=0"];
+  // A removed and an added line of which only one ends without a line end.
+  public static readonly linesWithOneUnended: number = 3;
+  // Files whose only changed line is read for a byte order mark, and how many one git diff names, which keeps its command line under Windows's limit.
+  public static readonly markCheckFiles: number = 1_000;
+  public static readonly markCheckBatchCharacters: number = 8_000;
+  public static readonly markChecksAtOnce: number = 4;
+  public static readonly executableModes: ReadonlyMap<string, boolean> = new Map([["100644 100755", true], ["100755 100644", false]]);
   public static readonly totalsDiffArguments: readonly string[] = [...Resources.diffSettings, "--literal-pathspecs", ...Resources.numstatArguments, "--find-renames"];
   public static readonly noRenamesOption: string = "--no-renames";
   public static readonly binaryCount: string = "-";

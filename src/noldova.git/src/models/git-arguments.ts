@@ -27,6 +27,10 @@ export class GitArguments {
     ];
   }
 
+  public withOption(option: string): GitArguments {
+    return new GitArguments([...this.options, option], this.revisions, this.paths);
+  }
+
   public withRevisions(revisions: readonly string[]): GitArguments {
     return new GitArguments(this.options, [...this.revisions, ...revisions], this.paths);
   }

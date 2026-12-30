@@ -14,11 +14,13 @@ import { FileState, LineCounts, StatusEntry, UntrustedSource } from "@noldova/gi
 import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
+import { ByteOrderMarkChange } from "../models/byte-order-mark-change.ts";
 import { DatabaseFiles } from "../models/database-files.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
 import { LimitedMap } from "../models/limited-map.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { ReadBudget } from "../models/read-budget.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -26,6 +28,7 @@ import { Required } from "../models/required.ts";
 import { UntrackedFile } from "../models/untracked-file.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
+import { DiffParser } from "./diff.parser.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -33,6 +36,7 @@ export class LineCountsReader {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
   private static readonly INDEX: GitArguments = new GitArguments([...Resources.numstatArguments, Resources.cachedOption, Resources.findRenamesOption]);
   private static readonly WORKTREE: GitArguments = new GitArguments([...Resources.numstatArguments, Resources.noRenamesOption]);
+  private static readonly CHANGED_LINES: GitArguments = new GitArguments([...Resources.changedLinesDiffArguments, Resources.ignoredReturnsOption]);
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
 
@@ -45,8 +49,8 @@ export class LineCountsReader {
     const hasIndex = entries.some(t => LineCountsReader.isCounted(t.index));
     const hasWorktree = entries.some(t => LineCountsReader.isCounted(t.worktree));
     const [index, worktree, untracked] = await Promise.all([
-      hasIndex ? this.readAsync(folders, LineCountsReader.INDEX.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
-      hasWorktree ? this.readAsync(folders, LineCountsReader.WORKTREE.withSettings(filters), signal) : new Map<string, LineCounts | null>(),
+      hasIndex ? this.readSideAsync(folders, entries, true, filters, signal) : new Map<string, LineCounts | null>(),
+      hasWorktree ? this.readSideAsync(folders, entries, false, filters, signal) : new Map<string, LineCounts | null>(),
       this.countUntrackedAsync(folders.top, entries)
     ]);
     const counted: StatusEntry[] = [];
@@ -57,7 +61,7 @@ export class LineCountsReader {
         : LineCountsReader.isCounted(entry.worktree) ? worktree.get(entry.path) ?? null : null;
       const indexCounts = !isUntracked && LineCountsReader.isCounted(entry.index) ? index.get(entry.path) ?? null : null;
       counted.push(new StatusEntry(entry.path, entry.pathBytes, entry.originalPath, entry.originalPathBytes, entry.index, entry.worktree, entry.conflict,
-        entry.submodule, indexCounts, worktreeCounts));
+        entry.submodule, indexCounts, worktreeCounts, undefined, entry.indexExecutable, entry.worktreeExecutable));
     }
 
     return counted;
@@ -175,19 +179,92 @@ export class LineCountsReader {
     }
   }
 
+  // One side's counts, first as git counts them, then without the lines that differ only in their line end, which takes a second count only when a file has both
+  // added and removed lines.
+  private async readSideAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], staged: boolean, filters: readonly string[], signal?: AbortSignal)
+    : Promise<Map<string, LineCounts | null>> {
+    const gitArguments = (staged ? LineCountsReader.INDEX : LineCountsReader.WORKTREE).withSettings(filters);
+    const counts = await this.readAsync(folders, gitArguments, signal);
+    if (Object.isNull(counts) || ![...counts.values()].some(t => LineCountsReader.isReplacing(t)))
+      return counts ?? new Map<string, LineCounts | null>();
+    const kept = await this.readAsync(folders, gitArguments.withOption(Resources.ignoredReturnsOption), signal);
+    if (Object.isNull(kept))
+      return counts;
+    for (const [file, count] of counts) {
+      // Git leaves out a file whose other lines are all the same.
+      const own = kept.get(file) ?? new LineCounts(0, 0);
+      if (LineCountsReader.isReplacing(count) && (own.added !== count.added || own.removed !== count.removed))
+        counts.set(file, new LineCounts(own.added, own.removed, undefined, true));
+    }
+    await this.addMarksAsync(folders, entries, counts, staged, filters, signal);
+
+    return counts;
+  }
+
+  private static isReplacing(counts: LineCounts | null): counts is LineCounts {
+    return !Object.isNull(counts) && counts.added > 0 && counts.removed > 0;
+  }
+
+  // Reads the one changed line of each file that has no more, since a byte order mark added or removed changes the first line alone.
+  private async addMarksAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], counts: Map<string, LineCounts | null>, staged: boolean,
+    filters: readonly string[], signal?: AbortSignal): Promise<void> {
+    const checked = entries.filter(t => {
+      const count = counts.get(t.path);
+      return count?.added === 1 && count.removed === 1 && Object.isUndefined(t.pathBytes) && Object.isUndefined(t.originalPathBytes);
+    }).slice(0, Resources.markCheckFiles);
+    const gitArguments = (staged ? LineCountsReader.CHANGED_LINES.withOption(Resources.cachedOption) : LineCountsReader.CHANGED_LINES).withSettings(filters);
+    const marked = await LimitedMap.mapAsync(LineCountsReader.batchesOf(checked), Resources.markChecksAtOnce, async paths => {
+      const result = await this.runAsync(folders, gitArguments.withPaths(paths), Resources.diffCommand, signal);
+      return Object.isNull(result) ? [] : LineCountsReader.markedOf(result);
+    });
+    for (const file of marked.flat())
+      counts.set(file, new LineCounts(0, 0, undefined, counts.get(file)?.lineEnds ?? false, true));
+  }
+
+  // A file put back since it was counted is listed without its lines, which reads as an incomplete diff; its counts stay until the next status.
+  private static markedOf(result: ProgramResult): readonly string[] {
+    try {
+      return DiffParser.parse(result.output, result.isTruncated).files.filter(t => ByteOrderMarkChange.isAllOf(t)).map(t => t.path);
+    } catch (error) {
+      if (error instanceof UnreadableOutputException)
+        return [];
+      throw error;
+    }
+  }
+
+  // The files' paths, a rename's old one too so git still finds it, split so no command line gets too long.
+  private static batchesOf(entries: readonly StatusEntry[]): readonly (readonly string[])[] {
+    const batches: string[][] = [];
+    let left = 0;
+    for (const entry of entries) {
+      const paths = Object.isNull(entry.originalPath) ? [entry.path] : [entry.path, entry.originalPath];
+      const length = paths.join(Resources.wordSeparator).length;
+      if (length > left) {
+        batches.push([]);
+        left = Resources.markCheckBatchCharacters;
+      }
+      batches.at(-1)?.push(...paths);
+      left -= length;
+    }
+    return batches;
+  }
+
+  private async readAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<Map<string, LineCounts | null> | null> {
+    const result = await this.runAsync(folders, gitArguments, Resources.numstatCommand, signal);
+    return Object.isNull(result) || result.isTruncated ? null : LineCountsReader.parse(result.output);
+  }
+
   // Contents a partial clone left out leave the lines uncounted, as a list cut at its limit does.
-  private async readAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<Map<string, LineCounts | null>> {
+  private async runAsync(folders: RepositoryFolders, gitArguments: GitArguments, command: string, signal?: AbortSignal): Promise<ProgramResult | null> {
     const result = await this.runner.indexCopies.readAsync(folders.gitFolder,
       indexFile => this.runner.runAsync(ProgramRun.readGit(gitArguments, folders.top, LineCountsReader.LIMITS, signal).withIndex(indexFile))).catch((error: unknown) => {
       if (error instanceof ContentMissingException)
         return null;
       throw error;
     });
-    if (Object.isNull(result))
-      return new Map();
-    if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.numstatCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.isTruncated ? new Map() : LineCountsReader.parse(result.output);
+    if (!Object.isNull(result) && result.exit.code !== 0)
+      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    return result;
   }
 
   private static unreadable(): UnreadableOutputException {

@@ -70,7 +70,7 @@ export class LfsPointerReader {
     }
     return new LfsCheck(entries.flatMap(entry => !unchanged.has(entry.path) ? [entry] : entry.index === FileState.Unmodified ? [] : [
       new StatusEntry(entry.path, entry.pathBytes, entry.originalPath, entry.originalPathBytes, entry.index, FileState.Unmodified, entry.conflict,
-        entry.submodule, entry.indexCounts, null)
+        entry.submodule, entry.indexCounts, null, undefined, entry.indexExecutable)
     ]), unchecked);
   }
 

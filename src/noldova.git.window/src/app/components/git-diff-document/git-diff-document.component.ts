@@ -23,6 +23,7 @@ import { GitDiffPicture } from "../../models/git-diff-picture.ts";
 import { GitDiffTarget } from "../../models/git-diff-target.ts";
 import { GitDiffTexts } from "../../models/git-diff-texts.ts";
 import { GitDiffView } from "../../models/git-diff-view.ts";
+import { GitFormatChange } from "../../models/git-format-change.ts";
 import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
 import { Resources } from "../../../resources.ts";
@@ -87,6 +88,7 @@ export class GitDiffDocumentComponent {
   protected readonly missing: WritableSignal<boolean> = signal(false);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly missingContent: WritableSignal<GitMissingContent | null> = signal<GitMissingContent | null>(null);
+  private readonly texts: WritableSignal<GitFileTexts | null> = signal<GitFileTexts | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
@@ -98,6 +100,17 @@ export class GitDiffDocumentComponent {
     : t => t.worktree === FileState.Deleted));
   private readonly addedWhole: Signal<boolean> = computed(() => this.entryIs(this.target().staged ? t => t.index === FileState.Added
     : t => t.worktree === FileState.Untracked || t.index === FileState.Untracked));
+  // What changed that the two sides don't show, as the file was last read.
+  protected readonly formatNote: Signal<string | null> = computed(() => {
+    const texts: GitFileTexts | null = this.texts();
+    if (Object.isNull(texts) || !Object.isNull(this.readFailure()))
+      return null;
+    const entry: StatusEntry | undefined = this.entry();
+    const executable: boolean | null = (this.target().staged ? entry?.indexExecutable : entry?.worktreeExecutable) ?? null;
+
+    return new GitFormatChange(texts.lineEnds, texts.byteOrderMark, executable)
+      .noteOf(!texts.binary && GitDiffTexts.lines(texts.original) === GitDiffTexts.lines(texts.modified));
+  });
   protected readonly sideBySide: DiffLayout = DiffLayout.SideBySide;
   private readonly missingSide: Signal<DiffSide | null> = computed(() => this.removedWhole() ? DiffSide.Modified : this.addedWhole() ? DiffSide.Original : null);
   protected readonly originalLabel: Signal<string> = computed(() => this.target().staged ? Resources.headLabel : Resources.stagedSideLabel);
@@ -271,8 +284,12 @@ export class GitDiffDocumentComponent {
     this.beforePaint.disconnect();
   }
 
+  private entry(): StatusEntry | undefined {
+    return this.status()?.entries.find(t => t.path === this.target().path);
+  }
+
   private entryIs(test: (entry: StatusEntry) => boolean): boolean {
-    const entry: StatusEntry | undefined = this.status()?.entries.find(t => t.path === this.target().path);
+    const entry: StatusEntry | undefined = this.entry();
 
     return !Object.isUndefined(entry) && test(entry);
   }
@@ -289,6 +306,7 @@ export class GitDiffDocumentComponent {
       this.readFailure.set(null);
       this.missingContent.set(null);
       this.binary.set(texts.binary);
+      this.texts.set(texts);
       const wasMissing: boolean = this.missing();
       this.missing.set(texts.missing);
       const view: GitDiffView | null = this.view();

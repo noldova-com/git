@@ -29,6 +29,25 @@ nol-git-file-layout-button {
   display: flex;
 }
 
+.line-ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
+  align-items: center;
+  padding-block: 0.25rem;
+}
+
+.line-ends-text {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.line-ends-actions {
+  display: flex;
+  flex: none;
+  gap: var(--nol-space-2);
+}
+
 .segments {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -344,6 +363,7 @@ nol-git-file-layout-button {
 }
 
 .directory,
+.format,
 .kind {
   color: var(--nol-text-muted);
 }
