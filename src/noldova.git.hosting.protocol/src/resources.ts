@@ -102,6 +102,17 @@ export class Resources {
   public static readonly untilTextExpected: string = "a text of at most 100,000 characters";
   public static readonly restartedExpected: string = "a new place without events";
   public static readonly isRestartedField: string = "isRestarted";
+  public static readonly restartField: string = "restart";
+  public static readonly restartExpected: string = "null unless the read started over";
+  public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly accountIdField: string = "accountId";
+  public static readonly repositoryIdExpected: string = "both the repository's and the account's, and null without a place";
+  public static readonly actorIdField: string = "actorId";
+  public static readonly isFromForkField: string = "isFromFork";
+  public static readonly fromForkExpected: string = "false for an issue";
+  public static readonly maximumActors: number = 40;
+  public static readonly writerIdsField: string = "writerIds";
+  public static readonly writerIdsExpected: string = "at most 40 different ids, and none but of a finished check";
   public static readonly untilField: string = "until";
   public static readonly isPullRequestField: string = "isPullRequest";
   public static readonly happenedAtField: string = "happenedAt";

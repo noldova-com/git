@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { HostCapabilities, HostItem, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import type { HostActorsCheck, HostCapabilities, HostItem, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 /**
  * The names the GitHub module's parts share.
@@ -678,8 +678,8 @@ export interface IGitHubReferences {
 
 /**
  * Reads what happened in a repository since the last read for another module's runtime part, published as `git-github.repositoryEvents`: issues and pull requests
- * opened, comments made, and pull requests whose checks ended. It answers which one and whether the person who caused it can write to the repository,
- * never a title, a text or a name, and never gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can
+ * opened, comments made, and pull requests whose checks ended. It answers which one, the id of the person who caused it and whether they can write to the
+ * repository, never a title, a text or a name, and never gives out a token. Only a module that names `git-github` as a dependency or an optional dependency can
  * find it, with `context.findService` and a guard of its own, since it takes only types from this package.
  *
  * @example
@@ -714,12 +714,44 @@ export interface IGitHubRepositoryEvents {
    * @param kind What happened.
    * @param since The `until` of the read before for the same repository and kind, unchanged, or null for a first read, which answers no event but the place
    * to go on from. When it belongs to another repository, such as a new one at the old address, when more than about 1,000 events were missed, or when it
-   * would get longer than a place can be, after about 2,000 results of checks, the answer starts over with `isRestarted` and no events. A renamed repository
-   * goes on.
+   * would get longer than a place can be, after about 2,000 results of checks, the answer starts over with `isRestarted`, the reason in `restart`, and no
+   * events. So it does for a place of another account than the one that reads the repository now, and for a text that is no place. A renamed repository goes
+   * on, and so does, once, a place kept from before places named their account, for the account that reads it then.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
    * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the
-   * request, or for a first read while its request limit is nearly used up; the same `since` then answers the same events later.
+   * request, or while its request limit is nearly used up for a first read, a place that names no account or a text that is no place; the same `since` then
+   * answers the same events later.
    */
   readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
+
+  /**
+   * Asks GitHub anew who of some people can write to a repository now, such as just before acting on events read a while ago. It first makes sure that the
+   * address still leads to the same repository and that the same account reads it, and asks about people by their ids, so a login that changed hands never
+   * speaks for the person who had it.
+   *
+   * It answers for everybody or rejects. A person GitHub doesn't know any more can't write, and nobody can as far as an account knows that can't write itself.
+   *
+   * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
+   * @param path The repository's path on it, its owner and name.
+   * @param repositoryId The `repositoryId` of the read that answered the events.
+   * @param accountId The `accountId` of that read.
+   * @param actorIds The people's ids, as the events' `actorId` gives them: 1 to 40 different ones.
+   * @param signal Withdraws the call: an aborted signal rejects with its reason.
+   * @returns What the check found out, and the ids of those who can write.
+   * @throws {MethodFailureException} Rejected with the reason when there are no ids, over 40, the same one twice or one that is no GitHub id; when the kept
+   * sign-in can't be read; when GitHub can't be reached or refuses the request; when somebody's login changes hands during the check; and while GitHub's
+   * request limit is nearly used up, with when to ask again.
+   * @example
+   * ```ts
+   * import type { IGitHubRepositoryEvents } from "@noldova/git.github.protocol";
+   *
+   * export async function canStillWriteAsync(events: IGitHubRepositoryEvents, repositoryId: string, accountId: string, actorId: string,
+   *   signal: AbortSignal): Promise<boolean> {
+   *   const check = await events.checkActorsAsync("github.com", "octocat/hello-world", repositoryId, accountId, [actorId], signal);
+   *   return check.state === "Checked" && check.writerIds.includes(actorId);
+   * }
+   * ```
+   */
+  checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<HostActorsCheck>;
 }

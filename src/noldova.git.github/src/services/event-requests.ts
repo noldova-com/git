@@ -9,6 +9,7 @@
 import type { JsonReader } from "@noldova/context.json";
 
 import type { GitHubRepository } from "../models/github-repository.ts";
+import { Resources } from "../resources.ts";
 import type { EventBudget } from "./event-budget.ts";
 import type { GitHubApi } from "./github-api.ts";
 import type { ReadTurns } from "./read-turns.ts";
@@ -40,6 +41,14 @@ export class EventRequests {
 
   public readRepositoryAsync(): Promise<JsonReader | null> {
     return this.takeAsync(this.repository.path);
+  }
+
+  public readAccountAsync(): Promise<JsonReader | null> {
+    return this.takeAsync(Resources.signedInUserPath);
+  }
+
+  public readUserAsync(id: number): Promise<JsonReader | null> {
+    return this.takeAsync(Resources.formatUserPath(id));
   }
 
   public readAsync(rest: string): Promise<JsonReader | null> {

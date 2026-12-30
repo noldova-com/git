@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import type { HostActorsCheck, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 export interface IGitHubRepositoryEvents {
   readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
+  checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<HostActorsCheck>;
 }

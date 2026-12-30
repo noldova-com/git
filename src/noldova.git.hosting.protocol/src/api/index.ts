@@ -8,7 +8,9 @@
 
 export type { JsonObject, JsonValue } from "@noldova/context.json";
 
+export { ActorsCheckState } from "../enums/actors-check-state.ts";
 export { RepositoryEventKind } from "../enums/repository-event-kind.ts";
+export { RepositoryEventsRestart } from "../enums/repository-events-restart.ts";
 export { CheckState } from "../enums/check-state.ts";
 export { FileChangeKind } from "../enums/file-change-kind.ts";
 export { HostCapability } from "../enums/host-capability.ts";
@@ -78,6 +80,7 @@ export { HostPullRequestUpdates } from "../models/host-pull-request-updates.ts";
 export { HostReference } from "../models/host-reference.ts";
 export { HostReferenceList } from "../models/host-reference-list.ts";
 export { HostRepository } from "../models/host-repository.ts";
+export { HostActorsCheck } from "../models/host-actors-check.ts";
 export { HostRepositoryEvent } from "../models/host-repository-event.ts";
 export { HostRepositoryEvents } from "../models/host-repository-events.ts";
 export { HostRepositoryList } from "../models/host-repository-list.ts";

@@ -198,6 +198,10 @@ export class Resources {
   public static readonly checksKeyLength: number = 12;
   public static readonly seenEvents: number = 150;
   public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly accountIdField: string = "accountId";
+  public static readonly signedInUserPath: string = "/user";
+  public static readonly actorIdPattern: RegExp = /^[1-9][0-9]{0,14}$/;
+  public static readonly actorIdsMessage: string = "A check takes 1 to 40 different people, each as an event names them.";
   public static readonly fromField: string = "from";
   public static readonly pageField: string = "page";
   public static readonly readToField: string = "readTo";
@@ -816,6 +820,14 @@ export class Resources {
 
   public static formatIssueReadPath(number: number): string {
     return `${Resources.issuesPath}/${number}`;
+  }
+
+  public static formatPullReadPath(number: number): string {
+    return `${Resources.pullsPath}/${number}`;
+  }
+
+  public static formatUserPath(id: number): string {
+    return `${Resources.signedInUserPath}/${id}`;
   }
 
   public static formatPermissionPath(login: string): string {

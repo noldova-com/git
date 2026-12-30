@@ -17,6 +17,7 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(Object.keys(api).toSorted(), [
       "AccountPick",
       "AccountQuery",
+      "ActorsCheckState",
       "AuthorQuery",
       "BranchPullRequest",
       "BranchQuery",
@@ -29,6 +30,7 @@ describe("The hosting protocol package's API", () => {
       "HostAccountEntry",
       "HostAccountList",
       "HostActivityReference",
+      "HostActorsCheck",
       "HostAvatar",
       "HostBranch",
       "HostBuild",
@@ -107,6 +109,7 @@ describe("The hosting protocol package's API", () => {
       "RepositoryAccount",
       "RepositoryBranch",
       "RepositoryEventKind",
+      "RepositoryEventsRestart",
       "RepositoryListQuery",
       "RepositoryQuery",
       "RepositorySearch",

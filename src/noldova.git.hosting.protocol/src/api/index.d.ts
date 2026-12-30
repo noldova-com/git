@@ -4710,6 +4710,132 @@ export declare const RepositoryEventKind: {
 export type RepositoryEventKind = (typeof RepositoryEventKind)[keyof typeof RepositoryEventKind];
 
 /**
+ * Why a read of a repository's events started over, so that events in between weren't answered.
+ *
+ * @example
+ * ```ts
+ * import { RepositoryEventsRestart } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(RepositoryEventsRestart.OtherRepository);
+ * ```
+ */
+export declare const RepositoryEventsRestart: {
+  /**
+   * The place belongs to another repository, such as the one that stood at the address before; also when it belongs to another account as well.
+   */
+  readonly OtherRepository: "OtherRepository";
+
+  /**
+   * The place belongs to another account than the one that reads the repository now.
+   */
+  readonly OtherAccount: "OtherAccount";
+
+  /**
+   * More happened since the place than a read goes back over.
+   */
+  readonly TooManyEvents: "TooManyEvents";
+
+  /**
+   * The next place would have been longer than a place can be.
+   */
+  readonly PlaceTooLong: "PlaceTooLong";
+
+  /**
+   * The text given as the place is none.
+   */
+  readonly UnknownPlace: "UnknownPlace";
+};
+
+/**
+ * Why a read of a repository's events started over, so that events in between weren't answered.
+ */
+export type RepositoryEventsRestart = (typeof RepositoryEventsRestart)[keyof typeof RepositoryEventsRestart];
+
+/**
+ * What a check of who can write to a repository found out.
+ *
+ * @example
+ * ```ts
+ * import { ActorsCheckState } from "@noldova/git.hosting.protocol";
+ *
+ * console.log(ActorsCheckState.Checked);
+ * ```
+ */
+export declare const ActorsCheckState: {
+  /**
+   * The repository and the account are the ones asked about, and the answer names who can write.
+   */
+  readonly Checked: "Checked";
+
+  /**
+   * No account is signed in to the host.
+   */
+  readonly SignedOut: "SignedOut";
+
+  /**
+   * Another account than the one asked about reads the repository now.
+   */
+  readonly OtherAccount: "OtherAccount";
+
+  /**
+   * The host doesn't show the repository to the account.
+   */
+  readonly NotVisible: "NotVisible";
+
+  /**
+   * Another repository than the one asked about stands at the address.
+   */
+  readonly OtherRepository: "OtherRepository";
+};
+
+/**
+ * What a check of who can write to a repository found out.
+ */
+export type ActorsCheckState = (typeof ActorsCheckState)[keyof typeof ActorsCheckState];
+
+/**
+ * Who of the people asked about can write to a repository, as the host answered at that moment.
+ *
+ * @example
+ * ```ts
+ * import { ActorsCheckState, HostActorsCheck } from "@noldova/git.hosting.protocol";
+ *
+ * const check = new HostActorsCheck(ActorsCheckState.Checked, ["583231"]);
+ * ```
+ */
+export declare class HostActorsCheck {
+  /**
+   * The most people a check takes: 40.
+   */
+  public static readonly maximumActors: number;
+
+  /**
+   * What the check found out; anything but `Checked` means that nobody's right to write was asked.
+   */
+  public readonly state: ActorsCheckState;
+
+  /**
+   * The ids of the people who can write, in the order they were asked about; empty unless `state` is `Checked`, and while the account can't write itself.
+   */
+  public readonly writerIds: readonly string[];
+
+  /**
+   * Makes an answer from its parts.
+   *
+   * @param state What the check found out.
+   * @param writerIds The ids of the people who can write, at most 40 different ones, and none unless `state` is `Checked`; none by default.
+   * @throws {HostingArgumentException} When a part is out of its range, naming the field as the parameter.
+   * @example
+   * ```ts
+   * import { ActorsCheckState, HostActorsCheck } from "@noldova/git.hosting.protocol";
+   *
+   * const check = new HostActorsCheck(ActorsCheckState.SignedOut);
+   * ```
+   */
+  public constructor(state: ActorsCheckState, writerIds?: readonly string[]);
+}
+
+/**
  * One thing that happened in a repository: where, when, and what the person who caused it may do there. It holds no title, text or name, since anyone can
  * write those in a public repository.
  *
@@ -4758,6 +4884,17 @@ export declare class HostRepositoryEvent {
   public readonly isOnOwnItem: boolean;
 
   /**
+   * The host's id of the person who caused it, which stays the same when their name on the host changes: the item's author, the comment's, or for checks the
+   * pull request's; null when the host names nobody.
+   */
+  public readonly actorId: string | null;
+
+  /**
+   * Whether the pull request's branch lies in another repository, or in one the host doesn't name any more; false for an issue.
+   */
+  public readonly isFromFork: boolean;
+
+  /**
    * Makes an event from its parts.
    *
    * @param id What tells the event from every other one, which isn't blank.
@@ -4768,6 +4905,9 @@ export declare class HostRepositoryEvent {
    * @param isOwn Whether the signed-in account caused it.
    * @param isOnOwnItem Whether the signed-in account opened the issue or the pull request.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param actorId The host's id of the person who caused it, which isn't blank, or null when the host names nobody; null by default.
+   * @param isFromFork Whether the pull request's branch lies in another repository or an unknown one, which only a pull request's can; by default true for a
+   * pull request, since nothing says otherwise.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
    * @example
@@ -4778,7 +4918,7 @@ export declare class HostRepositoryEvent {
    * ```
    */
   public constructor(id: string, number: number, isPullRequest: boolean, happenedAt: number, canWrite: boolean, isOwn: boolean, isOnOwnItem: boolean,
-    reader?: JsonReader);
+    reader?: JsonReader, actorId?: string | null, isFromFork?: boolean);
 
   /**
    * Reads an event from its JSON.
@@ -4844,8 +4984,7 @@ export declare class HostRepositoryEvents {
   public readonly until: string | null;
 
   /**
-   * Whether the read started over, since the place it was given belongs to another repository, lies too far back or got too long; events in between aren't
-   * answered.
+   * Whether the read started over, for the reason `restart` gives; events in between aren't answered.
    */
   public readonly isRestarted: boolean;
 
@@ -4860,6 +4999,21 @@ export declare class HostRepositoryEvents {
   public readonly isVisible: boolean;
 
   /**
+   * Why the read started over, or null when it went on, and for a first read.
+   */
+  public readonly restart: RepositoryEventsRestart | null;
+
+  /**
+   * The host's id of the repository the place belongs to, which a rename keeps; null while signed out or for a repository the host doesn't show.
+   */
+  public readonly repositoryId: string | null;
+
+  /**
+   * The host's id of the account the place belongs to; null while signed out or for a repository the host doesn't show.
+   */
+  public readonly accountId: string | null;
+
+  /**
    * Makes an answer from its parts.
    *
    * @param rows The events, at most 100, and none without a place.
@@ -4868,6 +5022,9 @@ export declare class HostRepositoryEvents {
    * @param isSignedIn Whether an account was signed in; true by default.
    * @param isVisible Whether the host shows the repository; true by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param restart Why the read started over, which only one that did has; null by default.
+   * @param repositoryId The host's id of the repository, which isn't blank, together with the account's and only with a place; null by default.
+   * @param accountId The host's id of the account, which isn't blank, together with the repository's; null by default.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
    * @example
@@ -4877,7 +5034,8 @@ export declare class HostRepositoryEvents {
    * const events = new HostRepositoryEvents([], "place-1");
    * ```
    */
-  public constructor(rows: readonly HostRepositoryEvent[], until: string | null, isRestarted?: boolean, isSignedIn?: boolean, isVisible?: boolean, reader?: JsonReader);
+  public constructor(rows: readonly HostRepositoryEvent[], until: string | null, isRestarted?: boolean, isSignedIn?: boolean, isVisible?: boolean, reader?: JsonReader,
+    restart?: RepositoryEventsRestart | null, repositoryId?: string | null, accountId?: string | null);
 
   /**
    * The answer while signed out.
@@ -4917,7 +5075,7 @@ export declare class HostRepositoryEvents {
    * ```ts
    * import { HostRepositoryEvents } from "@noldova/git.hosting.protocol";
    *
-   * const events = HostRepositoryEvents.fromJson({ rows: [], until: 0, isSignedIn: true, isVisible: true });
+   * const events = HostRepositoryEvents.fromJson(HostRepositoryEvents.signedOut().toJson());
    * ```
    */
   public static fromJson(value: unknown, path?: string): HostRepositoryEvents;
