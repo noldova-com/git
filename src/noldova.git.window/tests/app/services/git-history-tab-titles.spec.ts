@@ -11,11 +11,10 @@ import { describe, expect, it } from "vitest";
 import { GitHistoryTabTitles } from "../../../src/app/services/git-history-tab-titles.ts";
 
 describe("GitHistoryTabTitles", () => {
-  const titlesOf = (...open: readonly string[]): readonly string[] => open.map(t => GitHistoryTabTitles.titleOf(t, open));
+  const titlesOf = (...open: readonly string[]): readonly string[] => open.map(t => GitHistoryTabTitles.of(open).get(t) ?? "");
 
-  it("names a tab for its folder alone while no other open tab's folder has that name, whether or not the tab is listed yet", () => {
+  it("names a tab for its folder alone while no other open tab's folder has that name", () => {
     expect(titlesOf("/work/shop", "/work/api")).toEqual(["Git: shop", "Git: api"]);
-    expect(GitHistoryTabTitles.titleOf("/work/shop", [])).toBe("Git: shop");
   });
 
   it("adds the parent folder's name to tabs of one name, and leaves the others short", () => {
@@ -35,6 +34,17 @@ describe("GitHistoryTabTitles", () => {
 
   it("adds the whole parent folder when no one level tells all the tabs apart", () => {
     expect(titlesOf("/x/a/shop", "/y/a/shop", "/x/b/shop")).toEqual(["Git: shop (/x/a)", "Git: shop (/y/a)", "Git: shop (/x/b)"]);
+  });
+
+  it("goes up a level when a place would read as a folder's own name, whatever the tabs' order, and keeps that folder's name short", () => {
+    expect(titlesOf("/archive/shop (work)", "/kim/work/shop", "/lee/home/shop")).toEqual(["Git: shop (work)", "Git: shop (kim)", "Git: shop (lee)"]);
+    expect(titlesOf("/work/shop", "/home/shop", "/archive/shop (work)")).toEqual(["Git: shop (/work)", "Git: shop (/home)", "Git: shop (work)"]);
+  });
+
+  it("skips the empty part a doubled separator leaves inside a path", () => {
+    expect(titlesOf("/work//shop", "/home/shop")).toEqual(["Git: shop (work)", "Git: shop (home)"]);
+    expect(titlesOf("C:\\code\\\\shop", "D:\\\\code\\shop")).toEqual(["Git: shop (C:)", "Git: shop (D:)"]);
+    expect(titlesOf("//shop", "/work/shop")).toEqual(["Git: shop (/)", "Git: shop (work)"]);
   });
 
   it("counts names that differ only in letter case as the same where the system ignores it", () => {

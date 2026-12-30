@@ -12,28 +12,38 @@ import { Resources } from "../../resources.ts";
 import { GitFolderKeys } from "./git-folder-keys.ts";
 
 export class GitHistoryTabTitles {
-  public static namesakesOf(folder: string, open: readonly string[]): readonly string[] {
-    const name: string = Resources.formatHistoryTitle(folder);
-    return open.filter(t => t !== folder && GitFolderKeys.ofWindow.isSame(Resources.formatHistoryTitle(t), name));
+  // A folder's own name can read as another tab's with its place, such as "shop (work)", so the titles of all the open tabs are chosen together.
+  public static of(open: readonly string[]): ReadonlyMap<string, string> {
+    const names: readonly string[] = open.map(t => GitHistoryTabTitles.nameOf(t));
+    const groups: readonly (readonly string[])[] = [...new Set(names)].map(name => open.filter(t => GitHistoryTabTitles.nameOf(t) === name));
+    const titles: Map<string, string> = new Map(groups.filter(t => t.length === 1).flat().map(t => [t, Resources.formatHistoryTabTitle(t)]));
+    for (const namesakes of groups.filter(t => t.length > 1))
+      GitHistoryTabTitles.toldApart(namesakes, [...titles.values()]).forEach((title, folder) => titles.set(folder, title));
+    return titles;
   }
 
-  // Tabs of one name take their folder names from the same level: two levels could give two of them the same one.
-  public static titleOf(folder: string, open: readonly string[]): string {
-    const namesakes: readonly string[] = GitHistoryTabTitles.namesakesOf(folder, open);
-    if (namesakes.length === 0)
-      return Resources.formatHistoryTabTitle(folder);
-    const own: readonly string[] = GitHistoryTabTitles.foldersAbove(folder);
-    const all: readonly (readonly string[])[] = [own, ...namesakes.map(t => GitHistoryTabTitles.foldersAbove(t))];
-    const place: string | undefined = own.find((_, level) => GitHistoryTabTitles.isToldApartAt(level, all));
-    return Resources.formatHistoryTabTitleIn(folder, place ?? Resources.formatParentFolder(folder));
+  // Tabs of one name take their places from the same level: two levels could give two of them the same one.
+  private static toldApart(namesakes: readonly string[], taken: readonly string[]): ReadonlyMap<string, string> {
+    const levels: number = Math.min(...namesakes.map(t => GitHistoryTabTitles.foldersAbove(t).length));
+    return Array.from({ length: levels }, (_, level) => GitHistoryTabTitles.titlesAt(level, namesakes))
+      .find(t => GitHistoryTabTitles.areDistinct([...t.values(), ...taken]))
+      ?? new Map(namesakes.map(t => [t, Resources.formatHistoryTabTitleIn(t, Resources.formatParentFolder(t))]));
   }
 
-  private static isToldApartAt(level: number, all: readonly (readonly string[])[]): boolean {
-    const names: readonly string[] = all.flatMap(t => t.slice(level, level + 1));
-    return names.length === all.length && new Set(names.map(t => GitFolderKeys.ofWindow.keyOf(t))).size === all.length;
+  private static titlesAt(level: number, namesakes: readonly string[]): ReadonlyMap<string, string> {
+    return new Map(namesakes.flatMap(t => GitHistoryTabTitles.foldersAbove(t).slice(level, level + 1).map(place => [t, Resources.formatHistoryTabTitleIn(t, place)] as const)));
   }
 
+  private static areDistinct(titles: readonly string[]): boolean {
+    return new Set(titles.map(t => GitFolderKeys.ofWindow.keyOf(t))).size === titles.length;
+  }
+
+  private static nameOf(folder: string): string {
+    return GitFolderKeys.ofWindow.keyOf(Resources.formatHistoryTitle(folder));
+  }
+
+  // Only the first part may be empty, for the root; one further in comes from a doubled separator.
   private static foldersAbove(folder: string): readonly string[] {
-    return GitFolderKeys.trimmed(folder).split(Resources.folderSeparatorPattern).slice(0, -1).reverse();
+    return GitFolderKeys.trimmed(folder).split(Resources.folderSeparatorPattern).filter((t, at) => at === 0 || t.length > 0).slice(0, -1).reverse();
   }
 }

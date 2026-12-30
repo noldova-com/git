@@ -610,6 +610,7 @@ describe("GitWindowPart", () => {
       commands.push(t);
     });
     context.allow("openDocument");
+    context.allow("updateDocument");
     GitFixtures.answerOpenDocuments(context);
     context.allow("registerSettingsPage");
     context.allow("setSettingsRows");
@@ -677,23 +678,24 @@ describe("GitWindowPart", () => {
     ], []]);
   });
 
-  it("tells two restored history tabs of one name apart, and gives the last one its short name back once the other closes", async () => {
+  it("tells restored history tabs of one name apart, also from a folder whose own name reads as one with a place, and gives the last one its short name back once the others close", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
-    let open: readonly string[] = ["/work/shop", "/home/shop"];
+    let open: readonly string[] = ["/work/shop", "/home/shop", "/archive/shop (work)"];
     context.answer("listOpenDocumentsAsync", async name => name === "git.history" ? open : []);
     const part: GitWindowPart = new GitWindowPart();
     await part.activateAsync(context);
     onTestFinished(() => part.deactivateAsync());
-    await Wait.until(() => context.callsOf("updateDocument").length === 2);
+    await Wait.until(() => context.callsOf("updateDocument").length === 3);
 
     open = ["/home/shop"];
     context.raiseDocumentClosed("git.history", "/work/shop");
-    await Wait.until(() => context.callsOf("updateDocument").length === 3);
+    await Wait.until(() => context.callsOf("updateDocument").length === 4);
 
     expect(context.callsOf("updateDocument")).toEqual([
-      ["git.history", "/work/shop", { title: "Git: shop (work)", imageGlyph: "account_tree" }],
-      ["git.history", "/home/shop", { title: "Git: shop (home)", imageGlyph: "account_tree" }],
+      ["git.history", "/archive/shop (work)", { title: "Git: shop (work)", imageGlyph: "account_tree" }],
+      ["git.history", "/work/shop", { title: "Git: shop (/work)", imageGlyph: "account_tree" }],
+      ["git.history", "/home/shop", { title: "Git: shop (/home)", imageGlyph: "account_tree" }],
       ["git.history", "/home/shop", { title: "Git: shop" }]
     ]);
   });

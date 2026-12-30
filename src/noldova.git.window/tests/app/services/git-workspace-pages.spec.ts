@@ -141,15 +141,45 @@ describe("GitWorkspacePages", () => {
     const together: number = context.callsOf("updateDocument").length;
     open = ["/work/api", "/home/shop"];
     context.raiseDocumentClosed("git.history", "/work/shop");
-    await Wait.until(() => context.callsOf("updateDocument").length > together);
+    await Wait.until(() => context.callsOf("updateDocument").length === together + 2);
 
-    expect([alone, together, context.callsOf("openDocument"), context.callsOf("updateDocument")]).toEqual([0, 1, [
+    expect([alone, together, context.callsOf("openDocument"), context.callsOf("updateDocument")]).toEqual([1, 3, [
       ["git.history", "/work/shop", "Git: shop", { imageGlyph: "account_tree" }],
       ["git.history", "/home/shop", "Git: shop (home)", { imageGlyph: "account_tree" }]
     ], [
+      ["git.history", "/work/api", { title: "Git: api" }],
+      ["git.history", "/work/api", { title: "Git: api" }],
       ["git.history", "/work/shop", { title: "Git: shop (work)" }],
+      ["git.history", "/work/api", { title: "Git: api" }],
       ["git.history", "/home/shop", { title: "Git: shop" }]
     ]]);
+  });
+
+  it.each([
+    [["/archive/shop (work)", "/work/shop", "/home/shop"]],
+    [["/work/shop", "/home/shop", "/archive/shop (work)"]]
+  ])("keeps every title its own beside a folder whose own name reads as one with a place, opened in the order %j, and shortens the places once it closes", async folders => {
+    fresh();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const titles: Map<string, string | undefined> = new Map();
+    context.answer("listOpenDocumentsAsync", async () => [...titles.keys()]);
+    context.answer("openDocument", (_, instance, title) => {
+      titles.set(instance, title);
+    });
+    context.answer("updateDocument", (_, instance, update) => {
+      titles.set(instance, update.title);
+    });
+    GitWorkspacePages.followClosed(context);
+
+    for (const folder of folders)
+      await GitWorkspacePages.openRepositoryAsync(context, folder);
+    const together: readonly (string | undefined)[] = folders.map(t => titles.get(t));
+    titles.delete("/archive/shop (work)");
+    context.raiseDocumentClosed("git.history", "/archive/shop (work)");
+    await Wait.until(() => titles.get("/home/shop") === "Git: shop (home)");
+
+    const expected: ReadonlyMap<string, string> = new Map([["/archive/shop (work)", "Git: shop (work)"], ["/work/shop", "Git: shop (/work)"], ["/home/shop", "Git: shop (/home)"]]);
+    expect([together, [...titles].sort()]).toEqual([folders.map(t => expected.get(t)), [["/home/shop", "Git: shop (home)"], ["/work/shop", "Git: shop (work)"]]]);
   });
 
   it("logs why the open tabs couldn't be renamed after one closed, renames none when the window can't list them, and still opens the next folder", async () => {

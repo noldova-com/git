@@ -36,9 +36,10 @@ export class GitWorkspacePages {
   }
 
   public static followClosed(context: IWindowPartContext): () => void {
-    return context.onDocumentClosed(Resources.historyDocumentName, folder => {
+    return context.onDocumentClosed(Resources.historyDocumentName, () => {
       void GitWorkspacePages.inTurnAsync(async () => {
-        GitWorkspacePages.renameNamesakes(context, folder, await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? []);
+        for (const [folder, title] of GitHistoryTabTitles.of(await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? []))
+          context.updateDocument(Resources.historyDocumentName, folder, { title });
       }).catch((error: unknown) => context.log(Resources.formatHistoryTabsNotRenamed(String(error))));
     });
   }
@@ -51,22 +52,18 @@ export class GitWorkspacePages {
 
   // The window restores a tab with the title it was saved with and without its icon.
   private static async labelRestoredAsync(context: IWindowPartContext): Promise<void> {
-    const open: readonly string[] = await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [];
-    for (const folder of open)
-      context.updateDocument(Resources.historyDocumentName, folder, { title: GitHistoryTabTitles.titleOf(folder, open), imageGlyph: Resources.viewIcon });
+    for (const [folder, title] of GitHistoryTabTitles.of(await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? []))
+      context.updateDocument(Resources.historyDocumentName, folder, { title, imageGlyph: Resources.viewIcon });
   }
 
   private static async openNowAsync(context: IWindowPartContext, folder: string): Promise<void> {
     const open: readonly string[] = await context.listOpenDocumentsAsync(Resources.historyDocumentName) ?? [];
     const instance: string = open.find(t => GitFolderKeys.ofWindow.isSame(t, folder)) ?? GitFolderKeys.trimmed(folder);
-    const openWithIt: readonly string[] = [...new Set([...open, instance])];
-    context.openDocument(Resources.historyDocumentName, instance, GitHistoryTabTitles.titleOf(instance, openWithIt), { imageGlyph: Resources.viewIcon });
-    GitWorkspacePages.renameNamesakes(context, instance, openWithIt);
-  }
-
-  private static renameNamesakes(context: IWindowPartContext, folder: string, open: readonly string[]): void {
-    for (const namesake of GitHistoryTabTitles.namesakesOf(folder, open))
-      context.updateDocument(Resources.historyDocumentName, namesake, { title: GitHistoryTabTitles.titleOf(namesake, open) });
+    for (const [openFolder, title] of GitHistoryTabTitles.of([...new Set([...open, instance])]))
+      if (openFolder === instance)
+        context.openDocument(Resources.historyDocumentName, instance, title, { imageGlyph: Resources.viewIcon });
+      else
+        context.updateDocument(Resources.historyDocumentName, openFolder, { title });
   }
 
   private static inTurnAsync(work: () => Promise<void>): Promise<void> {
