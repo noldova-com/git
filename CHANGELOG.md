@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.90
+
+- A repository's history tab is now named "Git: " and its folder's name, such as "Git: shop", and has Git's icon; a tab that the window restores after a restart gets both too (#1060).
+- The window parts use the code editor's packages 0.0.23 (#1059).
+
 ## 0.0.89
 
 - The Git module now takes `@noldova/checkpoints.protocol` 0.0.31, so an app with Checkpoints 0.0.31 holds one copy of it (#1052).
