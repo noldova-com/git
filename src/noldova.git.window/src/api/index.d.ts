@@ -873,9 +873,12 @@ export declare class GitFolder {
    * names match, case aside, the picker adds the last two folders of the shown repository's own path, such as `work/api`, after its branch. While a Git document
    * of one of its repositories is in front, or one is opening, the picker stays, naming that repository, and a choice there shows the chosen one
    * until the document comes to the front again; a Git document of another repository hides it. With one, it looks
-   * as it does with {@link GitFolder.provide}. The view shows the chosen repository, or else the first; while a root is still being looked through, it
-   * waits for it rather than show a later root's repository first, and keeps a chosen repository it hasn't found yet. A root left out of `roots` drops
+   * as it does with {@link GitFolder.provide}. The view shows the chosen repository as soon as a root is found to hold it, or else the first, once
+   * the roots before its own are looked through. While a chosen repository isn't found yet and a root is still being looked through, `chosen` keeps its
+   * value, but the view shows no repository and no action can run, since the look may still end without it. A root left out of `roots` drops
    * its repositories, and a chosen one among them falls back to the first. With no repository at all, the view shows the first root.
+   * Give the roots of the page in view and none while no such page is: while there are roots, their repository is shown unless a Git document is in front, and
+   * a Git document that was in front before keeps its repository in the view only while there are none.
    * @param context The window part's context, which logs a folder the view refuses or a root that couldn't be looked through.
    * @param roots The roots, each an absolute path of at most 4096 characters; an app adds or drops a root by giving a new list.
    * @param chosen The folder of the repository the person picked, or `null` for none; the picker sets it, and the app may keep it, such as across a

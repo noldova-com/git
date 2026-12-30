@@ -28,6 +28,7 @@ import { HostKeyUnknownException } from "../../src/exceptions/host-key-unknown.e
 import { KeyRefusedException } from "../../src/exceptions/key-refused.exception.ts";
 import { NothingToPushException } from "../../src/exceptions/nothing-to-push.exception.ts";
 import { PushBehindException } from "../../src/exceptions/push-behind.exception.ts";
+import { PushDestinationMovedException } from "../../src/exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../../src/exceptions/push-detached.exception.ts";
 import { PushNoRemoteException } from "../../src/exceptions/push-no-remote.exception.ts";
 import { PushRejectedException } from "../../src/exceptions/push-rejected.exception.ts";
@@ -39,6 +40,7 @@ import type { ProgramRun } from "../../src/models/program-run.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
+import { PushDestinationReader } from "../../src/services/push-destination.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { SessionBranches } from "../../src/services/session-branches.ts";
@@ -337,6 +339,26 @@ describe("PushWriter", () => {
     await (await readAsync()).runAsync(write);
     assert.equal(await remoteHeadAsync("feature"), (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
     assert.equal((await repository.runGitAsync(["rev-parse", "--abbrev-ref", "feature@{upstream}"])).trim(), "origin/feature");
+  });
+
+  test("pushes to the destination read before, and nothing anywhere once a push goes elsewhere", async () => {
+    const other = path.join(repository.root, "other.git");
+    await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, other]);
+    const before = await remoteHeadAsync("main");
+    const { id } = await new PushDestinationReader(runner).readAsync(repository.folder, "origin");
+    await commitAsync("Ahead");
+    const { folders, status } = await readAsync();
+    const write = new PushWriter(runner, hooks, branches, null, id);
+
+    await repository.runGitAsync(["remote", "set-url", "--push", "origin", other]);
+    await assert.rejects(write.runAsync(folders, status), failsWith(PushDestinationMovedException, FailureCode.Stale, null,
+      "The address this repository pushes to changed, so nothing was pushed. Check the remote before you push again."));
+    const heads = [await remoteHeadAsync("main"), (await repository.runGitAsync(["-C", other, "rev-parse", "main"])).trim()];
+    await repository.runGitAsync(["remote", "set-url", "--push", "origin", remote]);
+    await write.runAsync(folders, status);
+
+    assert.deepEqual(heads, [before, before]);
+    assert.equal(await remoteHeadAsync("main"), status.head);
   });
 
   test("pushes the commit the status read, never one that reached the branch after it", async () => {

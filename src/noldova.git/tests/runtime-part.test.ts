@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, NotificationHandle, RequestConte
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -251,6 +251,7 @@ describe("RuntimePart", () => {
       GitNames.commitSignatureMethod,
       GitNames.commitSigningMethod,
       GitNames.pullHooksMethod,
+      GitNames.pushDestinationMethod,
       GitNames.avatarMethod,
       GitNames.scanRepositoriesMethod,
       GitNames.conflictMethod,
@@ -1493,6 +1494,32 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync() }), null);
 
       assert.equal((await repository.runGitAsync(["-C", remote, "log", "-1", "--format=%s"])).trim(), "Ahead");
+    });
+
+    it("answers git.pushDestination with a mark that git.push refuses once the remote's push address changed", async () => {
+      const remote = path.join(repository.root, "remote.git");
+      const other = path.join(repository.root, "other.git");
+      await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, remote]);
+      await repository.runGitAsync(["clone", "--quiet", "--bare", repository.folder, other]);
+      await repository.runGitAsync(["remote", "add", "origin", remote]);
+      await repository.runGitAsync(["fetch", "--quiet", "origin"]);
+      await repository.runGitAsync(["branch", "--quiet", "--set-upstream-to=origin/main"]);
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "-m", "Ahead"]);
+      const readAsync = async (): Promise<string> =>
+        GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder: repository.folder, remote: "origin" })).id;
+      const subjectAsync = async (folder: string): Promise<string> => (await repository.runGitAsync(["-C", folder, "log", "-1", "--format=%s"])).trim();
+      const before = await subjectAsync(other);
+      const destination = await readAsync();
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", other]);
+      const moved = await readAsync();
+
+      await assert.rejects(writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync(), destination }), (error: unknown) =>
+        error instanceof MethodFailureException && error.failure.message.startsWith("The address this repository pushes to changed"));
+      const refused = [await subjectAsync(remote), await subjectAsync(other)];
+      await writeAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: await basedOnAsync(), destination: moved });
+
+      assert.notEqual(moved, destination);
+      assert.deepEqual([refused, await subjectAsync(remote), await subjectAsync(other)], [[before, before], before, "Ahead"]);
     });
 
     it("stashes the folder's changes with their message for a person's click", async () => {

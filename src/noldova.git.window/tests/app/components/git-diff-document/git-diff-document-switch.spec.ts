@@ -21,6 +21,7 @@ import { GitDiffDocumentComponent } from "../../../../src/app/components/git-dif
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitDiffDocuments } from "../../../../src/app/services/git-diff-documents.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
+import { Geometry } from "../../../fixtures/geometry.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitFailingRunner } from "../../../fixtures/git-failing-runner.fixture.ts";
 import { GitHeldRunner } from "../../../fixtures/git-held-runner.fixture.ts";
@@ -43,7 +44,7 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
       const status: GitStatus = GitFixtures.status(["a", "b", "c"].map(t => GitFixtures.entry(`${t}.txt`, FileState.Unmodified, FileState.Modified)));
       this.context.answer("requestAsync", async (method, params) => method === "git.fileTexts"
         ? await this.answerOfAsync(GitFileTextsParams.fromJson(params).path)
-        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson(), "git.stage": null, "git.saveFile": null }, method));
+        : GitFixtures.answerFor({ ...GitFixtures.watching, "git.status": status.toJson(), "git.stage": null, "git.saveFile": null, "git.stageChange": null }, method));
       this.context.answer("documentGroupOf", () => signal(null));
       this.context.answer("openDocument", (...[, instance]) => this.show(String(instance)));
       GitFixtures.setUp(this.context, [{ provide: WindowPartTokens.activeDocument, useValue: this.active }, TooltipFixture.atOnce,
@@ -180,6 +181,14 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
     public visibility(): string {
       const line: Element | null = this.element.querySelector(".stage > .diff .nol-code-editor-line");
       return Object.isNull(line) ? "" : getComputedStyle(line).visibility;
+    }
+
+    public actionsInView(label: string): readonly HTMLElement[] {
+      const pane: DOMRect = Geometry.box(this.scrollers(".stage > .diff").at(-1) ?? null);
+      return [...this.element.querySelectorAll<HTMLElement>(".nol-code-editor-strip-action")].filter(t => {
+        const { top, bottom } = t.getBoundingClientRect();
+        return t.getAttribute("aria-label") === label && top >= pane.top && bottom <= pane.bottom;
+      });
     }
 
     public actions(): number {
@@ -434,6 +443,32 @@ describe("GitDiffDocumentComponent, from one file to the next", () => {
 
     expect([left, other]).toEqual(["a old 60|a new 60", "b old 0|b new 0"]);
     expect(new Set(frames.end().filter(t => t !== "the picture" && t !== other))).toEqual(new Set([left]));
+  });
+
+  it.each([["Stage this change", "a old 64\n", "a new 64\n"], ["Revert this change", "a old 64\n", ""]] as const)(
+    "stays where it was scrolled to in every frame, with the caret out of view at the top, once a mouse presses %s and the button goes away", async (label, old, now) => {
+    const shown: Window = new Window();
+    const mouse: RealMouse = new RealMouse();
+    // A change on every fourth line, as the editor folds longer runs of equal lines.
+    const linesOf = (at64: string, side: string): string =>
+      Array.from({ length: 200 }, (_, i) => i === 64 ? at64 : `a ${i % 4 === 0 ? side : "same"} ${i}\n`).join("");
+    shown.open("a");
+    shown.answerWith("a", new GitFileTexts("a.txt", linesOf(old, "old"), linesOf(now, "new"), false, false));
+    await Wait.until(() => shown.bar() === "a.txt, 50 changes, 4 buttons");
+    await mouse.clickAsync(shown.scrollers(".stage > .diff").at(-1)?.querySelectorAll(".nol-code-editor-line")[1] ?? shown.element);
+    const typesAt: string = document.activeElement?.className ?? "";
+    await shown.scrollToLineAsync(60);
+    await Wait.until(() => shown.actionsInView(label).length > 1);
+    // Line 60's change is the first in view and line 64's the second.
+    const action: HTMLElement = shown.actionsInView(label)[1] ?? shown.element;
+    const frames: Frames = new Frames(shown, () => shown.atTop());
+
+    shown.answerWith("a", new GitFileTexts("a.txt", linesOf(now, "old"), linesOf(now, "new"), false, false));
+    await mouse.clickAsync(action);
+    await Wait.until(() => shown.bar() === "a.txt, 49 changes, 4 buttons");
+    await frames.passAsync(10);
+
+    expect([typesAt, action.isConnected, [...new Set(frames.end())]]).toEqual(["nol-code-editor-input", false, ["a old 60|a new 60"]]);
   });
 
   it("opens a file that changed since it was left at the top", async () => {

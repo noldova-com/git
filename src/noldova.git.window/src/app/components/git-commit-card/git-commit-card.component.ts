@@ -10,19 +10,24 @@ import { Component, computed, inject, input, type InputSignal, type Signal } fro
 import { FormsModule } from "@angular/forms";
 import "@noldova/context.core";
 import type { GitCommitSigning, GitOperation, GitStatus } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, TextFieldComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { GitRepositoryHints } from "../../models/git-repository-hints.ts";
+import { GitFolder } from "../../services/git-folder.ts";
+import { GitRecentRepositories } from "../../services/git-recent-repositories.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-commit-card",
-  imports: [ButtonComponent, FormsModule, TextFieldComponent],
+  imports: [ButtonComponent, FormsModule, TextFieldComponent, TooltipDirective],
   templateUrl: "./git-commit-card.component.html",
   styleUrl: "./git-commit-card.component.css"
 })
 export class GitCommitCardComponent {
+  private static ids: number = 0;
+
   protected readonly resources: typeof Resources = Resources;
   protected readonly showsAiFeatures: Signal<boolean> = GitViewOptions.showsAiFeatures;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -53,6 +58,17 @@ export class GitCommitCardComponent {
   protected readonly signingNote: Signal<string | null> = computed(() => {
     const signing: GitCommitSigning | null = this.state.commitSigning();
     return signing?.signs === true && !Object.isNull(signing.format) ? Resources.signingNotes[signing.format] : null;
+  });
+
+  protected readonly repositoryId: string = `nol-git-commit-repository-${++GitCommitCardComponent.ids}`;
+  // The repository the commit goes to, named once the person has more than one, with the folder above it when another has the same name.
+  protected readonly repository: Signal<string | null> = computed(() => {
+    const folder: string | null = this.state.folder();
+    const known: readonly string[] = GitFolder.known();
+    if (Object.isNull(folder) || known.every(t => t === folder))
+      return null;
+
+    return GitRepositoryHints.of([...new Set([folder, ...known])]).get(folder) ?? GitRecentRepositories.nameOf(folder);
   });
 
   public readonly status: InputSignal<GitStatus> = input.required<GitStatus>();

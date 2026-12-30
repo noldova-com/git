@@ -12,6 +12,7 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
 import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts";
+import { GitGivenRoots } from "../models/git-given-roots.ts";
 import { Resources } from "../../resources.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 
@@ -20,21 +21,24 @@ export class GitFolderRoots implements IGitFolderProvider {
   public readonly repositories: Signal<readonly string[]>;
   public readonly folder: Signal<string | null>;
 
+  private readonly given: Signal<GitGivenRoots>;
   private readonly roots: Signal<readonly string[]>;
   private readonly chosen: WritableSignal<string | null>;
   private readonly client: GitRuntimeClient;
   private readonly found: Map<string, readonly string[]> = new Map();
-  private readonly dropped: Set<string> = new Set();
   private readonly waiting: string[] = [];
   private readonly scanning: Set<string> = new Set();
   private readonly answered: WritableSignal<number> = signal(0);
+  // Whether the app gives roots, or its signal of them throws.
+  public readonly isGiven: Signal<boolean>;
   private readonly settled: Signal<boolean>;
   private wanted: ReadonlySet<string> = new Set();
   private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, roots: Signal<readonly string[]>, chosen: WritableSignal<string | null>) {
     this.context = context;
-    this.roots = roots;
+    this.given = computed(() => GitGivenRoots.read(roots));
+    this.roots = computed(() => this.given().roots);
     this.chosen = chosen;
     this.client = new GitRuntimeClient(context);
     this.repositories = computed(() => {
@@ -47,7 +51,15 @@ export class GitFolderRoots implements IGitFolderProvider {
       this.answered();
       return this.roots().every(t => this.found.has(t));
     });
-    this.folder = computed(() => this.folderOf(this.repositories(), this.chosen()));
+    this.isGiven = computed(() => this.roots().length > 0 || !Object.isNull(this.given().failure));
+    this.folder = computed(() => {
+      this.given().throwFailure();
+      return this.folderOf(this.repositories(), this.chosen());
+    });
+  }
+
+  public isLooking(): boolean {
+    return !this.settled();
   }
 
   public choose(folder: string): void {
@@ -63,8 +75,13 @@ export class GitFolderRoots implements IGitFolderProvider {
   }
 
   private folderOf(repositories: readonly string[], chosen: string | null): string | null {
-    if (!Object.isNull(chosen) && (repositories.includes(chosen) || (!this.settled() && !this.dropped.has(chosen))))
-      return chosen;
+    if (!Object.isNull(chosen)) {
+      if (repositories.includes(chosen))
+        return chosen;
+      // Any root still looked through may list the chosen one, also one named by another path, so no other repository takes its place until all have answered.
+      if (!this.settled())
+        return null;
+    }
     for (const root of this.roots()) {
       const found: readonly string[] | undefined = this.found.get(root);
       if (Object.isUndefined(found))
@@ -80,13 +97,8 @@ export class GitFolderRoots implements IGitFolderProvider {
     if (this.isStopped)
       return;
     this.wanted = new Set(roots);
-    for (const [root, repositories] of [...this.found]) {
-      if (this.wanted.has(root))
-        continue;
+    for (const root of [...this.found.keys()].filter(t => !this.wanted.has(t)))
       this.found.delete(root);
-      for (const repository of repositories)
-        this.dropped.add(repository);
-    }
     for (const root of this.wanted) {
       if (!this.found.has(root) && !this.scanning.has(root) && !this.waiting.includes(root))
         this.waiting.push(root);
@@ -106,8 +118,6 @@ export class GitFolderRoots implements IGitFolderProvider {
         return;
       if (this.wanted.has(root)) {
         this.found.set(root, found);
-        for (const repository of found)
-          this.dropped.delete(repository);
         this.answered.update(t => t + 1);
       }
     }

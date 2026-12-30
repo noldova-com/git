@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import {
   DiffScope, DiffScopeKind, FailureCode, FileState, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
-  GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
+  GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitPushDestinationParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
   GitStatusParams, GitVisibleParams, type JsonValue, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep
 } from "@noldova/git.protocol";
 
@@ -130,6 +130,7 @@ describe("The module's own git commands", () => {
       [GitNames.commitSignatureMethod, [commit]],
       [GitNames.commitSigningMethod, [{ folder }]],
       [GitNames.pullHooksMethod, [{ folder }]],
+      [GitNames.pushDestinationMethod, [new GitPushDestinationParams(folder, "origin").toJson()]],
       [GitNames.scanRepositoriesMethod, [{ folder: repository.root }]],
       [GitNames.journalMethod, [{ folder }]],
       [GitNames.commandLogMethod, [{ folder }]],
@@ -181,6 +182,7 @@ describe("The module's own git commands", () => {
     await repository.runGitAsync(["switch", "--quiet", "main"]);
     await repository.writeAsync("merged.txt", "main\n");
     await repository.runGitAsync(["commit", "--quiet", "-am", "Main"]);
+    await repository.runGitAsync(["remote", "add", "origin", path.join(repository.root, "remote.git")]);
     const signature = ["gpgsig -----BEGIN PGP SIGNATURE-----", " ", " none", " -----END PGP SIGNATURE-----"].join("\n");
     const signed = (await repository.runGitAsync(["cat-file", "commit", "HEAD"])).replace(/^committer .*$/mv, t => `${t}\n${signature}`);
     await repository.runGitAsync(["reset", "--quiet", "--soft", (await repository.runGitAsync(["hash-object", "-t", "commit", "-w", "--stdin"], signed)).trim()]);

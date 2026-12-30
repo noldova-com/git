@@ -29,8 +29,11 @@
 }
 
 .heading-text {
+  overflow: hidden;
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tb {

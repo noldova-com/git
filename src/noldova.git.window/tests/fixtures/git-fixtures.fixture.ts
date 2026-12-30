@@ -16,7 +16,7 @@ import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
   type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
-  type GitRemote, GitRepositoryScan, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
+  GitPushDestination, type GitRemote, GitRepositoryScan, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
 } from "@noldova/git.protocol";
 import { onTestFinished } from "vitest";
 
@@ -62,6 +62,7 @@ export class GitFixtures {
     "git.commitSignature": new GitCommitSignature("0".repeat(40), SignatureState.None, null, null).toJson(),
     "git.commitSigning": new GitCommitSigning(false, SigningFormat.OpenPgp).toJson(),
     "git.pullHooks": new GitHooks([]).toJson(),
+    "git.pushDestination": new GitPushDestination("to").toJson(),
     "git.scanRepositories": new GitRepositoryScan(ScanEnd.Repository, []).toJson()
   };
 

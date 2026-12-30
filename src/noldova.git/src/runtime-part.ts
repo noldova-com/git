@@ -38,6 +38,7 @@ import {
   GitPathsParams,
   GitPickParams,
   GitPullParams,
+  GitPushDestinationParams,
   GitPushParams,
   GitLinesParams,
   GitChangeParams,
@@ -111,6 +112,7 @@ import { RebaseCheckReader } from "./services/rebase-check.reader.ts";
 import { RebaseWriter } from "./services/rebase.writer.ts";
 import { RebasePlanReader } from "./services/rebase-plan.reader.ts";
 import { PullWriter } from "./services/pull.writer.ts";
+import { PushDestinationReader } from "./services/push-destination.reader.ts";
 import { PushWriter } from "./services/push.writer.ts";
 import { PushedMessagesReader } from "./services/pushed-messages.reader.ts";
 import { ChangeWriter } from "./services/change.writer.ts";
@@ -215,6 +217,7 @@ export class RuntimePart implements IRuntimePart {
     const signatures = new CommitSignatureReader(runner);
     const signings = new CommitSigningReader(runner);
     const hooks = new HooksReader(runner, databases);
+    const pushDestinations = new PushDestinationReader(runner);
     const conflicts = new ConflictReader(runner, databases);
     const fileTexts = new FileTextsReader(runner, databases);
     const markerChecks = new MarkerCheckReader(runner);
@@ -297,6 +300,8 @@ export class RuntimePart implements IRuntimePart {
     register(GitNames.commitSigningMethod, t => GitFolderParams.fromJson(t), (folders, _params, signal) => signings.readAsync(folders.top, signal));
     register(GitNames.pullHooksMethod, t => GitFolderParams.fromJson(t),
       async (folders, _params, signal) => new GitHooks(await hooks.readKnownAsync(folders.top, Resources.pullHooks, signal)));
+    register(GitNames.pushDestinationMethod, t => GitPushDestinationParams.fromJson(t),
+      (folders, params, signal) => pushDestinations.readAsync(folders.top, params.remote, signal));
     const gravatars = new GravatarReader((url, init) => fetch(url, init), context.log);
     context.registerMethod(GitNames.avatarMethod, {
       handleAsync: request => RuntimePart.answerAsync(async () => {
@@ -442,7 +447,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name));
     registerWrite(GitNames.commitMethod, t => GitCommitParams.fromJson(t), t => new CommitWriter(runner, hooks, t.message));
     registerWrite(GitNames.amendMethod, t => GitCommitParams.fromJson(t), t => new CommitWriter(runner, hooks, t.message, true));
-    registerWrite(GitNames.pushMethod, t => GitPushParams.fromJson(t), () => new PushWriter(runner, hooks, this.branches));
+    registerWrite(GitNames.pushMethod, t => GitPushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, null, t.destination));
     registerWrite(GitNames.pullMethod, t => GitPullParams.fromJson(t), () => new PullWriter(runner, risks));
     registerWrite(GitNames.cherryPickMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.cherryPickMethod, t.id));
     registerWrite(GitNames.createBranchAtMethod, t => GitBranchAtParams.fromJson(t), t => new BranchAtWriter(runner, t.name, t.id));

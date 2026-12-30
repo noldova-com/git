@@ -437,6 +437,10 @@ export class Resources {
     return `${name} is gone from its remote`;
   }
 
+  public static formatCommitTo(repository: string): string {
+    return `Commit to ${repository}`;
+  }
+
   public static formatCommit(files: number): string {
     return `${Resources.commitLabel} ${files} ${files === 1 ? "file" : "files"}`;
   }
@@ -526,7 +530,6 @@ export class Resources {
     return `Staging ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "file" : "files"}.`;
   }
 
-  // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
   public static formatOnlyChange(change: string): string {
     return `Only ${change}.`;
   }
@@ -543,6 +546,7 @@ export class Resources {
     return `The line ends of ${Resources.formatFileCount(files)} in the working folder go back to what is staged. Nothing else changed in them. ${Resources.undoNoteOf(undoable)}`;
   }
 
+  // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
   public static formatDiscardAll(files: number, untracked: number, undoable: boolean): string {
     const every: string = files === 1 ? "the one file" : files === 2 ? "both files" : `all ${Resources.formatCount(files)} files`;
     if (untracked === 0)
@@ -597,6 +601,7 @@ export class Resources {
 
   public static readonly historyDocumentName: string = "git.history";
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly folderSeparatorPattern: RegExp = /[\\/]/u;
   public static readonly driveOnlyPattern: RegExp = /^[A-Za-z]:$/u;
   public static readonly trailingSlashesPattern: RegExp = /(?<=.)\/+$/su;
   public static readonly caseInsensitivePlatformPattern: RegExp = /Windows|Macintosh/u;
@@ -825,6 +830,7 @@ export class Resources {
   public static readonly forcePushBranchField: string = "branch";
   public static readonly forcePushUpstreamField: string = "upstream";
   public static readonly pushMovedMessage: string = "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.";
+  public static readonly pushUnreadMessage: string = "The commit is made, but not pushed: the address it would go to couldn't be read. Push it from the Git view.";
   public static readonly forcePushHeadField: string = "head";
   public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
@@ -935,6 +941,14 @@ export class Resources {
 
   public static formatHistoryTabTitle(folder: string): string {
     return `${Resources.viewTitle}: ${Resources.formatHistoryTitle(folder)}`;
+  }
+
+  public static formatHistoryTabTitleIn(folder: string, place: string): string {
+    return `${Resources.formatHistoryTabTitle(folder)} (${place.length === 0 ? "/" : place})`;
+  }
+
+  public static formatHistoryTabsNotRenamed(reason: string): string {
+    return `The open history tabs couldn't be renamed after one of them closed: ${reason}`;
   }
 
   public static formatHistoryTabsUnlabeled(reason: string): string {
@@ -1362,6 +1376,11 @@ export class Resources {
     return `Show ${Resources.formatHistoryTitle(folder)} in the Git view to ${verb} it.`;
   }
 
+  // What runs, named by its repository's name when the view shows another one.
+  public static formatRunningIn(folder: string | null, text: string): string {
+    return Object.isNull(folder) ? text : `${Resources.formatHistoryTitle(folder)}: ${text}`;
+  }
+
   public static formatWriteRunning(running: string): string {
     return `Git is still running ${running}. Try again once it ends.`;
   }
@@ -1374,6 +1393,15 @@ export class Resources {
     return `Git couldn't read ${Resources.formatHistoryTitle(folder)}, so it can't ${verb} it. The Git view says why.`;
   }
 
+  public static formatAskLeft(folder: string): string {
+    return `Nothing changed, since the Git view shows another repository now. Show ${Resources.formatHistoryTitle(folder)} in the Git view and try again.`;
+  }
+
+  public static formatPushLeft(folder: string): string {
+    return `The commit is made, but not pushed yet. ${Resources.formatShowRepositoryFirst(Resources.pushVerb, folder)}`;
+  }
+
+  public static readonly pushVerb: string = "push";
   public static readonly fetchVerb: string = "fetch";
   public static readonly forcePushVerb: string = "force push";
   public static formatForcePushText(branch: string, upstream: string, shortId: string): string {

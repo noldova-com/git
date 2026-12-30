@@ -28,6 +28,9 @@ export class GitFolder {
     return provider instanceof GitFolderRoots ? provider : null;
   });
 
+  // Whether no repository shows only because the app's roots are still looked through.
+  public static readonly isLooking: Signal<boolean> = computed(() => Object.isNull(GitFolder.folder()) && GitFolder.roots()?.isLooking() === true);
+
   public static readonly isOverridden: Signal<boolean> = computed(() => !Object.isUndefined(GitFolder.active()) || !Object.isNull(GitFolder.shown()));
 
   public static readonly isOpening: Signal<boolean> = computed(() => GitFolder.opening() && Object.isUndefined(GitFolder.active()));
@@ -44,9 +47,11 @@ export class GitFolder {
     const page: GitFolderPage | undefined = GitFolder.inFront();
     return page === GitFolder.dismissed() ? undefined : page;
   });
-  private static readonly lastActive: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | undefined, GitFolderPage | undefined>({
-    source: GitFolder.active,
-    computation: (page, previous) => page ?? previous?.value
+  // An app that gives roots gives them while a page with folders of its own is in view, so those take the place of the Git document that was in front before.
+  private static readonly takenOver: Signal<boolean> = computed(() => Object.isUndefined(GitFolder.active()) && GitFolder.roots()?.isGiven() === true);
+  private static readonly lastActive: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | boolean, GitFolderPage | undefined>({
+    source: () => GitFolder.active() ?? GitFolder.takenOver(),
+    computation: (page, previous) => page === true ? undefined : page === false ? previous?.value : page
   });
   private static readonly appFolder: Signal<GitAppFolder> = computed(() => GitFolder.answerOf(GitFolder.provider()));
   private static readonly lastAnswer: Signal<string | null> = linkedSignal<GitAppFolder, string | null>({
@@ -57,6 +62,16 @@ export class GitFolder {
   private static readonly openedFrom: WritableSignal<string | null> = signal<string | null>(null);
   private static openedFromTimer: ReturnType<typeof setTimeout> | undefined;
   private static readonly provided: Signal<GitFolderRead> = computed(() => GitFolder.read());
+  private static readonly visited: WritableSignal<readonly string[]> = linkedSignal<string | null, readonly string[]>({
+    source: GitFolder.folder,
+    computation: (folder, previous) => {
+      const before: readonly string[] = previous?.value ?? [];
+      return Object.isNull(folder) || before.includes(folder) ? before : [...before, folder];
+    }
+  });
+  // The repositories the person may take one for another: those the view has shown, those its roots hold and those a Git document shows.
+  public static readonly known: Signal<readonly string[]> = computed(() =>
+    [...new Set([...GitFolder.visited(), ...GitFolder.roots()?.repositories() ?? [], ...GitFolder.pages().map(t => t.folder())])]);
 
   public static provide(context: IWindowPartContext, folder: Signal<string | null>, inFront?: Signal<boolean>): () => void {
     return GitFolder.register(new GitProvidedFolder(context, folder, inFront));
@@ -118,6 +133,7 @@ export class GitFolder {
       if (GitFolder.provider() !== provider)
         return;
       GitFolder.provider.set(null);
+      GitFolder.visited.set([]);
       GitFolder.expectNoDocument();
     };
   }
@@ -130,7 +146,7 @@ export class GitFolder {
     const answer: GitAppFolder = GitFolder.appFolder();
     const lastAnswer: string | null = GitFolder.lastAnswer();
     const openedFrom: string | null = answer.place === GitAppPlace.Unknown ? GitFolder.openedFrom() : null;
-    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? (answer.place === GitAppPlace.Front ? null : kept) ?? openedFrom;
+    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? openedFrom ?? (answer.place === GitAppPlace.Front ? null : kept);
     if (Object.isNull(provider))
       return new GitFolderRead(null, null);
     let folder: string | null;

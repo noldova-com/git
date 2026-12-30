@@ -184,7 +184,7 @@ describe("GitRepositoryPickerComponent", () => {
     expect(seen).toEqual(["false|0", "false|0", "false|0", "false|0"]);
   });
 
-  it("shows the picker under a document kept while something else is in front, and a choice there releases the hold and shows the chosen repository", async () => {
+  it("shows the app's own repository again, not the document's, once a document of another one leaves the front, and then the one chosen there", async () => {
     const picker: GitPickerFixture = await GitPickerFixture.renderAsync(["/work/group"], statuses);
     await picker.answerAsync("/work/group", new GitRepositoryScan(ScanEnd.Complete, ["/work/group/api", "/work/group/web"]));
     const active: WritableSignal<boolean> = signal(true);
@@ -194,13 +194,13 @@ describe("GitRepositoryPickerComponent", () => {
     const inFront: HTMLButtonElement | null = picker.button();
     active.set(false);
     await picker.settleAsync();
-    const kept: string | null = picker.textOf(".name");
+    const left: string | null = picker.textOf(".name");
     await picker.openAsync();
     const rows: readonly string[] = picker.rows();
     picker.items()[1]?.click();
     await picker.settleAsync();
 
-    expect([inFront, kept, rows]).toEqual([null, "site", ["api|main|/work/group/api|2 changed files|unchecked", "web|feature/login|/work/group/web|unchecked"]]);
+    expect([inFront, left, rows]).toEqual([null, "api", ["api|main|/work/group/api|2 changed files|checked", "web|feature/login|/work/group/web|unchecked"]]);
     expect([picker.chosen(), GitFolder.folder(), picker.textOf(".name")]).toEqual(["/work/group/web", "/work/group/web", "web"]);
   });
 

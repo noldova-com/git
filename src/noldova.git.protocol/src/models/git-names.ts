@@ -53,6 +53,7 @@ export class GitNames {
   public static readonly undoCommitMethod: string = "git.undoCommit";
   public static readonly forcePushMethod: string = "git.forcePush";
   public static readonly pullHooksMethod: string = "git.pullHooks";
+  public static readonly pushDestinationMethod: string = "git.pushDestination";
   public static readonly avatarMethod: string = "git.avatar";
   public static readonly scanRepositoriesMethod: string = "git.scanRepositories";
   public static readonly watchMethod: string = "git.watch";

@@ -44,6 +44,7 @@ export class Resources {
   public static readonly stageCancelled: string = "The stage was cancelled before it staged anything.";
   public static readonly mainProcessOnly: string = "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";
   public static readonly statusMoved: string = "The repository changed since the status the write is based on, so nothing ran. Read the status again.";
+  public static readonly pushDestinationMoved: string = "The address this repository pushes to changed, so nothing was pushed. Check the remote before you push again.";
   public static readonly requestMoved: string = "What the request showed changed before the write ran, so nothing ran. Read the status again.";
   public static readonly statusPageMoved: string = "The status changed while its pages were read, so the page is gone. Read the status again.";
   public static readonly outcomeUnknown: string = "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.";
@@ -569,6 +570,7 @@ export class Resources {
   public static readonly credentialsPattern: RegExp = /terminal prompts disabled|could not read (?:Username|Password)/v;
   public static readonly pushHooks: readonly string[] = ["pre-push", Resources.referenceTransactionHook];
   public static readonly pushUrlArguments: readonly string[] = ["remote", "get-url", "--push", "--"];
+  public static readonly pushUrlsArguments: readonly string[] = ["remote", "get-url", "--push", "--all", "--"];
   public static readonly remoteUrlArguments: readonly string[] = ["remote", "get-url", "--"];
   public static readonly countCommitsArguments: readonly string[] = ["rev-list", "--count", "HEAD"];
   public static readonly pushOptions: readonly string[] = ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"];

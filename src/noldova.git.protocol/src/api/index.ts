@@ -73,6 +73,8 @@ export { GitNames } from "../models/git-names.ts";
 export { GitOperation } from "../models/git-operation.ts";
 export { GitPathsParams } from "../models/git-paths-params.ts";
 export { GitPullParams } from "../models/git-pull-params.ts";
+export { GitPushDestination } from "../models/git-push-destination.ts";
+export { GitPushDestinationParams } from "../models/git-push-destination-params.ts";
 export { GitPushParams } from "../models/git-push-params.ts";
 export { GitRemote } from "../models/git-remote.ts";
 export { GitRepositories } from "../models/git-repositories.ts";
