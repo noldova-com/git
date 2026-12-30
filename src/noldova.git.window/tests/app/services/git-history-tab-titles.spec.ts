@@ -9,9 +9,13 @@
 import { describe, expect, it } from "vitest";
 
 import { GitHistoryTabTitles } from "../../../src/app/services/git-history-tab-titles.ts";
+import { Resources } from "../../../src/resources.ts";
 
 describe("GitHistoryTabTitles", () => {
-  const titlesOf = (...open: readonly string[]): readonly string[] => open.map(t => GitHistoryTabTitles.of(open).get(t) ?? "");
+  const titlesOf = (...open: readonly string[]): readonly string[] => {
+    const titles: ReadonlyMap<string, string> = GitHistoryTabTitles.of(open);
+    return open.map(t => titles.get(t) ?? "");
+  };
 
   it("names a tab for its folder alone while no other open tab's folder has that name", () => {
     expect(titlesOf("/work/shop", "/work/api")).toEqual(["Git: shop", "Git: api"]);
@@ -45,6 +49,28 @@ describe("GitHistoryTabTitles", () => {
     expect(titlesOf("/work//shop", "/home/shop")).toEqual(["Git: shop (work)", "Git: shop (home)"]);
     expect(titlesOf("C:\\code\\\\shop", "D:\\\\code\\shop")).toEqual(["Git: shop (C:)", "Git: shop (D:)"]);
     expect(titlesOf("//shop", "/work/shop")).toEqual(["Git: shop (/)", "Git: shop (work)"]);
+  });
+
+  it("adds the whole path when even the parent folders are the same, as two spellings of one path have, and still names the next pair by its parents", () => {
+    expect(titlesOf("/work/shop", "/work//shop", "/kim/api", "/lee/api")).toEqual(["Git: shop (/work/shop)", "Git: shop (/work//shop)", "Git: api (kim)", "Git: api (lee)"]);
+    expect(titlesOf("C:\\work\\shop", "C:\\work\\\\shop")).toEqual(["Git: shop (C:\\work\\shop)", "Git: shop (C:\\work\\\\shop)"]);
+    expect(titlesOf("/", "/History")).toEqual(["Git: History (/)", "Git: History (/History)"]);
+  });
+
+  it("gives any one to four of these folders, in either order, titles that all differ, and the short one to each folder whose name is its own", () => {
+    const folders: readonly string[] = ["/", "/History", "/x/History", "/shop", "//shop", "/work/shop", "/work//shop", "/home/shop", "/x/home/shop", "/a/shop (work)", "/a/shop (home)",
+      "/b/shop (work)", "/shop (x)", "C:\\", "C:\\shop", "C:\\work\\shop", "C:\\work\\\\shop", "D:\\work\\shop", "/a/shop (C:)"];
+    const setsOf = (size: number, from: number): readonly (readonly string[])[] => size === 0 ? [[]]
+      : folders.flatMap((t, at) => at < from ? [] : setsOf(size - 1, at + 1).map(rest => [t, ...rest]));
+    const sets: readonly (readonly string[])[] = [1, 2, 3, 4].flatMap(t => setsOf(t, 0)).flatMap(t => [t, t.toReversed()]);
+    const isWrong = (open: readonly string[]): boolean => {
+      const names: readonly string[] = open.map(t => Resources.formatHistoryTitle(t));
+      const titles: readonly string[] = titlesOf(...open);
+      return new Set(titles).size !== open.length
+        || titles.some((title, at) => names.filter(t => t === names[at]).length === 1 && title !== `Git: ${names[at] ?? ""}`);
+    };
+
+    expect([sets.length, sets.filter(isWrong)]).toEqual([2 * (19 + 171 + 969 + 3876), []]);
   });
 
   it("counts names that differ only in letter case as the same where the system ignores it", () => {

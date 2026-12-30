@@ -700,6 +700,20 @@ describe("GitWindowPart", () => {
     ]);
   });
 
+  it("tells two spellings of one restored folder apart by their whole paths", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+    context.answer("listOpenDocumentsAsync", async name => name === "git.history" ? ["/work/shop", "/work//shop"] : []);
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+    await Wait.until(() => context.callsOf("updateDocument").length === 2);
+
+    expect(context.callsOf("updateDocument").map(t => t[2])).toEqual([
+      { title: "Git: shop (/work/shop)", imageGlyph: "account_tree" }, { title: "Git: shop (/work//shop)", imageGlyph: "account_tree" }
+    ]);
+  });
+
   it("reads the workspaces, the repositories opened lately and the rebase targets, and registers the workspace page and a command that opens a workspace's page or the open repositories'", async () => {
     localStorage.setItem("git.workspaces", JSON.stringify([{ id: "w1", name: "Sites", folders: ["/work/site"] }]));
     localStorage.setItem("git.recentRepositories", JSON.stringify(["/work/app"]));

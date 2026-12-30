@@ -25,17 +25,22 @@ export class GitHistoryTabTitles {
   // Tabs of one name take their places from the same level: two levels could give two of them the same one.
   private static toldApart(namesakes: readonly string[], taken: readonly string[]): ReadonlyMap<string, string> {
     const levels: number = Math.min(...namesakes.map(t => GitHistoryTabTitles.foldersAbove(t).length));
-    return Array.from({ length: levels }, (_, level) => GitHistoryTabTitles.titlesAt(level, namesakes))
-      .find(t => GitHistoryTabTitles.areDistinct([...t.values(), ...taken]))
-      ?? new Map(namesakes.map(t => [t, Resources.formatHistoryTabTitleIn(t, Resources.formatParentFolder(t))]));
+    const places: readonly ((folder: string) => string)[] = [
+      ...Array.from({ length: levels }, (_, level) => (folder: string) => GitHistoryTabTitles.foldersAbove(folder).slice(level, level + 1).join("")),
+      Resources.formatParentFolder
+    ];
+    const titles: readonly ReadonlyMap<string, string>[] = places.map(t => GitHistoryTabTitles.titlesWith(t, namesakes));
+    // Two spellings of one path, such as with a doubled separator, can have the same parent folder, but never the same whole path.
+    return titles.find(t => GitHistoryTabTitles.areFree([...t.values()], taken)) ?? GitHistoryTabTitles.titlesWith(folder => folder, namesakes);
   }
 
-  private static titlesAt(level: number, namesakes: readonly string[]): ReadonlyMap<string, string> {
-    return new Map(namesakes.flatMap(t => GitHistoryTabTitles.foldersAbove(t).slice(level, level + 1).map(place => [t, Resources.formatHistoryTabTitleIn(t, place)] as const)));
+  private static titlesWith(placeOf: (folder: string) => string, namesakes: readonly string[]): ReadonlyMap<string, string> {
+    return new Map(namesakes.map(t => [t, Resources.formatHistoryTabTitleIn(t, placeOf(t))]));
   }
 
-  private static areDistinct(titles: readonly string[]): boolean {
-    return new Set(titles.map(t => GitFolderKeys.ofWindow.keyOf(t))).size === titles.length;
+  private static areFree(titles: readonly string[], taken: readonly string[]): boolean {
+    const keys: ReadonlySet<string> = new Set(titles.map(t => GitFolderKeys.ofWindow.keyOf(t)));
+    return keys.size === titles.length && !taken.some(t => keys.has(GitFolderKeys.ofWindow.keyOf(t)));
   }
 
   private static nameOf(folder: string): string {
