@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, NotificationHandle, RequestConte
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -487,6 +487,18 @@ describe("RuntimePart", () => {
     await chmod(hook, 0o755);
 
     assert.deepEqual(await callAsync(GitNames.pullHooksMethod, { folder: repository.folder }), { hooks: ["post-merge"] });
+  });
+
+  it("registers git.pushDestination, whose mark git.push refuses once the remote's push address changed", async () => {
+    await repository.runGitAsync(["remote", "add", "origin", "https://example.com/team/one.git"]);
+    const readAsync = async (): Promise<string> => GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder: repository.folder, remote: "origin" })).id;
+    const destination = await readAsync();
+    await repository.runGitAsync(["remote", "set-url", "--push", "origin", "https://example.com/team/two.git"]);
+    const { fingerprint } = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder }));
+
+    assert.notEqual(await readAsync(), destination);
+    await assert.rejects(callFromAsync(GitNames.pushMethod, { folder: repository.folder, basedOn: fingerprint, destination }, 2), (error: unknown) =>
+      error instanceof MethodFailureException && error.message.startsWith("The address this repository pushes to changed"));
   });
 
   it("says when a window starts watching a repository which file an earlier run's save left cut short", async () => {

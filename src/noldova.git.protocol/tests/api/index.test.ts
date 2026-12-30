@@ -87,6 +87,8 @@ describe("The protocol package's API", () => {
       "GitPredictParams",
       "GitPrediction",
       "GitPullParams",
+      "GitPushDestination",
+      "GitPushDestinationParams",
       "GitPushParams",
       "GitRebaseCheck",
       "GitRebaseCheckParams",

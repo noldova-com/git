@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import {
   DiffScope, DiffScopeKind, FailureCode, FileState, GitCommitDetailParams, GitConflictParams, GitDiffParams, GitFileTextsParams, GitGraphParams, GitLogParams, GitMessageReferenceKind,
-  GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
+  GitMessageReferencesParams, GitNames, GitPrediction, GitPredictParams, GitPushDestinationParams, GitRebaseCheck, GitRebaseCheckParams, GitRebasePlanParams, GitStatus, GitStatusEntriesParams,
   GitStatusParams, GitVisibleParams, type JsonValue, PredictionAction, PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep
 } from "@noldova/git.protocol";
 
@@ -130,6 +130,7 @@ describe("The module's own git commands", () => {
       [GitNames.commitSignatureMethod, [commit]],
       [GitNames.commitSigningMethod, [{ folder }]],
       [GitNames.pullHooksMethod, [{ folder }]],
+      [GitNames.pushDestinationMethod, [new GitPushDestinationParams(folder, "origin").toJson()]],
       [GitNames.scanRepositoriesMethod, [{ folder: repository.root }]],
       [GitNames.journalMethod, [{ folder }]],
       [GitNames.commandLogMethod, [{ folder }]],

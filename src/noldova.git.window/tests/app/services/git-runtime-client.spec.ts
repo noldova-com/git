@@ -11,7 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   ClonePhase, ConflictKind, ConflictResolution, DiffHunk, DiffLine, DiffScope, DiffScopeKind, FailureCode, FileState, GitAvatar, GitBranches,
   GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
-  GitJournal, GitMarkerCheck, GitPrediction, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan,
+  GitJournal, GitMarkerCheck, GitPrediction, GitPushDestination, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan,
   GitStageProgress, GitStatus, GitStatusEntries, GitStatusEntriesParams, GitUndoProgress, LineKind, OperationKind, PredictionAction,
   PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
@@ -87,7 +87,7 @@ describe("GitRuntimeClient", () => {
     const branches: GitBranches = new GitBranches("main", ["main"], [], []);
     const diff: GitDiff = new GitDiff([], 0, 0, false);
     const hooks: GitHooks = new GitHooks(["post-merge"]);
-    GitFixtures.answerWith(context, { "git.status": status.toJson(), "git.branches": branches.toJson(), "git.diff": diff.toJson(), "git.pullHooks": hooks.toJson() });
+    GitFixtures.answerWith(context, { "git.status": status.toJson(), "git.branches": branches.toJson(), "git.diff": diff.toJson(), "git.pullHooks": hooks.toJson(), "git.pushDestination": { id: "to" } });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
 
     expect(await client.statusAsync(folder)).toEqual(status);
@@ -95,12 +95,14 @@ describe("GitRuntimeClient", () => {
     expect(await client.branchesAsync(folder)).toEqual(branches);
     expect(await client.diffAsync(folder, new DiffScope(DiffScopeKind.Staged))).toEqual(diff);
     expect(await client.pullHooksAsync(folder)).toEqual(hooks);
+    expect(await client.pushDestinationAsync(folder, "origin")).toEqual(new GitPushDestination("to"));
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.status", { folder, counted: false }],
       ["git.status", { folder }],
       ["git.branches", { folder }],
       ["git.diff", { folder, scope: { kind: "Staged" } }],
-      ["git.pullHooks", { folder }]
+      ["git.pullHooks", { folder }],
+      ["git.pushDestination", { folder, remote: "origin" }]
     ]);
   });
 

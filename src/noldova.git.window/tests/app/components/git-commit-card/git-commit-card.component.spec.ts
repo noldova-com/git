@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConflictKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitOperation, type GitStatus, OperationKind, SigningFormat,
+  ConflictKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitOperation, GitRemote, type GitStatus, OperationKind, RemoteTransport, SigningFormat,
   StatusUpstream
 } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -237,11 +237,12 @@ describe("GitCommitCardComponent", () => {
   it("commits and then pushes on Commit and push", async () => {
     const staged = [GitFixtures.entry("a.ts", FileState.Modified, FileState.Unmodified)];
     const head = "89abcdef0123456789abcdef0123456789abcdef";
-    let status = GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false));
+    const remote: GitRemote = new GitRemote("origin", "example.com", "team/project", RemoteTransport.Https);
+    let status = GitFixtures.status(staged, new StatusUpstream("origin/main", 0, 0, false), { remote });
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.push": null, "git.status": () => status.toJson(),
       "git.commit": () => {
-        status = GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false), { head, fingerprint: "f2" });
+        status = GitFixtures.status([], new StatusUpstream("origin/main", 1, 0, false), { head, fingerprint: "f2", remote });
         return head;
       }
     });
@@ -253,7 +254,7 @@ describe("GitCommitCardComponent", () => {
     await view.fixture.whenStable();
 
     expect([view.requested("git.commit"), view.requested("git.push")]).toEqual([
-      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f2" }]
+      [{ folder: GitFixtures.folder, message: "Fix the view", basedOn: "f1" }], [{ folder: GitFixtures.folder, basedOn: "f2", destination: "to" }]
     ]);
   });
 

@@ -12,8 +12,8 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
 import type { IGitFolderProvider } from "../interfaces/i-git-folder-provider.ts";
+import { GitGivenRoots } from "../models/git-given-roots.ts";
 import { Resources } from "../../resources.ts";
-import { GitFolderKeys } from "./git-folder-keys.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 
 export class GitFolderRoots implements IGitFolderProvider {
@@ -21,6 +21,7 @@ export class GitFolderRoots implements IGitFolderProvider {
   public readonly repositories: Signal<readonly string[]>;
   public readonly folder: Signal<string | null>;
 
+  private readonly given: Signal<GitGivenRoots>;
   private readonly roots: Signal<readonly string[]>;
   private readonly chosen: WritableSignal<string | null>;
   private readonly client: GitRuntimeClient;
@@ -28,15 +29,16 @@ export class GitFolderRoots implements IGitFolderProvider {
   private readonly waiting: string[] = [];
   private readonly scanning: Set<string> = new Set();
   private readonly answered: WritableSignal<number> = signal(0);
-  // Whether there are roots and every one of them was looked through.
-  public readonly isListed: Signal<boolean>;
+  // Whether the app gives roots, or its signal of them throws.
+  public readonly isGiven: Signal<boolean>;
   private readonly settled: Signal<boolean>;
   private wanted: ReadonlySet<string> = new Set();
   private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, roots: Signal<readonly string[]>, chosen: WritableSignal<string | null>) {
     this.context = context;
-    this.roots = roots;
+    this.given = computed(() => GitGivenRoots.read(roots));
+    this.roots = computed(() => this.given().roots);
     this.chosen = chosen;
     this.client = new GitRuntimeClient(context);
     this.repositories = computed(() => {
@@ -49,35 +51,15 @@ export class GitFolderRoots implements IGitFolderProvider {
       this.answered();
       return this.roots().every(t => this.found.has(t));
     });
-    this.isListed = computed(() => this.hasRoots() && this.settled());
-    this.folder = computed(() => this.folderOf(this.repositories(), this.chosen()));
-  }
-
-  public hasRoots(): boolean {
-    return this.roots().length > 0;
+    this.isGiven = computed(() => this.roots().length > 0 || !Object.isNull(this.given().failure));
+    this.folder = computed(() => {
+      this.given().throwFailure();
+      return this.folderOf(this.repositories(), this.chosen());
+    });
   }
 
   public isLooking(): boolean {
     return !this.settled();
-  }
-
-  // While no repository shows yet, whether the root that is waited for is that repository itself, so what the roots will give is already certain.
-  public willGive(repository: string): boolean {
-    const next: string | undefined = this.pending()[0];
-    return !Object.isUndefined(next) && GitFolderKeys.exact.isSame(next, repository) && !this.awaits(this.chosen());
-  }
-
-  private pending(): readonly string[] {
-    this.answered();
-    return this.roots().filter(t => !this.found.has(t));
-  }
-
-  // Whether a root still to be looked through may list the repository: one of the two is in the other.
-  private awaits(repository: string | null): boolean {
-    if (Object.isNull(repository))
-      return false;
-    const key: string = GitFolderKeys.ofWindow.keyOf(repository);
-    return this.pending().map(t => GitFolderKeys.ofWindow.keyOf(t)).some(t => t.startsWith(`${key}${Resources.slash}`) || key.startsWith(`${t}${Resources.slash}`));
   }
 
   public choose(folder: string): void {
@@ -93,11 +75,13 @@ export class GitFolderRoots implements IGitFolderProvider {
   }
 
   private folderOf(repositories: readonly string[], chosen: string | null): string | null {
-    if (!Object.isNull(chosen) && (repositories.includes(chosen) || this.pending().some(t => GitFolderKeys.exact.isSame(t, chosen))))
-      return chosen;
-    // Another repository isn't shown meanwhile, so what the person does never goes to one that isn't theirs once every root is looked through.
-    if (this.awaits(chosen))
-      return null;
+    if (!Object.isNull(chosen)) {
+      if (repositories.includes(chosen))
+        return chosen;
+      // Any root still looked through may list the chosen one, also one named by another path, so no other repository takes its place until all have answered.
+      if (!this.settled())
+        return null;
+    }
     for (const root of this.roots()) {
       const found: readonly string[] | undefined = this.found.get(root);
       if (Object.isUndefined(found))

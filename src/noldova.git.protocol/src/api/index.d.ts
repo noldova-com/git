@@ -3272,7 +3272,123 @@ export declare class GitPullParams {
 }
 
 /**
- * The parameters of `git.push`: the folder and the status it is based on.
+ * Where a push to a remote goes, as a mark that says only whether it is still the same place.
+ * @example
+ * ```ts
+ * import type { GitPushDestination } from "@noldova/git.protocol";
+ * export function isSame(before: GitPushDestination, now: GitPushDestination): boolean {
+ *   return before.id === now.id;
+ * }
+ * ```
+ */
+export declare class GitPushDestination {
+  /**
+   * The mark: a hash of the remote's name and of every address a push to it goes to, which holds no address itself.
+   */
+  public readonly id: string;
+
+  /**
+   * Creates the destination.
+   * @param id The mark; not empty.
+   * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the mark is empty.
+   * @example
+   * ```ts
+   * import { GitPushDestination } from "@noldova/git.protocol";
+   * export const destination: GitPushDestination = new GitPushDestination("9c1e");
+   * ```
+   */
+  public constructor(id: string, reader?: JsonReader);
+
+  /**
+   * Reads the destination from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The destination's path in error messages; `$` by default.
+   * @returns The destination.
+   * @throws {JsonException} When the value isn't an object, or the mark is missing or not a text; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the mark is empty.
+   * @example
+   * ```ts
+   * import { GitPushDestination } from "@noldova/git.protocol";
+   * export const destination: GitPushDestination = GitPushDestination.fromJson({ id: "9c1e" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitPushDestination;
+
+  /**
+   * Writes the destination's JSON form, with the field `id`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { GitPushDestination, type JsonObject } from "@noldova/git.protocol";
+   * export const json: JsonObject = new GitPushDestination("9c1e").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.pushDestination`: the folder and the remote's name.
+ * @example
+ * ```ts
+ * import { GitPushDestinationParams } from "@noldova/git.protocol";
+ * export const params: GitPushDestinationParams = new GitPushDestinationParams("/home/a/repo", "origin");
+ * ```
+ */
+export declare class GitPushDestinationParams {
+  /**
+   * The repository's folder, an absolute POSIX, drive or UNC path of at most 4096 characters; untrusted.
+   */
+  public readonly folder: string;
+
+  /**
+   * The remote's name, as the status's `remote` gives it; untrusted.
+   */
+  public readonly remote: string;
+
+  /**
+   * Creates the parameters.
+   * @param folder The folder; absolute, at most 4096 characters.
+   * @param remote The remote's name; not empty, without a NUL character.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the name is empty or holds a NUL character.
+   * @example
+   * ```ts
+   * import { GitPushDestinationParams } from "@noldova/git.protocol";
+   * export const params: GitPushDestinationParams = new GitPushDestinationParams("C:\\work\\repo", "origin");
+   * ```
+   */
+  public constructor(folder: string, remote: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or not a text; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitPushDestinationParams } from "@noldova/git.protocol";
+   * export const params: GitPushDestinationParams = GitPushDestinationParams.fromJson({ folder: "/home/a/repo", remote: "origin" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitPushDestinationParams;
+
+  /**
+   * Writes the parameters' JSON form, with the fields `folder` and `remote`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { GitPushDestinationParams, type JsonObject } from "@noldova/git.protocol";
+   * export const json: JsonObject = new GitPushDestinationParams("/home/a/repo", "origin").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.push`: the folder, the status it is based on, and where the push is to go when the caller read that earlier.
  * @example
  * ```ts
  * import { GitPushParams } from "@noldova/git.protocol";
@@ -3291,18 +3407,24 @@ export declare class GitPushParams {
   public readonly basedOn: string;
 
   /**
+   * The {@link GitPushDestination.id} read earlier; the call pushes nothing and fails as `Stale` when a push goes elsewhere by now. Null pushes to wherever the remote says.
+   */
+  public readonly destination: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the fingerprint is empty.
+   * @param destination The mark of the destination read earlier, not empty, or null, the default, for none.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the fingerprint or the mark is empty.
    * @example
    * ```ts
    * import { GitPushParams } from "@noldova/git.protocol";
    * export const params: GitPushParams = new GitPushParams("C:\\work\\repo", "4f2a");
    * ```
    */
-  public constructor(folder: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, basedOn: string, reader?: JsonReader, destination?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3320,7 +3442,7 @@ export declare class GitPushParams {
   public static fromJson(value: unknown, path?: string): GitPushParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder` and `basedOn`, and `destination` unless it is null.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -5230,6 +5352,11 @@ export declare class GitNames {
    * `git.pullHooks`: reads the repository's hooks that a `git.pull` runs as {@link GitHooks}, with {@link GitFolderParams}.
    */
   public static readonly pullHooksMethod: string;
+
+  /**
+   * `git.pushDestination`: reads where a push to a remote goes now as {@link GitPushDestination}, with {@link GitPushDestinationParams}.
+   */
+  public static readonly pushDestinationMethod: string;
 
   /**
    * `git.avatar`: reads an author's picture from Gravatar as {@link GitAvatar}, with {@link GitAvatarParams}.

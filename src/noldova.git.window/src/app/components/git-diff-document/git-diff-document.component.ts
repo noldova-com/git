@@ -27,13 +27,13 @@ import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
-import { GitDiscardDialogComponent } from "../git-discard-dialog/git-discard-dialog.component.ts";
 import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitDiffPlaces } from "../../services/git-diff-places.ts";
 import { GitDiffWhitespace } from "../../services/git-diff-whitespace.ts";
 import { GitDiffWrap } from "../../services/git-diff-wrap.ts";
+import { GitDiscards } from "../../services/git-discards.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
@@ -364,7 +364,8 @@ export class GitDiffDocumentComponent {
 
   private async stageFileAsync(target: GitDiffTarget): Promise<void> {
     if (target.staged) {
-      await this.state.unstageAsync([target.path]);
+      if (!await this.state.hasLeftAsync(target.folder, Resources.unstageLabel))
+        await this.state.unstageAsync([target.path]);
       return;
     }
     if (await this.saveFirstAsync(target, Resources.stageLabel))
@@ -432,17 +433,10 @@ export class GitDiffDocumentComponent {
   }
 
   private async discardFileAsync(target: GitDiffTarget): Promise<void> {
-    const untracked: boolean = this.entryIs(t => t.worktree === FileState.Untracked);
-    const undoable: boolean = await this.state.canUndoDiscardAsync();
-    const dialog = this.dialogs.open(GitDiscardDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("path", target.path);
-    dialog.componentRef?.setInput("untracked", untracked);
-    dialog.componentRef?.setInput("undoable", undoable);
-    dialog.componentInstance?.answered.subscribe(isDiscarded => {
-      dialog.close();
-      if (isDiscarded)
-        void this.state.discardAsync([target.path]);
-    });
+    if (await this.state.hasLeftAsync(target.folder, Resources.discardLabel))
+      return;
+    await GitDiscards.askAsync(this.state, this.dialogs, () => this.entryIs(() => true)
+      ? { paths: [target.path], path: target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0 } : null);
   }
 
   // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.

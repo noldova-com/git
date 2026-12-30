@@ -180,6 +180,7 @@ export class Resources {
   public static readonly scopeField: string = "scope";
   public static readonly pathsField: string = "paths";
   public static readonly basedOnField: string = "basedOn";
+  public static readonly destinationField: string = "destination";
   public static readonly allField: string = "all";
   public static readonly limitField: string = "limit";
   public static readonly commitsField: string = "commits";

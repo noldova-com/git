@@ -237,9 +237,8 @@ describe("GitFolder", () => {
     expect(seen).toEqual(["/work/beta", "/work/alpha", "/work/beta"]);
   });
 
-  it.each([["the repository itself", "/work/alpha", "/work/alpha"], ["a folder in it", "/work/alpha/src", null], ["a folder around it", "/work", null],
-    ["a folder whose name starts the same", "/work/alpha-2", null], ["another folder", "/work/beta", null]] as const)(
-    "keeps a history's repository while the root of the app's page is looked through only when it is that root: %s", async (_name, root, meanwhile) => {
+  it.each([["the repository itself", "/work/alpha"], ["a folder in it", "/work/alpha/src"], ["a folder around it", "/work"], ["another folder", "/work/beta"]] as const)(
+    "shows no repository in place of a history's while the root of the app's page is looked through: %s", async (_name, root) => {
       const scans: GitRootScans = new GitRootScans();
       const roots: WritableSignal<readonly string[]> = signal([]);
       unregisters.push(GitFolder.provideRoots(scans.context, roots, signal(null)));
@@ -248,14 +247,58 @@ describe("GitFolder", () => {
       GitFolder.folder();
       active.set(false);
       roots.set([root]);
-      const waiting: string | null = GitFolder.folder();
-      const isLooking: boolean = GitFolder.isLooking();
+      const waiting: readonly unknown[] = [GitFolder.folder(), GitFolder.isLooking()];
       await scans.answerAsync(root, new GitRepositoryScan(ScanEnd.Repository, ["/work/found"]));
 
-      expect([waiting, isLooking, GitFolder.folder(), GitFolder.isLooking()]).toEqual([meanwhile, Object.isNull(meanwhile), "/work/found", false]);
+      expect([waiting, GitFolder.folder(), GitFolder.isLooking()]).toEqual([[null, true], "/work/found", false]);
     });
 
-  it("shows no repository while a root may still give the chosen one, even in place of a history's that is a root itself, and the first root's once none is chosen", async () => {
+  it.each([["none is chosen", null], ["it is the chosen one", "/work/alpha"]] as const)(
+    "shows no repository until the scan of a history's own repository ends, and another root's when that scan fails, while %s", async (_name, chosen) => {
+      const scans: GitRootScans = new GitRootScans();
+      const roots: WritableSignal<readonly string[]> = signal([]);
+      unregisters.push(GitFolder.provideRoots(scans.context, roots, signal(chosen)));
+      const active: WritableSignal<boolean> = signal(true);
+      unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+      const seen: (string | null)[] = [GitFolder.folder()];
+      active.set(false);
+      roots.set(["/work/alpha", "/work/beta"]);
+      GitFolder.folder();
+      await scans.answerAsync("/work/beta", new GitRepositoryScan(ScanEnd.Repository, ["/work/beta"]));
+      seen.push(GitFolder.folder());
+      await scans.answerAsync("/work/alpha", new FailedRequest("The scan failed."));
+      seen.push(GitFolder.folder());
+
+      expect(seen).toEqual(["/work/alpha", null, "/work/beta"]);
+    });
+
+  it("gives a failure and no repository, not even a history's from before, while the app's roots can't be read, and theirs once they can", async () => {
+    const scans: GitRootScans = new GitRootScans();
+    const isBroken: WritableSignal<boolean> = signal(false);
+    const roots: WritableSignal<readonly string[]> = signal([]);
+    unregisters.push(GitFolder.provideRoots(scans.context, computed(() => {
+      if (isBroken())
+        throw new Error("No chat is shown.");
+      return roots();
+    }), signal(null)));
+    const active: WritableSignal<boolean> = signal(true);
+    unregisters.push(GitFolder.follow(signal("/work/alpha"), active));
+    GitFolder.folder();
+
+    active.set(false);
+    isBroken.set(true);
+    const broken: readonly unknown[] = [GitFolder.folder(), GitFolder.failure(), GitFolder.isLooking(), GitFolder.known()];
+    roots.set(["/work/beta"]);
+    isBroken.set(false);
+    GitFolder.folder();
+    await scans.answerAsync("/work/beta", new GitRepositoryScan(ScanEnd.Repository, ["/work/beta"]));
+
+    expect(broken).toEqual([null, "No chat is shown.", false, ["/work/alpha"]]);
+    expect([GitFolder.folder(), GitFolder.failure()]).toEqual(["/work/beta", null]);
+    expect(scans.context.callsOf("log")).toEqual([["The Git view shows no folder, since the app's folder could not be read: Error: No chat is shown."]]);
+  });
+
+  it("shows no repository while a root may still give the chosen one, and the first root's once none is chosen", async () => {
     const scans: GitRootScans = new GitRootScans();
     const roots: WritableSignal<readonly string[]> = signal([]);
     const chosen: WritableSignal<string | null> = signal("/work/group/web");

@@ -48,7 +48,7 @@ export class GitFolder {
     return page === GitFolder.dismissed() ? undefined : page;
   });
   // An app that gives roots gives them while a page with folders of its own is in view, so those take the place of the Git document that was in front before.
-  private static readonly takenOver: Signal<boolean> = computed(() => Object.isUndefined(GitFolder.active()) && GitFolder.roots()?.isListed() === true);
+  private static readonly takenOver: Signal<boolean> = computed(() => Object.isUndefined(GitFolder.active()) && GitFolder.roots()?.isGiven() === true);
   private static readonly lastActive: WritableSignal<GitFolderPage | undefined> = linkedSignal<GitFolderPage | boolean, GitFolderPage | undefined>({
     source: () => GitFolder.active() ?? GitFolder.takenOver(),
     computation: (page, previous) => page === true ? undefined : page === false ? previous?.value : page
@@ -146,7 +146,7 @@ export class GitFolder {
     const answer: GitAppFolder = GitFolder.appFolder();
     const lastAnswer: string | null = GitFolder.lastAnswer();
     const openedFrom: string | null = answer.place === GitAppPlace.Unknown ? GitFolder.openedFrom() : null;
-    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? openedFrom ?? (answer.place === GitAppPlace.Front ? null : GitFolder.heldIn(provider, kept));
+    const shown: string | null = page?.folder() ?? GitFolder.shown() ?? openedFrom ?? (answer.place === GitAppPlace.Front ? null : kept);
     if (Object.isNull(provider))
       return new GitFolderRead(null, null);
     let folder: string | null;
@@ -165,15 +165,6 @@ export class GitFolder {
       }
     }
     return new GitFolderRead(folder, null);
-  }
-
-  // While the app's roots are still looked through, a kept repository stays only when it is what they will give, so going back to its page doesn't empty the view
-  // and nothing is written to a repository they may not hold.
-  private static heldIn(provider: IGitFolderProvider | null, kept: string | null): string | null {
-    if (!(provider instanceof GitFolderRoots) || !provider.hasRoots() || Object.isNull(kept))
-      return kept;
-
-    return provider.folder() ?? (provider.willGive(kept) ? kept : null);
   }
 
   private static answerOf(provider: IGitFolderProvider | null): GitAppFolder {

@@ -12,7 +12,7 @@ import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitMessage,
-  type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, GitStageProgress,
+  type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, type GitRemote, GitStageProgress,
   type GitStatus, OperationKind, type RebaseStep, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
@@ -31,6 +31,7 @@ import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
 import { GitWorkspaceOverview } from "../models/git-workspace-overview.ts";
+import { GitWriteTarget } from "../models/git-write-target.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
 import { GitCommitDrafts } from "./git-commit-drafts.ts";
@@ -96,6 +97,8 @@ export class GitViewStateService {
   public readonly busy: WritableSignal<boolean> = signal(false);
   // The action the running write was started by, named when the person tries another while it runs.
   private running: string = "";
+  // The folder whose status shows, which falls behind the shown folder until the view has opened that one.
+  private statusFolder: string | null = null;
   public readonly discarded: WritableSignal<GitJournalEntry | null> = signal(null);
   public readonly undoing: WritableSignal<GitRunningUndo | null> = signal(null);
   // The running stage's progress, once it has run long enough to show it.
@@ -197,6 +200,20 @@ export class GitViewStateService {
 
   public static messageOf(error: unknown): string {
     return GitRuntimeClient.failureOf(error)?.message ?? (error instanceof Error ? error.message : String(error));
+  }
+
+  // The repository shown and its status, which an action takes as the person asks for it; null until the shown repository's own status is read.
+  public target(): GitWriteTarget | null {
+    const folder: string | null = this.folder();
+    return folder === this.statusFolder ? GitWriteTarget.of(folder, this.status()) : null;
+  }
+
+  // Whether the view shows another repository than the one the action was asked for in, which a warning then says.
+  public async hasLeftAsync(folder: string, action: string): Promise<boolean> {
+    if (this.folder() === folder)
+      return false;
+    await this.notices.warnAsync(this.titleOf(action, folder), Resources.formatAskLeft(folder));
+    return true;
   }
 
   // Says, titled by the action the person tried, that it waits for the write already running, naming that write.
@@ -340,36 +357,32 @@ export class GitViewStateService {
     this.folded.set(folded);
   }
 
-  // Discards the paths, based on the status whose fingerprint is given, the one a dialog counted from, or else the status shown when it runs.
-  public discardAsync(paths: readonly string[], basedOn: string | null = null): Promise<GitDiscardOutcome> {
-    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAsync(folder, paths, at));
+  // Discards the paths in the target, the one a dialog counted from, or else the repository shown.
+  public discardAsync(paths: readonly string[], target: GitWriteTarget | null = this.target()): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(target, (folder, basedOn) => this.client.discardAsync(folder, paths, basedOn));
   }
 
-  // The fingerprint of the status the view shows, which a dialog keeps to base its write on what it counted.
-  public shownFingerprint(): string | null {
-    return this.status()?.fingerprint ?? null;
-  }
-
-  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the status whose fingerprint is given.
-  public discardAllAsync(basedOn: string | null): Promise<GitDiscardOutcome> {
-    return this.discardWithAsync(basedOn, (folder, at) => this.client.discardAllAsync(folder, at));
+  // Discards every change of the working folder, also those a long list doesn't show, as the runtime reads them from the target's status.
+  public discardAllAsync(target: GitWriteTarget | null = this.target()): Promise<GitDiscardOutcome> {
+    return this.discardWithAsync(target, (folder, basedOn) => this.client.discardAllAsync(folder, basedOn));
   }
 
   // Offers to undo the discard's own entry, as the runtime answers it, only while the view still shows the repository it ran in.
-  // A discard based on a given status that the repository moved past is refused as Stale with no notification, and answers Moved once the view has read the status again.
-  private async discardWithAsync(basedOn: string | null, discard: (folder: string, basedOn: string) => Promise<GitJournalEntry | null>): Promise<GitDiscardOutcome> {
+  // A discard whose status the repository moved past is refused as Stale, and answers Moved with no notification once the view has read the status again;
+  // when the view shows another repository by then, a notification says so instead.
+  private async discardWithAsync(target: GitWriteTarget | null, discard: (folder: string, basedOn: string) => Promise<GitJournalEntry | null>): Promise<GitDiscardOutcome> {
     const opened: number = this.opened;
     let isMoved: boolean = false;
-    const isWritten: boolean = await this.writeAsync(Resources.discardLabel, async (folder, current) => {
+    const isWritten: boolean = await this.writeAsync(Resources.discardLabel, async (folder, basedOn) => {
       try {
-        const entry: GitJournalEntry | null = await discard(folder, basedOn ?? current);
+        const entry: GitJournalEntry | null = await discard(folder, basedOn);
         if (opened === this.opened)
           this.discarded.set(entry?.undo === UndoMode.Checkpoint ? entry : null);
       } catch (error) {
-        isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
+        isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale && folder === this.folder();
         throw error;
       }
-    });
+    }, null, () => [], target);
     return isWritten ? GitDiscardOutcome.Discarded : isMoved ? GitDiscardOutcome.Moved : GitDiscardOutcome.NotDiscarded;
   }
 
@@ -490,7 +503,7 @@ export class GitViewStateService {
     if (Object.isNull(folder))
       return Promise.resolve(false);
     const offer: GitForcePushOffer | null = GitForcePushOffer.of(folder, this.status());
-    return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), (at, basedOn) => this.client.pushAsync(at, basedOn), false,
+    return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), (at, basedOn) => this.client.pushAsync(at, basedOn), null,
       GitViewStateService.pushOffersOf(folder, offer));
   }
 
@@ -504,12 +517,13 @@ export class GitViewStateService {
   public async offerForcePushAsync(offer: GitForcePushOffer): Promise<void> {
     if (!offer.matches(this.folder(), this.status()))
       return this.notices.warnAsync(Resources.forcePushLabel, Resources.pushMovedMessage);
-    const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
-    dialog.componentRef?.setInput("offer", offer);
-    const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));
-    dialog.close();
-    if (isForced)
-      await this.forcePushAsync(offer);
+    await this.target()?.askAsync(async () => {
+      const dialog = this.dialogs.open(GitForcePushDialogComponent, ".cancel");
+      dialog.componentRef?.setInput("offer", offer);
+      const isForced: boolean = await new Promise<boolean>(resolve => dialog.componentInstance?.answered.subscribe(resolve));
+      dialog.close();
+      return isForced ? true : null;
+    }, () => this.forcePushAsync(offer));
   }
 
   public fetchAsync(): Promise<boolean> {
@@ -532,17 +546,8 @@ export class GitViewStateService {
 
   // Creates the branch in the repository the dialog named, also when the view shows another one by the time the person answers.
   public async newBranchAsync(): Promise<void> {
-    const folder: string | null = this.folder();
-    const basedOn: string | null = this.shownFingerprint();
-    if (Object.isNull(folder) || Object.isNull(basedOn))
-      return;
-    const name: string | null = await GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(folder));
-    if (Object.isNull(name))
-      return;
-    if (this.folder() === folder)
-      await this.createBranchAsync(name);
-    else
-      await this.tryWriteAsync(Resources.createBranchTitle, (at, based) => this.client.createBranchAsync(at, name, based), folder, basedOn, true, () => []);
+    await this.target()?.askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) =>
+      this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn), null, () => [], asked.renewed(this.target())));
   }
 
   public async forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
@@ -627,12 +632,15 @@ export class GitViewStateService {
   private async saveCommitAsync(message: string, pushes: boolean): Promise<boolean> {
     const before = this.status();
     let head: string | null = null;
+    let destination: string | null = null;
     const opened: number = this.opened;
     const from: string | null = this.folder();
     const amending: boolean = this.amending();
     const action: string = amending ? Resources.amendCommitLabel : Resources.commitLabel;
     let isMoved: boolean = false;
     const committed: boolean = await this.writeAsync(action, async (folder, basedOn) => {
+      if (pushes)
+        destination = await this.readDestinationAsync(folder, before);
       try {
         head = await (amending ? this.client.amendAsync(folder, message, basedOn) : this.client.commitAsync(folder, message, basedOn));
       }
@@ -640,7 +648,7 @@ export class GitViewStateService {
         isMoved = GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
         throw error;
       }
-    });
+    }, false);
     const isSameOpen: boolean = opened === this.opened;
     if (isMoved)
       await this.notices.warnAsync(this.titleOf(action, from), Resources.commitMovedMessage);
@@ -651,33 +659,52 @@ export class GitViewStateService {
     this.dropCommitted(from, message, isSameOpen);
     const isShown: boolean = isSameOpen && this.folder() === from;
     if (pushes && !Object.isNull(from))
-      await this.pushCommittedAsync(from, before, head, isShown);
+      await this.pushCommittedAsync(from, before, head, destination, isShown);
     return isShown;
   }
 
+  // Null for a repository without a remote, and for a read that fails, which keeps the push back but never the commit.
+  private async readDestinationAsync(folder: string, status: GitStatus | null): Promise<string | null> {
+    const remote: GitRemote | null = status?.remote ?? null;
+    if (Object.isNull(remote))
+      return null;
+    try {
+      return (await this.client.pushDestinationAsync(folder, remote.name)).id;
+    }
+    catch (error) {
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+      return null;
+    }
+  }
+
   // Pushes the commit just made in the repository it was made in, also once the view shows another one, which its status and lists then stay out of.
-  private async pushCommittedAsync(folder: string, before: GitStatus | null, head: string | null, isShown: boolean): Promise<void> {
+  // The view stays busy from the read of that repository's status to the end of the push.
+  private async pushCommittedAsync(folder: string, before: GitStatus | null, head: string | null, destination: string | null, isShown: boolean): Promise<void> {
     const title: string = Resources.formatRepositoryAction(Resources.pushLabel, folder);
-    let after: GitStatus | null = this.status();
-    if (!isShown)
-      try {
-        after = await this.client.statusAsync(folder);
-      }
-      catch (error) {
-        if (!GitRuntimeClient.isFailure(error))
-          throw error;
-        await this.notices.warnAsync(title, Resources.formatPushLeft(folder));
-        return;
-      }
-    if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
-      || head === before.head || Object.isNull(after) || after.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
-      || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
-      await this.notices.warnAsync(isShown ? Resources.pushLabel : title, Resources.pushMovedMessage);
-    else if (isShown)
-      await this.pushAsync();
-    else
-      await this.tryWriteAsync(title, (at, basedOn) => this.client.pushAsync(at, basedOn), folder, after.fingerprint, true,
-        GitViewStateService.pushOffersOf(folder, GitForcePushOffer.of(folder, after)));
+    const warned: string = isShown ? Resources.pushLabel : title;
+    await this.holdAsync(title, folder, async () => {
+      let after: GitStatus | null = this.status();
+      if (!isShown)
+        try {
+          after = await this.client.statusAsync(folder);
+        }
+        catch (error) {
+          if (!GitRuntimeClient.isFailure(error))
+            throw error;
+          await this.notices.warnAsync(title, Resources.formatPushLeft(folder));
+          return;
+        }
+      if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
+        || head === before.head || Object.isNull(after) || after.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
+        || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
+        await this.notices.warnAsync(warned, Resources.pushMovedMessage);
+      else if (Object.isNull(destination))
+        await this.notices.warnAsync(warned, Resources.pushUnreadMessage);
+      else
+        await this.tryWriteAsync(title, (at, basedOn) => this.client.pushAsync(at, basedOn, destination), new GitWriteTarget(folder, after), true,
+          GitViewStateService.pushOffersOf(folder, GitForcePushOffer.of(folder, after)));
+    });
   }
 
   public async commitAndPushAsync(message: string): Promise<void> {
@@ -715,6 +742,7 @@ export class GitViewStateService {
 
   private async openAsync(folder: string | null): Promise<void> {
     this.opened++;
+    this.statusFolder = folder;
     // A stage still running in the repository shown before holds back no change of this one.
     this.isMoving = false;
     this.shownRead = ++this.reads;
@@ -821,9 +849,10 @@ export class GitViewStateService {
   // Shows the status the stage or unstage will leave at once, dropping any read under way, and writes behind it: a failed write shows the lists it moved
   // back before its failure, and the refresh after the write shows what git did.
   private async moveAsync(action: string, move: (status: GitStatus) => GitStatus, write: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
-    const shown: GitStatus | null = this.status();
-    if (Object.isNull(shown) || this.busy())
+    const target: GitWriteTarget | null = this.target();
+    if (Object.isNull(target) || this.busy())
       return await this.writeAsync(action, write);
+    const shown: GitStatus = target.status;
     const moved: GitStatus = move(shown);
     this.shownRead = ++this.reads;
     this.status.set(moved);
@@ -840,7 +869,7 @@ export class GitViewStateService {
       finally {
         this.isMoving = false;
       }
-    });
+    }, null, () => [], target);
     this.isMoving = false;
     return isWritten;
   }
@@ -848,29 +877,33 @@ export class GitViewStateService {
   // Whether the write went through; a refusal or failure posts an error notification titled by the action, also once the view shows another repository.
   // The view stays busy until the status read after the write answers: until then it shows the status the write started from, or the one a stage
   // or unstage moved to, whose fingerprint the runtime would refuse as stale for the next write, such as a Commit clicked as a stage ends.
-  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, showsStale: boolean = false,
-    actionsOf: (error: unknown) => readonly NotificationAction[] = () => []): Promise<boolean> {
-    const folder: string | null = this.folder();
-    const status: GitStatus | null = this.status();
-    if (Object.isNull(folder) || Object.isNull(status))
+  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, saysStale: boolean | null = null,
+    actionsOf: (error: unknown) => readonly NotificationAction[] = () => [], target: GitWriteTarget | null = this.target()): Promise<boolean> {
+    if (Object.isNull(target))
       return false;
     if (this.busy()) {
-      await this.sayRunningAsync(action);
+      await this.sayRunningAsync(this.titleOf(action, target.folder));
       return false;
     }
-    const opened: number = this.opened;
+    return await this.holdAsync(action, target.folder, () => this.tryWriteAsync(action, write, target, saysStale, actionsOf));
+  }
+
+  // Keeps the view busy with the action, named with its repository while the view shows another one, until it ends and the status read after it answers,
+  // when the view shows that repository then, also after it left it and came back.
+  private async holdAsync<T>(action: string, folder: string, run: () => Promise<T>): Promise<T> {
     this.running = action;
     this.writing.set(folder);
     this.busy.set(true);
-    this.discarded.set(null);
+    if (folder === this.folder())
+      this.discarded.set(null);
     try {
-      const isWritten: boolean = await this.tryWriteAsync(action, write, folder, status.fingerprint, showsStale, actionsOf);
-      if (opened === this.opened) {
+      const result: T = await run();
+      if (folder === this.folder()) {
         this.branchLoads++;
         this.branches.set(null);
         await this.refreshAsync();
       }
-      return isWritten;
+      return result;
     }
     finally {
       this.writing.set(null);
@@ -886,17 +919,18 @@ export class GitViewStateService {
     return action === push ? push : Resources.formatRepositoryAction(action, folder);
   }
 
-  private async tryWriteAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, folder: string, basedOn: string, showsStale: boolean,
+  // A refusal as Stale is told as saysStale asks, or, when it is null, only once the view shows another repository, since otherwise the lists read again show what moved.
+  private async tryWriteAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>, target: GitWriteTarget, saysStale: boolean | null,
     actionsOf: (error: unknown) => readonly NotificationAction[]): Promise<boolean> {
     try {
-      await write(folder, basedOn);
+      await write(target.folder, target.basedOn);
       return true;
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (!GitRuntimeClient.isCancelled(error) && (showsStale || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
-        await this.notices.failAsync(this.titleOf(action, folder), GitViewStateService.messageOf(error), actionsOf(error));
+      if (!GitRuntimeClient.isCancelled(error) && ((saysStale ?? target.folder !== this.folder()) || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
+        await this.notices.failAsync(this.titleOf(action, target.folder), GitViewStateService.messageOf(error), actionsOf(error));
       return false;
     }
   }
