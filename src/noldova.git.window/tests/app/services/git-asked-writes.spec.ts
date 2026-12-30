@@ -10,7 +10,6 @@ import { signal, type Type, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import type { NotificationPost } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
@@ -103,7 +102,7 @@ class TwoRepositories {
     return this.context.callsOf("requestAsync").filter(t => ["git.discard", "git.createBranch", "git.forcePush", "git.switchBranch", "git.merge"].includes(String(t[0])));
   }
 
-  public notices(): readonly NotificationPost[] {
+  public notices(): readonly unknown[] {
     return this.context.callsOf("postNotificationAsync").map(t => t[0]);
   }
 
