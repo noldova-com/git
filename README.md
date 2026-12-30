@@ -177,7 +177,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.github.window/tests/app/components/github-run-actions/github-run-actions.component.spec.ts` | 1.2 s | 18 tests press Re-run and Cancel run, answer their questions and follow what GitHub does until the button is free again. |
 | `src/noldova.git.github.window/tests/app/services/log-selection.spec.ts` | 2.6 s | 27 tests select and copy in and across drawn logs, some of 3,000 lines, with scrolls, real mouse drags and presses. |
 | `src/noldova.git.github.window/tests/app/services/github-reference-cards-look.spec.ts` | 6.1 s | 16 look tests draw a CI run's, a commit's and a branch's card, with and without a pull request, open under a message and from its chip on hover, in light and dark, and save screenshots. |
-| `src/noldova.git.github/tests/services/github-repository-events.test.ts` | 2.2 s | 43 tests read a repository's events through GitHub's paging, four kinds of them with 999 events and with 1,000 that came at once. |
+| `src/noldova.git.github/tests/services/github-repository-events.test.ts` | 2.2 s | 54 tests read a repository's events, and check who can write, through GitHub's paging, four kinds of them with 999 events and with 1,000 that came at once. |
 | `src/noldova.git/tests/services/folder-tree-watch.test.ts` | 2.9 s | 23 tests watch real folder trees through file-system events and ask real git which folders it ignores. |
 | `src/noldova.git/tests/services/ref.writer.test.ts` | 2.9 s | 4 tests rename and delete real branches and make and delete real tags. |
 | `src/noldova.git/tests/fixtures/repository.fixture.test.ts` | 2.6 s | 6 tests make and copy the template repository the other tests use, and run git through its fake prompts. |
