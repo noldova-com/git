@@ -581,6 +581,7 @@ export class Resources {
 
   public static readonly historyDocumentName: string = "git.history";
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/u;
+  public static readonly folderSeparatorPattern: RegExp = /[\\/]/u;
   public static readonly driveOnlyPattern: RegExp = /^[A-Za-z]:$/u;
   public static readonly trailingSlashesPattern: RegExp = /(?<=.)\/+$/su;
   public static readonly caseInsensitivePlatformPattern: RegExp = /Windows|Macintosh/u;
@@ -919,6 +920,14 @@ export class Resources {
 
   public static formatHistoryTabTitle(folder: string): string {
     return `${Resources.viewTitle}: ${Resources.formatHistoryTitle(folder)}`;
+  }
+
+  public static formatHistoryTabTitleIn(folder: string, place: string): string {
+    return `${Resources.formatHistoryTabTitle(folder)} (${place.length === 0 ? "/" : place})`;
+  }
+
+  public static formatHistoryTabsNotRenamed(reason: string): string {
+    return `The open history tabs couldn't be renamed after one of them closed: ${reason}`;
   }
 
   public static formatHistoryTabsUnlabeled(reason: string): string {

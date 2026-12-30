@@ -49,6 +49,7 @@ export class GitWindowPart implements IWindowPart {
   private unfollowVisibility: (() => void) | null = null;
   private withdrawDetailViews: (() => void) | null = null;
   private unfollowAccounts: (() => void) | null = null;
+  private unfollowHistoryTabs: (() => void) | null = null;
   private withdrawUndo: (() => void) | null = null;
   private withdrawContext: (() => void) | null = null;
   private releaseOptions: (() => void) | null = null;
@@ -86,6 +87,7 @@ export class GitWindowPart implements IWindowPart {
       context.registerDocument(new DocumentContribution(Resources.historyDocumentName,
         () => import("../components/git-history/git-history.component.ts").then(t => t.GitHistoryComponent), ContentPadding.None));
       GitWorkspacePages.labelRestored(context);
+      this.unfollowHistoryTabs = GitWorkspacePages.followClosed(context);
     }
     if (takesHistory && !takesCommit) {
       context.registerDocument(new DocumentContribution(Resources.commitDocumentName,
@@ -204,6 +206,8 @@ export class GitWindowPart implements IWindowPart {
     this.withdrawDetailViews = null;
     this.unfollowAccounts?.();
     this.unfollowAccounts = null;
+    this.unfollowHistoryTabs?.();
+    this.unfollowHistoryTabs = null;
     this.withdrawUndo?.();
     this.withdrawUndo = null;
     this.withdrawContext?.();
