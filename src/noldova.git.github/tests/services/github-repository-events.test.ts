@@ -762,7 +762,7 @@ describe("GitHubRepositoryEvents", () => {
       const answer = rig.answers.get(path);
       rig.answers.set(path, query => {
         rig.remaining = 50;
-        return typeof answer === "object" && Array.isArray(answer) ? answer.slice(0, Number(query.get("per_page"))) : answer ?? { permission: "write", user: null };
+        return typeof answer === "object" && Array.isArray(answer) ? answer.slice(0, Number(query.get("per_page"))) : answer ?? { ...item(1, null, at(0)), permission: "write" };
       });
 
       assert.deepEqual(await rig.readAsync(kind, start), kept(start));

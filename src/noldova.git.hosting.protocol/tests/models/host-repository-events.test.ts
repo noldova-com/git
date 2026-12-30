@@ -45,7 +45,7 @@ describe("HostRepositoryEvents", () => {
     for (const [until, repositoryId, accountId] of [["place-1", "42", null], ["place-1", null, "1"], [null, "42", "1"], ["place-1", " ", "1"]] as const)
       assert.throws(() => make(until, repositoryId, accountId), { name: "HostingArgumentException", parameterName: "repositoryId" });
     assert.throws(() => make("place-1", "42", " "), { name: "HostingArgumentException", parameterName: "accountId" });
-    assert.throws(() => HostRepositoryEvents.fromJson({ ...make("place-1", "42", "1").toJson(), restart: "Unknown" }), { name: "HostingFieldException" });
+    assert.throws(() => HostRepositoryEvents.fromJson({ ...make("place-1", "42", "1").toJson(), restart: "Unknown" }), { name: "JsonException" });
   });
 
   it("takes a pull request's branch for one of a fork unless it's told otherwise, and never an issue's", () => {
