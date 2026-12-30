@@ -680,7 +680,7 @@ describe("GitViewStateService", () => {
       [GitFixtures.warnedNotice("Push: project", "The commit is made, but not pushed yet. Show project in the Git view to push it.")], false]
   ];
 
-  it.each(pushes)("%s of a Commit and push in the repository it began in when another one is shown before the commit ends", async (_name, answer, after, notices, isSent) => {
+  it.each(pushes)("ends a Commit and push in the repository it began in when another one is shown before the commit ends: %s", async (_name, answer, after, notices, isSent) => {
     onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let statusOf: () => JsonValue | Error = () => GitFixtures.status([], isAhead, { fingerprint: "before" }).toJson();

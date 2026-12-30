@@ -90,11 +90,8 @@ describe("GitCommitCardComponent", () => {
       const box: DOMRect = boxOf(t);
       return [t, box.left, box.top, box.width, box.height];
     });
-    const shootAsync = async (name: string): Promise<string> =>
-      page.screenshot({ element: view.find(card), path: `../../../../../../_build/window/screenshots/git-commit-card-repository-${name}-${size}-${mode}.png` });
     const alone: readonly unknown[] = places();
     const label: number = boxOf(".heading-text").height;
-    await shootAsync("none");
     const long = "a-repository-whose-name-runs-on-well-past-the-width-of-the-whole-view";
     const drawn: unknown[] = [];
     for (const name of ["site", long]) {
@@ -103,8 +100,8 @@ describe("GitCommitCardComponent", () => {
       const line: DOMRect = boxOf(".repository");
       drawn.push([places(), view.rem(line.left - boxOf(".field").left), view.rem(line.right - boxOf(".field").right), line.height,
         view.find(`${card} .repository`).scrollWidth > view.find(`${card} .repository`).clientWidth]);
-      await shootAsync(name === long ? "long" : "short");
     }
+    await page.screenshot({ element: view.find(card), path: `../../../../../../_build/window/screenshots/git-commit-card-repository-${size}-${mode}.png` });
 
     expect(drawn).toEqual([[alone, 0, 0, label, false], [alone, 0, 0, label, true]]);
   });
