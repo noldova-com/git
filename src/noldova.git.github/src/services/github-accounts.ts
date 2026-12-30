@@ -13,7 +13,7 @@ import { type IAppWindows, type IModuleLog, type IModuleSecrets, MethodFailureEx
 import { AccountPick, HostAccountEntry, HostAccountList, HostingProtocolException, type HostSignIn, RepositoryAccount, SignInState } from "@noldova/git.hosting.protocol";
 
 import { GitHubException } from "../exceptions/github.exception.ts";
-import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
 import type { AccountRead } from "../models/account-read.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
 import { KeptAccount } from "../models/kept-account.ts";
@@ -28,7 +28,7 @@ import { GitHubApi } from "./github-api.ts";
 import type { GitHubDeviceFlow } from "./github-device-flow.ts";
 import { GitHubSignIn } from "./github-sign-in.ts";
 
-export class GitHubAccounts implements IGitHubTokens {
+export class GitHubAccounts implements IGitHubEventTokens {
   private static readonly firstId: number = 1;
 
   private readonly flow: GitHubDeviceFlow;
@@ -107,6 +107,26 @@ export class GitHubAccounts implements IGitHubTokens {
 
   public get restored(): Promise<void> {
     return this.restoring;
+  }
+
+  // Why an account kept for the host may be missing from the signed-in ones, or null when every kept one was read.
+  public unreadReasonOf(host: string): string | null {
+    const server: string = host.toLowerCase();
+    const signIns: readonly GitHubSignIn[] = [...this.entries.values()].filter(t => t.host === server);
+    if (signIns.some(t => t.current.state === SignInState.Restoring) || !Object.isNull(this.unfollowWindows))
+      return Resources.accessRestoringReason;
+    return !this.isIndexRead || signIns.some(t => t.keptUnreadable) ? Resources.accessUnreadableReason : null;
+  }
+
+  // The same while the account chosen for the repository, by its remote's user name or by the person's pick, is the missing one or may be it.
+  public unreadChoiceOf(host: string, path: string): string | null {
+    const reason: string | null = this.unreadReasonOf(host);
+    if (Object.isNull(reason) || !Object.isNull(this.namedFor(host, path)))
+      return null;
+    const pick: AccountPick | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path));
+    if (Object.isUndefined(pick))
+      return this.users.has(GitHubAccounts.keyOf(host, path)) ? reason : null;
+    return this.signedInOn(host).some(t => t.id === pick.account) ? null : reason;
   }
 
   public restore(): void {

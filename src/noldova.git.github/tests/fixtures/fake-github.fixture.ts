@@ -208,6 +208,17 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   public readonly asked: string[] = [];
   public readonly users: string[] = [];
   public isRestoring: boolean = false;
+  public restored: Promise<void> = Promise.resolve();
+  public unreadReason: string | null = null;
+  public unreadChoice: string | null = null;
+
+  public unreadReasonOf(_host: string): string | null {
+    return this.unreadReason;
+  }
+
+  public unreadChoiceOf(_host: string, _path: string): string | null {
+    return this.unreadChoice;
+  }
 
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;

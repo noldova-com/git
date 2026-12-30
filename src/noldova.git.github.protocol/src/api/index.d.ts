@@ -719,8 +719,8 @@ export interface IGitHubRepositoryEvents {
    * on, and so does, once, a place kept from before places named their account, for the account that reads it then.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns The events; `HostRepositoryEvents.signedOut()` without an account on the host, and `unseen()` for a repository GitHub doesn't show it.
-   * @throws {MethodFailureException} Rejected with the reason when the kept sign-in can't be read, and when GitHub can't be reached or refuses the
-   * request, or while its request limit is nearly used up for a first read, a place that names no account or a text that is no place; the same `since` then
+   * @throws {MethodFailureException} Rejected with the reason when a kept sign-in can't be read, or isn't read yet, that may be the repository's account,
+   * and when GitHub can't be reached or refuses the request, or while its request limit is nearly used up for a first read, a place that names no account or a text that is no place; the same `since` then
    * answers the same events later.
    */
   readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
@@ -730,7 +730,8 @@ export interface IGitHubRepositoryEvents {
    * address still leads to the same repository and that the same account reads it, and asks about people by their ids, so a login that changed hands never
    * speaks for the person who had it.
    *
-   * It answers for everybody or rejects. A person GitHub doesn't know any more can't write, and nobody can as far as an account knows that can't write itself.
+   * It answers for everybody or rejects. A bot, an app or an organization never counts as one who can write, and somebody of whom GitHub doesn't say what they
+   * are rejects the call. A person GitHub doesn't know any more can't write, and nobody can as far as an account knows that can't write itself.
    *
    * @param host The repository's host, such as `github.com`. A host nobody is signed in to is never asked.
    * @param path The repository's path on it, its owner and name.
@@ -739,8 +740,8 @@ export interface IGitHubRepositoryEvents {
    * @param actorIds The people's ids, as the events' `actorId` gives them: 1 to 40 different ones.
    * @param signal Withdraws the call: an aborted signal rejects with its reason.
    * @returns What the check found out, and the ids of those who can write.
-   * @throws {MethodFailureException} Rejected with the reason when there are no ids, over 40, the same one twice or one that is no GitHub id; when the kept
-   * sign-in can't be read; when GitHub can't be reached or refuses the request; when somebody's login, the repository at the address, its account or that account's right to push changes during the check; and while GitHub's
+   * @throws {MethodFailureException} Rejected with the reason when there are no ids, over 40, the same one twice or one that is no GitHub id; when a kept
+   * sign-in can't be read, or isn't read yet, that may be the repository's account; when GitHub can't be reached or refuses the request; when somebody's login, the repository at the address, its account or that account's right to push changes during the check; and while GitHub's
    * request limit is nearly used up, with when to ask again.
    * @example
    * ```ts

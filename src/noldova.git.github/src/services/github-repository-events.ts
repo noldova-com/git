@@ -16,7 +16,7 @@ import {
 
 import { EventsEnd } from "../enums/events-end.ts";
 import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.exception.ts";
-import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
 import { CheckRunState } from "../models/check-run-state.ts";
 import { EventActor } from "../models/event-actor.ts";
 import { EventMark } from "../models/event-mark.ts";
@@ -27,21 +27,24 @@ import { Resources } from "../resources.ts";
 import { EventBudget } from "./event-budget.ts";
 import { EventRequests } from "./event-requests.ts";
 import { GitHubApi } from "./github-api.ts";
+import { KeyringWait } from "./keyring-wait.ts";
 import { ReadTurns } from "./read-turns.ts";
 
 export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   private readonly api: GitHubApi;
-  private readonly tokens: IGitHubTokens;
+  private readonly tokens: IGitHubEventTokens;
+  private readonly patience: number;
   private readonly turns: ReadTurns = new ReadTurns(Resources.listTurns);
 
-  public constructor(api: GitHubApi, tokens: IGitHubTokens) {
+  public constructor(api: GitHubApi, tokens: IGitHubEventTokens, patience: number = Resources.keyringPatience) {
     this.api = api;
     this.tokens = tokens;
+    this.patience = patience;
   }
 
   public readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents> {
     return this.askAsync(host, path, signal, HostRepositoryEvents.signedOut(), HostRepositoryEvents.unseen(), t => this.readSinceAsync(t, kind, since),
-      t => GitHubRepositoryEvents.later(t, since));
+      t => GitHubRepositoryEvents.later(t, since), t => !t.isVisible || t.restart === RepositoryEventsRestart.OtherAccount);
   }
 
   public async checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[],
@@ -50,21 +53,28 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     if (ids.length === 0 || ids.length > HostActorsCheck.maximumActors || new Set(ids).size !== ids.length || !ids.every(t => Resources.actorIdPattern.test(t)))
       throw GitHubApi.failure(FailureCode.InvalidParams, Resources.actorIdsMessage);
     return await this.askAsync(host, path, signal, new HostActorsCheck(ActorsCheckState.SignedOut), new HostActorsCheck(ActorsCheckState.NotVisible),
-      t => this.checkAsync(t, repositoryId, accountId, ids), t => GitHubRepositoryEvents.refuseNow(t));
+      t => this.checkAsync(t, repositoryId, accountId, ids), t => GitHubRepositoryEvents.refuseNow(t),
+      t => t.state === ActorsCheckState.OtherAccount || t.state === ActorsCheckState.NotVisible);
   }
 
   // Asks with the repository's account and one budget of requests; `later` answers for an ask that a low limit, an answer GitHub didn't give in full, or a
-  // change of the repository or its account meanwhile ended.
+  // change of the repository or its account meanwhile ended. While a kept sign-in can't be read, an answer that another account could give otherwise, which
+  // `mayDiffer` tells, rejects with the reason, as does an ask whose own account is the unread one.
   private async askAsync<T>(host: string, path: string, signal: AbortSignal, signedOut: T, unseen: T, ask: (requests: EventRequests) => Promise<T | null>,
-    later: (budget: EventBudget) => T): Promise<T> {
-    signal.throwIfAborted();
+    later: (budget: EventBudget) => T, mayDiffer: (answer: T) => boolean): Promise<T> {
+    await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
+    GitHubRepositoryEvents.refuseUnread(this.tokens.unreadChoiceOf(host, path));
     const budget: EventBudget = new EventBudget(this.api);
     const chooseAsync = (): Promise<string | null> =>
       this.turns.takeAsync(false, signal, () => this.tokens.tokenForAsync(host, path, signal, null, t => budget.mayAsk(t)));
     const token: string | null = await chooseAsync();
     signal.throwIfAborted();
-    if (Object.isNull(token))
-      return budget.isCut ? later(budget) : signedOut;
+    if (Object.isNull(token)) {
+      if (budget.isCut)
+        return later(budget);
+      GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
+      return signedOut;
+    }
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
     if (!this.tokens.serves(host) || Object.isNull(repository))
       return unseen;
@@ -74,7 +84,11 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       signal.throwIfAborted();
       if (!this.tokens.holds(token))
         return signedOut;
-      return chosen === token && !Object.isNull(answer) ? answer : later(budget);
+      if (chosen !== token || Object.isNull(answer))
+        return later(budget);
+      if (mayDiffer(answer))
+        GitHubRepositoryEvents.refuseUnread(this.tokens.unreadReasonOf(host));
+      return answer;
     }
     catch (error) {
       if (GitHubApi.isUnauthorized(error))
@@ -92,11 +106,10 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   }
 
   private async eventsAsync(requests: EventRequests, kind: RepositoryEventKind, since: string | null, shown: JsonReader): Promise<HostRepositoryEvents | null> {
-    const account: JsonReader | null = await requests.readAccountAsync();
-    if (Object.isNull(account))
+    const accountId: number | null = await GitHubRepositoryEvents.accountIdAsync(requests);
+    if (Object.isNull(accountId))
       return null;
     const repositoryId: number = GitHubRepositoryEvents.idOf(shown);
-    const accountId: number = GitHubRepositoryEvents.idOf(account);
     const startAsync = (restart: RepositoryEventsRestart | null): Promise<HostRepositoryEvents | null> => this.startAsync(requests, kind, repositoryId, accountId, restart);
     if (Object.isNull(since))
       return await startAsync(null);
@@ -139,10 +152,10 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   private async checkAsync(requests: EventRequests, repositoryId: string, accountId: string, actorIds: readonly string[]): Promise<HostActorsCheck | null> {
     const shown: JsonReader | null = await requests.readRepositoryAsync();
-    const account: JsonReader | null = await requests.readAccountAsync();
-    if (Object.isNull(account))
+    const readerId: number | null = await GitHubRepositoryEvents.accountIdAsync(requests);
+    if (Object.isNull(readerId))
       return null;
-    if (String(GitHubRepositoryEvents.idOf(account)) !== accountId)
+    if (String(readerId) !== accountId)
       return new HostActorsCheck(ActorsCheckState.OtherAccount);
     if (Object.isNull(shown))
       return new HostActorsCheck(ActorsCheckState.NotVisible);
@@ -158,7 +171,8 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     const user: JsonReader | null = await requests.readUserAsync(id);
     if (Object.isNull(user))
       return false;
-    const canWrite: boolean | null = await this.canWriteAsync(requests, GitHubApi.read(() => new EventActor(id, user.readNonBlankString(Resources.loginField))));
+    const actor: EventActor = GitHubApi.read(() => EventActor.of(user));
+    const canWrite: boolean | null = actor.id === id ? await this.canWriteAsync(requests, actor) : null;
     if (Object.isNull(canWrite))
       throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
     return canWrite;
@@ -273,12 +287,28 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     return new Set(actors.filter((_, index) => writes[index] === true).map(t => t.id));
   }
 
-  // Whether the person can write, or null when GitHub answers for somebody else, who has the login by now.
+  // Whether the actor is a person who can write, or null when GitHub doesn't say what it is or doesn't confirm that person, as when somebody else has the login
+  // by now. A bot, an app or an organization is no person, so it isn't asked about.
   private async canWriteAsync(requests: EventRequests, actor: EventActor): Promise<boolean | null> {
+    if (!actor.isPerson)
+      return Object.isNull(actor.type) ? null : false;
     const answer: JsonReader | null = await requests.readAsync(Resources.formatPermissionPath(actor.login));
     if (Object.isNull(answer))
       return false;
-    return GitHubApi.read(() => EventActor.userOf(answer)?.id === actor.id ? Resources.writingPermissions.includes(answer.readString(Resources.permissionField)) : null);
+    return GitHubApi.read(() => {
+      const user: EventActor | null = EventActor.userOf(answer);
+      return user?.id === actor.id && user.isPerson ? Resources.writingPermissions.includes(answer.readString(Resources.permissionField)) : null;
+    });
+  }
+
+  // The id of the account that reads, or null once a low limit ended the ask; GitHub knows every account it takes a token of, so no other answer lacks it.
+  private static async accountIdAsync(requests: EventRequests): Promise<number | null> {
+    const account: JsonReader | null = await requests.readAccountAsync();
+    if (!Object.isNull(account))
+      return GitHubRepositoryEvents.idOf(account);
+    if (requests.isCut)
+      return null;
+    throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
   }
 
   // Whether the address still leads to the repository read before every other request, with the same right to push. The other answers don't name the repository
@@ -304,6 +334,11 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     if (Object.isNull(since) || Object.isNull(mark) || Object.isNull(mark.accountId))
       return GitHubRepositoryEvents.refuseNow(budget);
     return GitHubRepositoryEvents.answerOf([], since, null, mark.repositoryId, mark.accountId);
+  }
+
+  private static refuseUnread(reason: string | null): void {
+    if (!Object.isNull(reason))
+      throw GitHubApi.failure(FailureCode.Unavailable, reason);
   }
 
   private static refuseNow(budget: EventBudget): never {
