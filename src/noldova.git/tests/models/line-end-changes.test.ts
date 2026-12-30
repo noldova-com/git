@@ -43,4 +43,15 @@ describe("LineEndChanges", () => {
       assert.equal(LineEndChanges.of([hunk(...lines)]), null, JSON.stringify(lines));
     assert.equal(LineEndChanges.of([]), null);
   });
+
+  test("tells none for a line removed in one place and an unrelated one added in another, whose endings differ, but still tells a replaced line's beside them", () => {
+    assert.equal(LineEndChanges.of([hunk("-a"), hunk("+x\r")]), null);
+    assert.equal(LineEndChanges.of([hunk("-a\r"), hunk("+x")]), null);
+    assert.equal(LineEndChanges.of([hunk("-a\r"), hunk("-b", "+y\r"), hunk("+x")]), LineEndChange.ToCrLf);
+  });
+
+  test("tells the first line's change beside a byte order mark added to it or removed from it, so another line's change the other way makes it mixed", () => {
+    assert.equal(LineEndChanges.of([hunk("-a", "+\ufeffa\r"), hunk("-b\r", "+b")]), LineEndChange.Mixed);
+    assert.equal(LineEndChanges.of([hunk("-\ufeffa\r", "+a"), hunk("-b", "+b\r")]), LineEndChange.Mixed);
+  });
 });

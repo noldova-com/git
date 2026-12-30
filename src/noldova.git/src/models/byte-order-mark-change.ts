@@ -7,27 +7,51 @@
  */
 
 import "@noldova/context.core";
-import { type DiffFile, LineKind } from "@noldova/git.protocol";
+import { type DiffFile, type DiffHunk, type DiffLine, FileChange, LineKind } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
-import { FileText } from "./file-text.ts";
 
+// A change of the byte order mark at a file's start and, at most, of its first line's ending.
 export class ByteOrderMarkChange {
-  // Whether the byte order mark at the file's start, and at most its first line's end, is all the diff changes.
-  public static isAllOf(file: DiffFile): boolean {
-    const [hunk, ...others] = file.hunks;
-    if (Object.isUndefined(hunk) || others.length > 0 || file.truncated || hunk.oldStart !== 1 || hunk.newStart !== 1)
-      return false;
-    const [removed, added, ...rest] = hunk.lines.filter(t => t.kind !== LineKind.NoNewlineAtEnd);
-    if (Object.isUndefined(removed) || Object.isUndefined(added) || rest.length > 0 || hunk.lines.length === Resources.linesWithOneUnended)
-      return false;
+  // The mark's bytes as a diff parsed as Latin-1 has them, where each byte is a character of its own, so no two different lines read the same.
+  private static readonly MARK: string = Buffer.from(Resources.byteOrderMark).toString(Resources.latin1Encoding);
 
-    return FileText.hasBom(removed.text) !== FileText.hasBom(added.text) && ByteOrderMarkChange.plain(removed.text) === ByteOrderMarkChange.plain(added.text);
+  public readonly lineEnds: boolean;
+
+  public constructor(lineEnds: boolean) {
+    this.lineEnds = lineEnds;
   }
 
-  private static plain(text: string): string {
-    const marked = FileText.withoutBom(text);
+  // The change when it's all that the diff, parsed as Latin-1, has, otherwise null.
+  public static of(file: DiffFile): ByteOrderMarkChange | null {
+    const [hunk, ...others] = file.hunks;
+    if (Object.isUndefined(hunk) || others.length > 0 || file.truncated)
+      return null;
+    const lines = hunk.lines.filter(t => t.kind !== LineKind.NoNewlineAtEnd);
+    const [removed, added, ...rest] = lines;
+    if (Object.isUndefined(removed) || rest.length > 0)
+      return null;
+    if (Object.isUndefined(added))
+      return file.change === FileChange.Modified && ByteOrderMarkChange.isMarkAlone(hunk, removed) ? new ByteOrderMarkChange(false) : null;
+    if (hunk.oldStart !== 1 || hunk.newStart !== 1 || hunk.lines.length === Resources.linesWithOneUnended)
+      return null;
 
-    return marked.endsWith(Resources.carriageReturn) ? marked.slice(0, -Resources.carriageReturn.length) : marked;
+    return ByteOrderMarkChange.ofLines(removed.text, added.text, hunk.lines.length === lines.length);
+  }
+
+  private static ofLines(removed: string, added: string, isEnded: boolean): ByteOrderMarkChange | null {
+    const [before, after] = [removed, added].map(t => t.startsWith(ByteOrderMarkChange.MARK) ? t.slice(ByteOrderMarkChange.MARK.length) : t);
+    if (Object.isUndefined(before) || Object.isUndefined(after) || (before.length === removed.length) === (after.length === added.length))
+      return null;
+    if (before === after)
+      return new ByteOrderMarkChange(false);
+
+    // Without a line feed after it, a carriage return is the line's own text.
+    return isEnded && (`${before}${Resources.carriageReturn}` === after || before === `${after}${Resources.carriageReturn}`) ? new ByteOrderMarkChange(true) : null;
+  }
+
+  // Whether an empty file got nothing but the mark, or a file with nothing but the mark became empty: a first line with no end is the whole file.
+  private static isMarkAlone(hunk: DiffHunk, line: DiffLine): boolean {
+    return line.text === ByteOrderMarkChange.MARK && hunk.lines.length === Resources.lineWithoutEnd && (line.kind === LineKind.Added ? hunk.newStart : hunk.oldStart) === 1;
   }
 }

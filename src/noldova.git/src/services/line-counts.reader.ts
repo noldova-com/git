@@ -187,48 +187,68 @@ export class LineCountsReader {
     const countKeptAsync = (): Promise<Map<string, LineCounts | null> | null> => this.readAsync(folders, gitArguments.withOption(Resources.ignoredReturnsOption), signal);
     const isMany = entries.length >= Resources.bothCountsFiles;
     const [counts, early] = await Promise.all([this.readAsync(folders, gitArguments, signal), isMany ? countKeptAsync() : null]);
-    if (Object.isNull(counts) || ![...counts.values()].some(t => LineCountsReader.isReplacing(t)))
-      return counts ?? new Map<string, LineCounts | null>();
-    const kept = isMany ? early : await countKeptAsync();
-    if (Object.isNull(kept))
-      return counts;
-    for (const [file, count] of counts) {
-      // Git leaves out a file whose other lines are all the same.
-      const own = kept.get(file) ?? new LineCounts(0, 0);
-      if (LineCountsReader.isReplacing(count) && (own.added !== count.added || own.removed !== count.removed))
-        counts.set(file, new LineCounts(own.added, own.removed, undefined, true));
+    if (Object.isNull(counts))
+      return new Map<string, LineCounts | null>();
+    if ([...counts.values()].some(t => LineCountsReader.isReplacing(t))) {
+      const kept = isMany ? early : await countKeptAsync();
+      if (Object.isNull(kept))
+        return counts;
+      LineCountsReader.leaveOutLineEnds(counts, kept);
     }
     await this.addMarksAsync(folders, entries, counts, staged, filters, signal);
 
     return counts;
   }
 
+  private static leaveOutLineEnds(counts: Map<string, LineCounts | null>, kept: ReadonlyMap<string, LineCounts | null>): void {
+    for (const [file, count] of counts) {
+      // Git leaves out a file whose other lines are all the same.
+      const own = kept.get(file) ?? new LineCounts(0, 0);
+      if (LineCountsReader.isReplacing(count) && (own.added !== count.added || own.removed !== count.removed))
+        counts.set(file, new LineCounts(own.added, own.removed, undefined, true));
+    }
+  }
+
   private static isReplacing(counts: LineCounts | null): counts is LineCounts {
     return !Object.isNull(counts) && counts.added > 0 && counts.removed > 0;
   }
 
-  // Reads the one changed line of each file that has no more, since a byte order mark added or removed changes the first line alone.
+  // Whether a byte order mark can be all that changed: it changes the first line alone, or gives an empty file its only line, which a new or a deleted file has too.
+  private static mayBeMark(counts: LineCounts | null | undefined, state: FileState): boolean {
+    if (Object.isUndefined(counts) || Object.isNull(counts))
+      return false;
+
+    return (counts.added === 1 && counts.removed === 1) || (counts.added + counts.removed === 1 && state === FileState.Modified);
+  }
+
+  // Reads the one changed line of each file that has no more.
   private async addMarksAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], counts: Map<string, LineCounts | null>, staged: boolean,
     filters: readonly string[], signal?: AbortSignal): Promise<void> {
-    const checked = entries.filter(t => {
-      const count = counts.get(t.path);
-      return count?.added === 1 && count.removed === 1 && Object.isUndefined(t.pathBytes) && Object.isUndefined(t.originalPathBytes);
-    }).slice(0, Resources.markCheckFiles);
+    const checked = entries.filter(t => LineCountsReader.mayBeMark(counts.get(t.path), staged ? t.index : t.worktree)
+      && Object.isUndefined(t.pathBytes) && Object.isUndefined(t.originalPathBytes)).slice(0, Resources.markCheckFiles);
     const gitArguments = (staged ? LineCountsReader.CHANGED_LINES.withOption(Resources.cachedOption) : LineCountsReader.CHANGED_LINES).withSettings(filters);
     const marked = await LimitedMap.mapAsync(LineCountsReader.batchesOf(checked), Resources.markChecksAtOnce,
       paths => this.markedAsync(folders, gitArguments.withPaths(paths), signal));
-    for (const file of marked.flat())
-      counts.set(file, new LineCounts(0, 0, undefined, counts.get(file)?.lineEnds ?? false, true));
+    for (const [file, change] of marked.flatMap(t => [...t]))
+      counts.set(file, new LineCounts(0, 0, undefined, change.lineEnds || counts.get(file)?.lineEnds === true, true));
   }
 
   // A file put back since it was counted is listed without its lines, which reads as an incomplete diff; its counts stay until the next status.
-  private async markedAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<readonly string[]> {
+  private async markedAsync(folders: RepositoryFolders, gitArguments: GitArguments, signal?: AbortSignal): Promise<ReadonlyMap<string, ByteOrderMarkChange>> {
     try {
       const result = await this.runAsync(folders, gitArguments, Resources.diffCommand, signal);
-      return Object.isNull(result) ? [] : DiffParser.parse(result.output, result.isTruncated).files.filter(t => ByteOrderMarkChange.isAllOf(t)).map(t => t.path);
+      const files = Object.isNull(result) ? [] : DiffParser.parse(result.output, result.isTruncated, Resources.latin1Encoding).files;
+      const changes = new Map<string, ByteOrderMarkChange>();
+      for (const file of files) {
+        const change = ByteOrderMarkChange.of(file);
+        if (!Object.isNull(change))
+          changes.set(file.path, change);
+      }
+
+      return changes;
     } catch (error) {
       if (error instanceof UnreadableOutputException)
-        return [];
+        return new Map<string, ByteOrderMarkChange>();
       throw error;
     }
   }

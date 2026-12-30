@@ -47,6 +47,23 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     await cleanUps.runAsync();
   });
 
+  test("says a byte order mark is all that an empty file got or lost, on each side, but not for a new or a deleted file", async () => {
+    const readAsync = async (staged: boolean): Promise<unknown> => (await reading.describeAsync("m.txt", staged))["byteOrderMark"] ?? null;
+    const stepAsync = async (text: string | null): Promise<readonly unknown[]> => {
+      if (Object.isNull(text))
+        await rm(path.join(repository.folder, "m.txt"));
+      else
+        await repository.writeAsync("m.txt", text);
+      const changed = await readAsync(false);
+      await repository.runGitAsync(["add", "m.txt"]);
+      const staged = await readAsync(true);
+      await repository.runGitAsync(["commit", "--quiet", "-m", "Step"]);
+      return [changed, staged];
+    };
+
+    assert.deepEqual([await stepAsync("\ufeff"), await stepAsync(""), await stepAsync("\ufeff"), await stepAsync(null)], [[null, null], [false, false], [true, true], [null, null]]);
+  });
+
   test("says how the line endings and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");

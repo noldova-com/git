@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { FileChange } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
 
@@ -26,9 +27,15 @@ export class FileSides {
     return this.isCompared && [this.original, this.modified].some(t => t?.includes(Resources.carriageReturnLineFeed) === true);
   }
 
-  // Whether the byte order mark was added, or removed, or null when that didn't change.
-  public get addedMark(): boolean | null {
-    if (!this.isCompared)
+  // Whether the byte order mark is all that one side has and the other side is empty, which it is too when it doesn't exist.
+  public get isMarkAlone(): boolean {
+    return [this.original, this.modified].includes("") && [this.original, this.modified].includes(Resources.byteOrderMark);
+  }
+
+  // Whether the byte order mark was added, or removed, or null when that didn't change. The kind of change git tells is needed where the mark is alone, since
+  // only a modified file had an empty side before.
+  public addedMarkIn(change: FileChange | null): boolean | null {
+    if (this.isMarkAlone ? change !== FileChange.Modified : !this.isCompared)
       return null;
     const [before, after] = [this.original, this.modified].map(t => t?.startsWith(Resources.byteOrderMark) === true);
 

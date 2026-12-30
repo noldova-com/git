@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 
 import "@noldova/context.core";
-import { GitFileTexts, type LineEndChange, UntrustedSource } from "@noldova/git.protocol";
+import { type DiffFile, GitFileTexts, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { FileSides } from "../models/file-sides.ts";
@@ -63,7 +63,7 @@ export class FileTextsReader {
   public async readDescribedAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
     originalFile: string | null = null): Promise<GitFileTexts> {
     const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
-    return FileTextsReader.textsOf(file, sides, sides.mayChangeLineEnds ? await this.lineEndsAsync(folders.top, file, staged, originalFile, signal) : null);
+    return FileTextsReader.textsOf(file, sides, sides.mayChangeLineEnds || sides.isMarkAlone ? await this.changeAsync(folders.top, file, staged, originalFile, signal) : null);
   }
 
   private async sidesAsync(folders: RepositoryFolders, file: string, staged: boolean, signal: AbortSignal | undefined, originalFile: string | null): Promise<FileSides> {
@@ -76,14 +76,14 @@ export class FileTextsReader {
     return new FileSides(original, worktree.text, worktree.missing);
   }
 
-  // The worktree's text has the line endings on the disk, which git may convert, so its own diff tells whether they changed.
-  private async lineEndsAsync(top: string, file: string, staged: boolean, originalFile: string | null, signal?: AbortSignal): Promise<LineEndChange | null> {
+  // The worktree's text has the line endings on the disk, which git may convert, so its own diff tells whether they changed, and whether an empty side exists.
+  private async changeAsync(top: string, file: string, staged: boolean, originalFile: string | null, signal?: AbortSignal): Promise<DiffFile | null> {
     const gitArguments = (staged ? FileTextsReader.CHANGED_LINES.withOption(Resources.cachedOption) : FileTextsReader.CHANGED_LINES)
       .withSettings(await this.filters.readAsync(top, signal)).withPaths(Object.isNull(originalFile) ? [file] : [file, originalFile]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, FileTextsReader.DIFF_LIMITS, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return LineEndChanges.of(DiffParser.parse(result.output, result.isTruncated).files.find(t => t.path === file)?.hunks ?? []);
+    return DiffParser.parse(result.output, result.isTruncated).files.find(t => t.path === file) ?? null;
   }
 
   // Loads the contents a partial clone left out of the sides of a file that git keeps, also where they are the same and a diff compares nothing.
@@ -100,11 +100,12 @@ export class FileTextsReader {
       await this.loader.runAsync(new GitArguments(Resources.blobArguments).withRevisions([id]), top, signal);
   }
 
-  private static textsOf(file: string, sides: FileSides, lineEnds: LineEndChange | null): GitFileTexts {
+  private static textsOf(file: string, sides: FileSides, change: DiffFile | null): GitFileTexts {
     const { original, modified, missing } = sides;
     if (Object.isNull(original) || Object.isNull(modified))
       return new GitFileTexts(file, "", "", true, missing);
-    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing, undefined, lineEnds, sides.addedMark);
+    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing, undefined,
+      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null));
   }
 
   private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {

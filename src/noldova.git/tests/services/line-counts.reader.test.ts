@@ -85,7 +85,7 @@ describe("LineCountsReader", () => {
 
   describe("line endings and the byte order mark", () => {
     const mark = "\ufeff";
-    const files: readonly (readonly [string, string, string, unknown])[] = [
+    const files: readonly (readonly [string, string | Buffer, string | Buffer, unknown])[] = [
       ["to-crlf.txt", "a\nb\n", "a\r\nb\r\n", { added: 0, removed: 0, lineEnds: true }],
       ["to-lf.txt", "a\r\nb\r\n", "a\nb\n", { added: 0, removed: 0, lineEnds: true }],
       ["mixed.txt", "a\r\nb\nc\n", "a\nb\r\nc\n", { added: 0, removed: 0, lineEnds: true }],
@@ -95,6 +95,21 @@ describe("LineCountsReader", () => {
       ["no-mark.txt", `${mark}a\nb\n`, "a\nb\n", { added: 0, removed: 0, byteOrderMark: true }],
       ["both.txt", "a\nb\n", `${mark}a\r\nb\r\n`, { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
       ["mark-besides.txt", "a\nb\n", `${mark}A\nb\n`, { added: 1, removed: 1 }],
+      ["one-mark-crlf.txt", "a\n", `${mark}a\r\n`, { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["one-mark-lf.txt", "a\r\n", `${mark}a\n`, { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["one-no-mark-crlf.txt", `${mark}a\n`, "a\r\n", { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["one-no-mark-lf.txt", `${mark}a\r\n`, "a\n", { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["first-crlf.txt", "a\nb\nc\n", `${mark}a\r\nb\nc\n`, { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["first-lf.txt", `${mark}a\r\nb\nc\n`, "a\nb\nc\n", { added: 0, removed: 0, lineEnds: true, byteOrderMark: true }],
+      ["mark-crlf-kept.txt", "a\r\nb\r\n", `${mark}a\r\nb\r\n`, { added: 0, removed: 0, byteOrderMark: true }],
+      ["unended.txt", "a", `${mark}a`, { added: 0, removed: 0, byteOrderMark: true }],
+      ["unended-return.txt", "a\r", `${mark}a`, { added: 1, removed: 1 }],
+      ["unended-returned.txt", "a", `${mark}a\r`, { added: 1, removed: 1 }],
+      ["empty-mark.txt", "", mark, { added: 0, removed: 0, byteOrderMark: true }],
+      ["empty-no-mark.txt", mark, "", { added: 0, removed: 0, byteOrderMark: true }],
+      ["empty-more.txt", "", `${mark}a`, { added: 1, removed: 0 }],
+      ["encoded.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]), `${mark}caf\ufffd\n`, { added: 1, removed: 1 }],
+      ["encoded-kept.txt", Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]), Buffer.from([0xef, 0xbb, 0xbf, 0x63, 0x61, 0x66, 0xe9, 0x0a]), { added: 0, removed: 0, byteOrderMark: true }],
       ["real.txt", "a\nb\n", "a\nB\n", { added: 1, removed: 1 }],
       ["more.txt", "a\n", "a\nb\n", { added: 1, removed: 0 }]
     ];
@@ -115,6 +130,23 @@ describe("LineCountsReader", () => {
       assert.deepEqual(staged.map(t => [t.path, t.indexCounts?.toJson()]), files.map(t => [t[0], t[3]]));
     });
 
+    test("counts the line of a new and of a deleted file that has only a byte order mark, in the worktree and in the index", async () => {
+      const readAsync = async (index: FileState, worktree: FileState): Promise<unknown> => counts(await reader.countAsync(folders(), [entry("m.txt", index, worktree)], []));
+      await repository.writeAsync("m.txt", mark);
+      await repository.runGitAsync(["add", "--intent-to-add", "m.txt"]);
+      const newInWorktree = await readAsync(FileState.Unmodified, FileState.Added);
+      await repository.runGitAsync(["add", "m.txt"]);
+      const newInIndex = await readAsync(FileState.Added, FileState.Unmodified);
+      await repository.runGitAsync(["commit", "--quiet", "-m", "Mark"]);
+      await rm(path.join(repository.folder, "m.txt"));
+      const goneInWorktree = await readAsync(FileState.Unmodified, FileState.Deleted);
+      await repository.runGitAsync(["add", "m.txt"]);
+      const goneInIndex = await readAsync(FileState.Deleted, FileState.Unmodified);
+
+      assert.deepEqual([newInWorktree, newInIndex, goneInWorktree, goneInIndex],
+        [[[null, { added: 1, removed: 0 }]], [[{ added: 1, removed: 0 }, null]], [[null, { added: 0, removed: 1 }]], [[{ added: 0, removed: 1 }, null]]]);
+    });
+
     test("counts a renamed file's line endings and mark against its old name", async () => {
       const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
       await repository.writeAsync("old.txt", lines);
@@ -129,7 +161,7 @@ describe("LineCountsReader", () => {
       assert.deepEqual(counts(entries), [[{ added: 0, removed: 0, byteOrderMark: true }, null]]);
     });
 
-    test("counts once more only when a file has both added and removed lines, and reads lines only of one with a single changed line", async () => {
+    test("counts once more only when a file has both added and removed lines, and reads lines only of one with a single line changed, added or removed", async () => {
       const commands: string[] = [];
       runner.starting = command => commands.push(command);
       const runsFor = async (after: string): Promise<number> => {
@@ -139,7 +171,7 @@ describe("LineCountsReader", () => {
         return commands.length;
       };
 
-      assert.deepEqual([await runsFor("a\nb\n"), await runsFor("b\nc\n"), await runsFor("b\n")], [1, 2, 3]);
+      assert.deepEqual([await runsFor("a\nb\nc\n"), await runsFor("a\nb\n"), await runsFor("b\nc\n"), await runsFor("b\n")], [1, 2, 2, 3]);
     });
 
     test("starts both counts at once from 1,000 files on, before the first tells whether a second is needed", async () => {
