@@ -30,6 +30,7 @@ export class Resources {
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
   public static readonly referenceServerSignedOutReason: string = "Nobody is signed in to that GitHub Enterprise server; sign in to it in Settings, GitHub.";
   public static readonly referencePathMessage: string = "Name the repository by its owner and name.";
+  public static readonly accountsUnreadReason: string = "The GitHub accounts kept on this computer couldn't be read, so it isn't known which one this repository uses.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
   public static readonly accessRestoringReason: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
   public static readonly keyringPatience: number = 3_000;

@@ -48,6 +48,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
   private notKept: string | null = null;
   private saves: number = 0;
   private isIndexRead: boolean = false;
+  private isIndexPending: boolean = true;
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private readonly indexAnswered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private restoring: Promise<void> = Promise.resolve();
@@ -113,19 +114,22 @@ export class GitHubAccounts implements IGitHubEventTokens {
   public unreadReasonOf(host: string): string | null {
     const server: string = host.toLowerCase();
     const signIns: readonly GitHubSignIn[] = [...this.entries.values()].filter(t => t.host === server);
-    if (signIns.some(t => t.current.state === SignInState.Restoring) || !Object.isNull(this.unfollowWindows))
+    if (signIns.some(t => t.current.state === SignInState.Restoring) || this.isIndexPending)
       return Resources.accessRestoringReason;
-    return !this.isIndexRead || signIns.some(t => t.keptUnreadable) ? Resources.accessUnreadableReason : null;
+    if (!this.isIndexRead)
+      return Resources.accountsUnreadReason;
+    return signIns.some(t => t.keptUnreadable) ? Resources.accessUnreadableReason : null;
   }
 
-  // The same while the account chosen for the repository, by its remote's user name or by the person's pick, is the missing one or may be it.
+  // The same while the account chosen for the repository, by its remote's user name or by the person's pick, is the missing one or may be it. The picks are
+  // kept with the list of accounts, so without the list any account may be the picked one.
   public unreadChoiceOf(host: string, path: string): string | null {
     const reason: string | null = this.unreadReasonOf(host);
     if (Object.isNull(reason) || !Object.isNull(this.namedFor(host, path)))
       return null;
     const pick: AccountPick | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path));
     if (Object.isUndefined(pick))
-      return this.users.has(GitHubAccounts.keyOf(host, path)) ? reason : null;
+      return !this.isIndexRead || this.users.has(GitHubAccounts.keyOf(host, path)) ? reason : null;
     return this.signedInOn(host).some(t => t.id === pick.account) ? null : reason;
   }
 
@@ -374,8 +378,10 @@ export class GitHubAccounts implements IGitHubEventTokens {
       restored = this.restoreKeptAsync(await this.reading);
     }
     finally {
-      if (Object.isNull(this.unfollowWindows))
+      if (Object.isNull(this.unfollowWindows)) {
+        this.isIndexPending = false;
         this.indexAnswered.resolve();
+      }
     }
     await restored;
   }

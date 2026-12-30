@@ -88,12 +88,12 @@ class Rig {
   }
 
   // The real accounts, restored from kept sign-ins of which `failureOf` makes some unreadable.
-  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], restored?: Promise<void>): Promise<GitHubAccounts> {
+  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null): Promise<GitHubAccounts> {
     const github = new FakeGitHub();
     const secrets = new FakeModuleSecrets();
     const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ["git-github.account2", "hubot"]]);
     secrets.answer("readAsync", async name => {
-      await restored;
+      await gateOf?.(name);
       const failure = failureOf(name);
       if (failure !== null)
         throw failure;
@@ -108,7 +108,7 @@ class Rig {
       new FakeModuleLog(), this.api, () => undefined, () => undefined);
     accounts.restore();
     this.events = new GitHubRepositoryEvents(this.api, accounts, 20);
-    if (restored === undefined)
+    if (gateOf === undefined)
       await accounts.restored;
     return accounts;
   }
@@ -993,42 +993,53 @@ describe("GitHubRepositoryEvents", () => {
     const unread = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
     const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
     const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
-    const isUnread = (error: unknown): boolean => error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message === unread;
-    const cases: readonly (readonly [string, readonly string[], readonly number[]])[] = [["every sign-in", ["git-github.signIn", "git-github.account2"], []],
+    const unlisted = "The GitHub accounts kept on this computer couldn't be read, so it isn't known which one this repository uses.";
+    const isUnread = (error: unknown, reason: string = unread): boolean =>
+      error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message === reason;
+    const cases: readonly (readonly [string, readonly string[], readonly number[], string?])[] = [["every sign-in", ["git-github.signIn", "git-github.account2"], []],
       ["the picked one beside another", ["git-github.account2"], [2]], ["the first, whose place it is, beside another", ["git-github.signIn"], []],
-      ["the list of accounts and the first", ["git-github.signIn", "git-github.accounts"], []]];
-    for (const [name, secrets, picks] of cases) {
+      ["the list of accounts and the first", ["git-github.signIn", "git-github.accounts"], [], unlisted],
+      ["the list alone, with it the picks", ["git-github.accounts"], [], unlisted]];
+    for (const [name, secrets, picks, reason] of cases) {
       const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
       await rig.useKeptAsync(t => secrets.includes(t) ? lost : null, picks);
-      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, place), isUnread, name);
-      await assert.rejects(rig.checkAsync(["2"]), isUnread, name);
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, place), t => isUnread(t, reason), name);
+      await assert.rejects(rig.checkAsync(["2"]), t => isUnread(t, reason), name);
     }
     const hidden = new Rig();
     hidden.answers.delete("");
     await hidden.useKeptAsync(t => t === "git-github.account2" ? lost : null);
-    await assert.rejects(hidden.readAsync(RepositoryEventKind.IssueOpened, null), isUnread);
-    await assert.rejects(hidden.checkAsync(["2"]), isUnread);
+    await assert.rejects(hidden.readAsync(RepositoryEventKind.IssueOpened, null), t => isUnread(t));
+    await assert.rejects(hidden.checkAsync(["2"]), t => isUnread(t));
 
     const sure = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
     const accounts = await sure.useKeptAsync(t => t === "git-github.account2" ? lost : null);
     assert.deepEqual([(await sure.readAsync(RepositoryEventKind.IssueOpened, place)).restart, (await sure.checkAsync(["2"])).writerIds], [null, ["2"]]);
     accounts.useUser("github.com", "octocat/hello-world", "hubot");
-    await assert.rejects(sure.checkAsync(["2"]), isUnread);
+    await assert.rejects(sure.checkAsync(["2"]), t => isUnread(t));
     accounts.useUser("github.com", "octocat/hello-world", "octocat");
     assert.deepEqual((await sure.checkAsync(["2"])).writerIds, ["2"]);
+    const named = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    (await named.useKeptAsync(t => t === "git-github.accounts" ? lost : null)).useUser("github.com", "octocat/hello-world", "octocat");
+    assert.deepEqual((await named.checkAsync(["2"])).writerIds, ["2"]);
   });
 
   it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {
-    const isRestoring = (error: unknown): boolean => error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message.includes("still");
+    const isRestoring = (error: unknown): boolean => error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message.includes("can't be read yet");
     const gate = Promise.withResolvers<void>();
     const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
-    const accounts = await rig.useKeptAsync(() => null, [], gate.promise);
+    const accounts = await rig.useKeptAsync(() => null, [], () => gate.promise);
     await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
     await assert.rejects(rig.checkAsync(["2"]), isRestoring);
     assert.deepEqual(rig.asked, []);
     gate.resolve();
     await accounts.restored;
     assert.deepEqual((await rig.checkAsync(["2"])).writerIds, ["2"]);
+
+    const unlisted = new Rig();
+    await unlisted.useKeptAsync(() => null, [], t => t === "git-github.accounts" ? new Promise(() => undefined) : null);
+    await assert.rejects(unlisted.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
+    await assert.rejects(unlisted.checkAsync(["2"]), isRestoring);
 
     const unconnected = new Rig();
     await unconnected.useKeptAsync(() => KeptSecrets.failure(SecretFailureReason.NotConnected));
