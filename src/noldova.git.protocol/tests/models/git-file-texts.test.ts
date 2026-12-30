@@ -31,7 +31,7 @@ describe("GitFileTexts", () => {
     assert.deepEqual([GitFileTexts.fromJson(deleted.toJson()), deleted.missing], [deleted, true]);
   });
 
-  it("keeps how the line ends and the byte order mark changed, each only when it did, and reads back the same", () => {
+  it("keeps how the line endings and the byte order mark changed, each only when it did, and reads back the same", () => {
     for (const [lineEnds, byteOrderMark, fields] of [...Object.values(LineEndChange).map(t => [t, null, { lineEnds: t }] as const), [null, true, { byteOrderMark: true }],
       [null, false, { byteOrderMark: false }]] as const) {
       const texts = new GitFileTexts("a.ts", "o\n", "m\n", false, false, undefined, lineEnds, byteOrderMark);

@@ -20,7 +20,7 @@ describe("LineCounts", () => {
     assert.deepEqual(LineCounts.fromJson(JSON.parse(JSON.stringify(counts.toJson()))), counts);
   });
 
-  it("keeps that lines differ in their line end and that the byte order mark changed, each only when it did, and reads back the same", () => {
+  it("keeps that lines differ in their line ending and that the byte order mark changed, each only when it did, and reads back the same", () => {
     for (const [lineEnds, byteOrderMark, fields] of [[true, false, { lineEnds: true }], [false, true, { byteOrderMark: true }], [true, true, { lineEnds: true, byteOrderMark: true }]] as const) {
       const counts = new LineCounts(0, 0, undefined, lineEnds, byteOrderMark);
 

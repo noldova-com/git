@@ -15,9 +15,9 @@ import { Resources } from "../../../src/resources.ts";
 
 describe("GitFormatChange", () => {
   it.each([
-    [LineEndChange.ToCrLf, null, null, "Only the line ends changed, from LF to CRLF.", "The line ends changed, from LF to CRLF."],
-    [LineEndChange.ToLf, null, null, "Only the line ends changed, from CRLF to LF.", "The line ends changed, from CRLF to LF."],
-    [LineEndChange.Mixed, null, null, "Only the line ends changed, some to CRLF and others to LF.", "The line ends changed, some to CRLF and others to LF."],
+    [LineEndChange.ToCrLf, null, null, "Only the line endings changed, from LF to CRLF.", "The line endings changed, from LF to CRLF."],
+    [LineEndChange.ToLf, null, null, "Only the line endings changed, from CRLF to LF.", "The line endings changed, from CRLF to LF."],
+    [LineEndChange.Mixed, null, null, "Only the line endings changed, some to CRLF and others to LF.", "The line endings changed, some to CRLF and others to LF."],
     [null, true, null, "Only a byte order mark was added.", "A byte order mark was added."],
     [null, false, null, "Only the byte order mark was removed.", "The byte order mark was removed."],
     [null, null, true, "Only the executable bit was added.", "The executable bit was added."],
@@ -29,7 +29,7 @@ describe("GitFormatChange", () => {
   });
 
   it("says each of several changes in a sentence, and nothing without one", () => {
-    const every: string = "The line ends changed, from LF to CRLF. A byte order mark was added. The executable bit was removed.";
+    const every: string = "The line endings changed, from LF to CRLF. A byte order mark was added. The executable bit was removed.";
 
     expect([true, false].map(t => new GitFormatChange(LineEndChange.ToCrLf, true, false).noteOf(t))).toEqual([every, every]);
     expect([true, false].map(t => new GitFormatChange(null, null, null).noteOf(t))).toEqual([null, null]);
@@ -40,7 +40,7 @@ describe("GitFormatChange", () => {
       Resources.formatKinds(GitFormatChange.kindsOf(new LineCounts(added, removed, undefined, lineEnds, byteOrderMark), executable));
 
     expect([textOf(true, false, null), textOf(false, true, null), textOf(false, false, true), textOf(false, false, false), textOf(true, true, true)])
-      .toEqual(["line ends", "byte order mark", "executable bit", "executable bit", "line ends, byte order mark, executable bit"]);
+      .toEqual(["line endings", "byte order mark", "executable bit", "executable bit", "line endings, byte order mark, executable bit"]);
     expect([textOf(true, false, true, 1), textOf(true, false, null, 0, 1), textOf(false, false, null), GitFormatChange.kindsOf(null, true).join()]).toEqual(["", "", "", ""]);
   });
 
@@ -53,14 +53,14 @@ describe("GitFormatChange", () => {
     ];
 
     expect(cases.map(([files, kinds]) => Resources.formatOnlyKinds(files, kinds))).toEqual([
-      "Only the line ends changed in five files.", "Only the byte order mark changed in five files.", "Only the executable bit changed in five files.",
-      "Only line ends or byte order marks changed in six files.", "Only line ends, byte order marks or executable bits changed in seven files."
+      "Only the line endings changed in five files.", "Only the byte order mark changed in five files.", "Only the executable bit changed in five files.",
+      "Only line endings or byte order marks changed in six files.", "Only line endings, byte order marks or executable bits changed in seven files."
     ]);
     expect([Resources.formatRestoreTitle(5), Resources.formatRestore(5, [LineEnds], false), Resources.formatRestore(6, [LineEnds, ByteOrderMark], false),
       Resources.formatRestoreTitle(1), Resources.formatRestore(1, [LineEnds, ByteOrderMark], false)].map(t => t.replace(" This can't be undone.", ""))).toEqual([
-      "Restore five files?", "Five files in the working folder go back to what is staged. Only their line ends changed.",
-      "Six files in the working folder go back to what is staged. Only their line ends or byte order marks changed.",
-      "Restore one file?", "One file in the working folder goes back to what is staged. Only its line ends and byte order mark changed."
+      "Restore five files?", "Five files in the working folder go back to what is staged. Only their line endings changed.",
+      "Six files in the working folder go back to what is staged. Only their line endings or byte order marks changed.",
+      "Restore one file?", "One file in the working folder goes back to what is staged. Only its line endings and byte order mark changed."
     ]);
   });
 });

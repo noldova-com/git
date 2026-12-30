@@ -677,7 +677,7 @@ export class Resources {
   public static readonly findRenamesOption: string = "--find-renames";
   public static readonly ignoredReturnsOption: string = "--ignore-cr-at-eol";
   public static readonly changedLinesDiffArguments: readonly string[] = [...Resources.trackedDiffArguments, "--unified=0"];
-  // A removed and an added line of which only one ends without a line end.
+  // A removed and an added line of which only one ends without a line ending.
   public static readonly linesWithOneUnended: number = 3;
   // Changed files from which on both counts of their lines run at once.
   public static readonly bothCountsFiles: number = 1_000;

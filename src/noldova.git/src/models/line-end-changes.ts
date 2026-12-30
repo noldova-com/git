@@ -11,7 +11,7 @@ import { type DiffHunk, LineEndChange, LineKind } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
 
-// Tells how line ends changed from git's own diff of a file, where git has already converted the line ends it converts itself.
+// Tells how line endings changed from git's own diff of a file, where git has already converted the line endings it converts itself.
 export class LineEndChanges {
   public static of(hunks: readonly DiffHunk[]): LineEndChange | null {
     const changes = new Set<LineEndChange>();

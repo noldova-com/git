@@ -959,8 +959,8 @@ export declare class SubmoduleStatus {
 }
 
 /**
- * The lines one side of a changed path adds and removes, as `git diff --numstat` counts them, without the lines that differ only in their line end, or in the byte
- * order mark when that and the line ends are all that changed; `lineEnds` and `byteOrderMark` say so instead.
+ * The lines one side of a changed path adds and removes, as `git diff --numstat` counts them, without the lines that differ only in their line ending, or in the byte
+ * order mark when that and the line endings are all that changed; `lineEnds` and `byteOrderMark` say so instead.
  * @example
  * ```ts
  * import type { LineCounts } from "@noldova/git.protocol";
@@ -981,7 +981,7 @@ export declare class LineCounts {
   public readonly removed: number;
 
   /**
-   * Whether lines differ in their line end, LF against CRLF, and aren't counted for it. With no lines added or removed, nothing else in the text changed but the
+   * Whether lines differ in their line ending, LF against CRLF, and aren't counted for it. With no lines added or removed, nothing else in the text changed but the
    * byte order mark when `byteOrderMark` is true.
    */
   public readonly lineEnds: boolean;
@@ -996,7 +996,7 @@ export declare class LineCounts {
    * @param added The lines added; a whole number of zero or more.
    * @param removed The lines removed; a whole number of zero or more.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @param lineEnds Whether lines differ in their line end; false by default.
+   * @param lineEnds Whether lines differ in their line ending; false by default.
    * @param byteOrderMark Whether the byte order mark was added or removed and no line's own text changed; false by default.
    * @throws {ProtocolFieldException} When a count isn't a whole number of zero or more.
    * @example
@@ -3902,7 +3902,7 @@ export declare const ClonePhase: {
 export type ClonePhase = (typeof ClonePhase)[keyof typeof ClonePhase];
 
 /**
- * How the line ends of a file's changed lines changed.
+ * How the line endings of a file's changed lines changed.
  * @example
  * ```ts
  * import { LineEndChange } from "@noldova/git.protocol";
@@ -6638,7 +6638,7 @@ export declare class GitFileTexts {
   public readonly missing: boolean;
 
   /**
-   * How line ends changed, as git compares the two sides, or `null` when none did, such as when git itself converts the worktree's CRLF.
+   * How line endings changed, as git compares the two sides, or `null` when none did, such as when git itself converts the worktree's CRLF.
    */
   public readonly lineEnds: LineEndChange | null;
 
@@ -6655,7 +6655,7 @@ export declare class GitFileTexts {
    * @param binary Whether the path is binary.
    * @param missing Whether the working tree's file is gone.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @param lineEnds How line ends changed, or `null`, the default.
+   * @param lineEnds How line endings changed, or `null`, the default.
    * @param byteOrderMark Whether the change added the byte order mark, true, or removed it, false, or `null`, the default.
    * @throws {ProtocolFieldException} When the path isn't relative, or a binary path has a text that isn't empty.
    * @example

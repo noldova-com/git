@@ -143,7 +143,7 @@ describe("GitDiffDocumentComponent", () => {
     }
   }
 
-  it("says in one sentence that only the line ends changed, says it beside real changes too, and with the executable bit of the side it shows", async () => {
+  it("says in one sentence that only the line endings changed, says it beside real changes too, and with the executable bit of the side it shows", async () => {
     const textsOf = (modified: string, lineEnds: LineEndChange | null): JsonValue => new GitFileTexts("src/a.ts", "one\ntwo\n", modified, false, false, undefined, lineEnds).toJson();
     let texts: JsonValue = textsOf("one\r\ntwo\r\n", LineEndChange.ToCrLf);
     let executable: boolean | null = null;
@@ -160,9 +160,9 @@ describe("GitDiffDocumentComponent", () => {
       await Wait.until(() => screen.texts(".format").join() === note);
     };
 
-    expect(only).toEqual(["Only the line ends changed, from LF to CRLF."]);
-    await showAsync("one\r\n2\r\n", LineEndChange.ToCrLf, null, "The line ends changed, from LF to CRLF.");
-    await showAsync("one\r\ntwo\r\n", LineEndChange.ToCrLf, true, "The line ends changed, from LF to CRLF. The executable bit was added.");
+    expect(only).toEqual(["Only the line endings changed, from LF to CRLF."]);
+    await showAsync("one\r\n2\r\n", LineEndChange.ToCrLf, null, "The line endings changed, from LF to CRLF.");
+    await showAsync("one\r\ntwo\r\n", LineEndChange.ToCrLf, true, "The line endings changed, from LF to CRLF. The executable bit was added.");
     await showAsync("one\ntwo\n", null, true, "Only the executable bit was added.");
     await showAsync("one\n2\n", null, null, "");
     expect(screen.element.querySelector(".format")).toBeNull();

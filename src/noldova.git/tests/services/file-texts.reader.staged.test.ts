@@ -47,7 +47,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     await cleanUps.runAsync();
   });
 
-  test("says how the line ends and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
+  test("says how the line endings and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
     const returns = lines.replaceAll("\n", "\r\n");
@@ -74,7 +74,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     assert.deepEqual([changed, staged, back, same, renamed, added], [["ToCrLf", null], ["ToCrLf", null], ["ToLf", true], [null, null], ["ToCrLf", null], [null, null]]);
   });
 
-  test("says a removed mark, and nothing for line ends that git itself converts", async () => {
+  test("says a removed mark, and nothing for line endings that git itself converts", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     await repository.writeAsync("c.txt", "\ufeffone\n");
     await repository.runGitAsync(["add", "c.txt"]);
@@ -87,7 +87,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     assert.deepEqual([removed["byteOrderMark"], converted], [false, { path: "a.txt", original: "a\n", modified: "a\r\nb\r\n", binary: false, missing: false }]);
   });
 
-  test("fails when git can't compare the line ends, and says nothing for a file its diff leaves out", async () => {
+  test("fails when git can't compare the line endings, and says nothing for a file its diff leaves out", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     await repository.writeAsync("a.txt", "a\r\n");
     const scripted = new ScriptedRunnerFixture(supervisor.context);

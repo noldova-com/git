@@ -179,7 +179,7 @@ export class LineCountsReader {
     }
   }
 
-  // One side's counts, first as git counts them, then without the lines that differ only in their line end, which takes a second count only when a file has both
+  // One side's counts, first as git counts them, then without the lines that differ only in their line ending, which takes a second count only when a file has both
   // added and removed lines. Among many files one nearly always has, and a count can take seconds, so then both run at once.
   private async readSideAsync(folders: RepositoryFolders, entries: readonly StatusEntry[], staged: boolean, filters: readonly string[], signal?: AbortSignal)
     : Promise<Map<string, LineCounts | null>> {

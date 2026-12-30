@@ -14,7 +14,7 @@ import { describe, test } from "vitest";
 import { LineEndChanges } from "../../src/models/line-end-changes.ts";
 
 describe("LineEndChanges", () => {
-  // A hunk of lines as git prints them, such as "-a" and "+a\r", with "\\" for the note that the line before has no line end.
+  // A hunk of lines as git prints them, such as "-a" and "+a\r", with "\\" for the note that the line before has no line ending.
   const hunk = (...lines: readonly string[]): DiffHunk => new DiffHunk(1, 1, 1, 1, "", lines.map(t => t.startsWith("-") ? new DiffLine(LineKind.Removed, 1, null, t.slice(1))
     : t.startsWith("+") ? new DiffLine(LineKind.Added, null, 1, t.slice(1)) : t === "\\" ? new DiffLine(LineKind.NoNewlineAtEnd, null, null, "")
       : new DiffLine(LineKind.Context, 1, 1, t.slice(1))));
@@ -38,7 +38,7 @@ describe("LineEndChanges", () => {
     assert.equal(LineEndChanges.of([hunk("-a\r", "+x")]), LineEndChange.ToLf);
   });
 
-  test("tells none for edited lines that kept or mixed their line ends, for added or removed lines alone, a last line without an end, and no change", () => {
+  test("tells none for edited lines that kept or mixed their line endings, for added or removed lines alone, a last line without an end, and no change", () => {
     for (const lines of [["-a", "+b"], ["-a\r", "+b\r"], ["-a", "-b\r", "+x\r"], ["-a", "+x\r", "+y"], ["+x\r"], ["-x\r"], ["-a", "\\", "+a\r"], []])
       assert.equal(LineEndChanges.of([hunk(...lines)]), null, JSON.stringify(lines));
     assert.equal(LineEndChanges.of([]), null);

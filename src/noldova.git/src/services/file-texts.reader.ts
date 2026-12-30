@@ -59,7 +59,7 @@ export class FileTextsReader {
     return FileTextsReader.textsOf(file, sides, null);
   }
 
-  // Reads the texts as readAsync does, and what changed that they don't show: their line ends and their byte order mark.
+  // Reads the texts as readAsync does, and what changed that they don't show: their line endings and their byte order mark.
   public async readDescribedAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
     originalFile: string | null = null): Promise<GitFileTexts> {
     const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
@@ -76,7 +76,7 @@ export class FileTextsReader {
     return new FileSides(original, worktree.text, worktree.missing);
   }
 
-  // The worktree's text has the line ends on the disk, which git may convert, so its own diff tells whether they changed.
+  // The worktree's text has the line endings on the disk, which git may convert, so its own diff tells whether they changed.
   private async lineEndsAsync(top: string, file: string, staged: boolean, originalFile: string | null, signal?: AbortSignal): Promise<LineEndChange | null> {
     const gitArguments = (staged ? FileTextsReader.CHANGED_LINES.withOption(Resources.cachedOption) : FileTextsReader.CHANGED_LINES)
       .withSettings(await this.filters.readAsync(top, signal)).withPaths(Object.isNull(originalFile) ? [file] : [file, originalFile]);

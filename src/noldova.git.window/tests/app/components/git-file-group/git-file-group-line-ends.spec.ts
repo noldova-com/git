@@ -16,7 +16,7 @@ import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
 
-describe("GitFileGroupComponent with changed line ends", () => {
+describe("GitFileGroupComponent with changed line endings", () => {
   const only: LineCounts = new LineCounts(0, 0, undefined, true);
   const ended = (path: string): StatusEntry => GitFixtures.entry(path, FileState.Unmodified, FileState.Modified, only);
   const five: readonly StatusEntry[] = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"].map(ended);
@@ -30,11 +30,11 @@ describe("GitFileGroupComponent with changed line ends", () => {
   const mark: StatusEntry = GitFixtures.entry("mark.ts", FileState.Unmodified, FileState.Modified, new LineCounts(0, 0, undefined, false, true));
   const dialogText = (): string => [".nol-dialog-title", ".text", ".discard"].map(t => document.querySelector(`nol-git-discard-dialog ${t}`)?.textContent?.trim() ?? "").join("|");
 
-  it("marks a row whose only change is its line ends, byte order mark or executable bit in the place of its counts", async () => {
+  it("marks a row whose only change is its line endings, byte order mark or executable bit in the place of its counts", async () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...five.slice(0, 1), ...others.slice(0, 2), mark, run]).toJson() });
 
     expect(view.all(".file .name").map(t => [...t.querySelectorAll(".path, .counts")].map(u => u.textContent).join(" "))).toEqual([
-      "staged.ts line ends", "a.ts line ends", "besides.ts +1\u22121", "mark.ts byte order mark", "run.sh executable bit"
+      "staged.ts line endings", "a.ts line endings", "besides.ts +1\u22121", "mark.ts byte order mark", "run.sh executable bit"
     ]);
     expect(view.all(".format-note")).toEqual([]);
   });
@@ -54,7 +54,7 @@ describe("GitFileGroupComponent with changed line ends", () => {
       });
     };
 
-    expect(view.texts(".format-note-text, .format-note button")).toEqual(["Only the line ends changed in five files.", "Restore", "Stage"]);
+    expect(view.texts(".format-note-text, .format-note button")).toEqual(["Only the line endings changed in five files.", "Restore", "Stage"]);
     expect([isInside("14rem"), isInside("40rem")]).toEqual([[true, true, true], [true, true, true]]);
   });
 
@@ -73,8 +73,8 @@ describe("GitFileGroupComponent with changed line ends", () => {
     await rows.answerDiscardAsync(".discard", [vi.spyOn(view.state, "discardAsync")]);
     await rows.clickInGroupAsync(2, ".stage-formats", [vi.spyOn(view.state, "stageAsync")]);
 
-    expect(note).toEqual(["Only line ends, byte order marks or executable bits changed in five files."]);
-    expect(question).toBe("Restore five files?|Five files in the working folder go back to what is staged. Only their line ends, byte order marks or executable bits changed. "
+    expect(note).toEqual(["Only line endings, byte order marks or executable bits changed in five files."]);
+    expect(question).toBe("Restore five files?|Five files in the working folder go back to what is staged. Only their line endings, byte order marks or executable bits changed. "
       + "A checkpoint is kept, so you can undo it.|Restore");
     expect([view.requested("git.discard"), view.requested("git.stage")].map(t => t.map(u => Object(u).paths.toSorted()))).toEqual([[paths.toSorted()], [paths.toSorted()]]);
   });
@@ -121,8 +121,8 @@ describe("GitFileGroupComponent with changed line ends", () => {
     await rows.answerDiscardAsync(".discard", writes);
 
     expect([first, again, cancelled]).toEqual([
-      "Restore five files?|Five files in the working folder go back to what is staged. Only their line ends changed. A checkpoint is kept, so you can undo it.|Restore",
-      "Restore six files?|Six files in the working folder go back to what is staged. Only their line ends changed. A checkpoint is kept, so you can undo it.|Restore", 0
+      "Restore five files?|Five files in the working folder go back to what is staged. Only their line endings changed. A checkpoint is kept, so you can undo it.|Restore",
+      "Restore six files?|Six files in the working folder go back to what is staged. Only their line endings changed. A checkpoint is kept, so you can undo it.|Restore", 0
     ]);
     const paths: readonly string[] = five.map(t => t.path);
     expect(view.requested("git.discard")).toEqual([["f1", paths], ["f2", [...paths, "f.ts"]], ["f2", [...paths, "f.ts"]]]

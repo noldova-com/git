@@ -93,7 +93,7 @@ export class GitFileGroupComponent {
   protected readonly segments: Signal<readonly GitFileSegment[]> = computed(() => GitFileSegment.of(this.items(), this.open(), Resources.fileRunDrawnMaximum));
   protected readonly rowPixels: Signal<number> = new GitRowSize(this.host, inject(DestroyRef)).pixels;
   protected readonly discardable: Signal<readonly GitFileRow[]> = computed(() => this.group().rows.filter(t => !t.isSubmodule));
-  // The files of the Changes group whose only change is their line ends, also those a long list doesn't show.
+  // The files of the Changes group whose only change is their line endings, also those a long list doesn't show.
   protected readonly formatRows: Signal<readonly GitFileRow[]> = computed(() => GitFileGroupComponent.formatRowsOf(this.group().rows));
   protected readonly formatNote: Signal<string> = computed(() =>
     Resources.formatOnlyKinds(this.formatRows().length, GitFileGroupComponent.formatsOf(this.formatRows())));

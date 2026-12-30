@@ -1326,21 +1326,21 @@ export class Resources {
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
   public static readonly lineEndChanges: Readonly<Record<LineEndChange, string>> = {
-    [LineEndChange.ToCrLf]: "the line ends changed, from LF to CRLF",
-    [LineEndChange.ToLf]: "the line ends changed, from CRLF to LF",
-    [LineEndChange.Mixed]: "the line ends changed, some to CRLF and others to LF"
+    [LineEndChange.ToCrLf]: "the line endings changed, from LF to CRLF",
+    [LineEndChange.ToLf]: "the line endings changed, from CRLF to LF",
+    [LineEndChange.Mixed]: "the line endings changed, some to CRLF and others to LF"
   };
   public static readonly markAddedNote: string = "a byte order mark was added";
   public static readonly markRemovedNote: string = "the byte order mark was removed";
   public static readonly executableAddedNote: string = "the executable bit was added";
   public static readonly executableRemovedNote: string = "the executable bit was removed";
   private static readonly formatKindTexts: Readonly<Record<GitFormatKind, string>> = {
-    [GitFormatKind.LineEnds]: "line ends",
+    [GitFormatKind.LineEnds]: "line endings",
     [GitFormatKind.ByteOrderMark]: "byte order mark",
     [GitFormatKind.Executable]: "executable bit"
   };
   private static readonly formatKindPluralTexts: Readonly<Record<GitFormatKind, string>> = {
-    [GitFormatKind.LineEnds]: "line ends",
+    [GitFormatKind.LineEnds]: "line endings",
     [GitFormatKind.ByteOrderMark]: "byte order marks",
     [GitFormatKind.Executable]: "executable bits"
   };

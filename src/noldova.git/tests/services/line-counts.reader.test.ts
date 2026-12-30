@@ -83,7 +83,7 @@ describe("LineCountsReader", () => {
     assert.deepEqual(counts(entries), [[null, { added: 2, removed: 1 }], [null, null], [{ added: 0, removed: 0 }, null]]);
   });
 
-  describe("line ends and the byte order mark", () => {
+  describe("line endings and the byte order mark", () => {
     const mark = "\ufeff";
     const files: readonly (readonly [string, string, string, unknown])[] = [
       ["to-crlf.txt", "a\nb\n", "a\r\nb\r\n", { added: 0, removed: 0, lineEnds: true }],
@@ -99,7 +99,7 @@ describe("LineCountsReader", () => {
       ["more.txt", "a\n", "a\nb\n", { added: 1, removed: 0 }]
     ];
 
-    test("counts no line that differs only in its line end, nor a byte order mark's when it's all that changed, and says so, in the worktree and in the index", async () => {
+    test("counts no line that differs only in its line ending, nor a byte order mark's when it's all that changed, and says so, in the worktree and in the index", async () => {
       await repository.runGitAsync(["config", "core.autocrlf", "false"]);
       for (const [file, before] of files)
         await repository.writeAsync(file, before);
@@ -115,7 +115,7 @@ describe("LineCountsReader", () => {
       assert.deepEqual(staged.map(t => [t.path, t.indexCounts?.toJson()]), files.map(t => [t[0], t[3]]));
     });
 
-    test("counts a renamed file's line ends and mark against its old name", async () => {
+    test("counts a renamed file's line endings and mark against its old name", async () => {
       const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
       await repository.writeAsync("old.txt", lines);
       await repository.runGitAsync(["add", "old.txt"]);

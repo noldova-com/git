@@ -101,14 +101,14 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-${mode}.png` });
   });
 
-  it.each(AppearanceFixture.modes)("says under the toolbar that only the line ends changed, in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("says under the toolbar that only the line endings changed, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const element: HTMLElement = await renderAsync(false, false, undefined,
       new GitFileTexts("src/app/total.ts", original, original.replaceAll("\n", "\r\n"), false, false, undefined, LineEndChange.ToCrLf));
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-line-ends-${mode}.png` });
     const [head, note, diff, path]: readonly DOMRect[] = [".head", ".format", ".diff", ".path"].map(t => Geometry.box(element.querySelector(t)));
 
-    expect(element.querySelector(".format")?.textContent).toBe("Only the line ends changed, from LF to CRLF.");
+    expect(element.querySelector(".format")?.textContent).toBe("Only the line endings changed, from LF to CRLF.");
     const insetOf = (selector: string): number => parseFloat(getComputedStyle(element.querySelector(selector) ?? element).paddingLeft);
     expect([Geometry.rem((note?.top ?? 0) - (head?.bottom ?? 1)), Geometry.rem((diff?.top ?? 0) - (note?.bottom ?? 1)), Geometry.rem((note?.width ?? 0) - (head?.width ?? 1))]).toEqual([0, 0, 0]);
     expect(Geometry.rem((note?.left ?? 0) + insetOf(".format"))).toBe(Geometry.rem(path?.left ?? 0));

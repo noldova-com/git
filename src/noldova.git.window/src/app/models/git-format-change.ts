@@ -12,7 +12,7 @@ import type { LineCounts, LineEndChange } from "@noldova/git.protocol";
 import { Resources } from "../../resources.ts";
 import { GitFormatKind } from "../enums/git-format-kind.ts";
 
-// What a change did to a file besides its lines' text: its line ends, its byte order mark and its executable bit, each null when it stayed.
+// What a change did to a file besides its lines' text: its line endings, its byte order mark and its executable bit, each null when it stayed.
 export class GitFormatChange {
   public readonly lineEnds: LineEndChange | null;
   public readonly byteOrderMark: boolean | null;
