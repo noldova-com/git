@@ -36,8 +36,12 @@ describe("GitFileGroupComponent with changed line endings", () => {
     view.find(button).click();
   };
 
-  // Six such files, of which the first gets real text once `edit` is called. The next counted read then waits for `counts`, and fails when that asks for it.
-  const renderEditedAsync = async (counts: Promise<boolean>): Promise<readonly [GitViewFixture, () => void]> => {
+  // Six such files, of which the first gets real text once `edit` is called. The next counted read then waits for `settle`, and fails when that asks for it.
+  const renderEditedAsync = async (): Promise<readonly [GitViewFixture, () => void, (isRead: boolean) => void]> => {
+    let settle: (isRead: boolean) => void = () => undefined;
+    const counts: Promise<boolean> = new Promise<boolean>(resolve => {
+      settle = resolve;
+    });
     let isEdited: boolean = false;
     const files: readonly StatusEntry[] = [...five, ended("f.ts")];
     const edited: StatusEntry = GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified, new LineCounts(1, 1, undefined, true));
@@ -62,7 +66,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
 
     return [view, () => {
       isEdited = true;
-    }];
+    }, settle];
   };
   const writesOf = (view: GitViewFixture): readonly unknown[] => ["git.discard", "git.stage"].flatMap(t => view.requested(t))
     .map(t => [Object(t).basedOn, Object(t).paths]);
@@ -180,8 +184,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
   });
 
   it.each([["are read", true], ["fail", false]] as const)("neither restores nor stages by the counts of the status before, until the new ones %s", async (_, isRead) => {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const [view, edit] = await renderEditedAsync(promise);
+    const [view, edit, settle] = await renderEditedAsync();
     edit();
     await view.state.refreshAsync();
     // Pressed before the view has drawn the buttons again.
@@ -190,7 +193,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
     view.find(".stage-formats").click();
     await view.untilAsync(() => !isOff(view).includes(false));
     const held: readonly unknown[] = [view.texts(".format-note-text"), dialogText(), writesOf(view)];
-    resolve(isRead);
+    settle(isRead);
     if (isRead) {
       await pressAsync(view, ".stage-formats");
       await vi.waitUntil(() => writesOf(view).length > 0);
@@ -203,8 +206,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
   });
 
   it.each([["asks again by the new counts", true], ["says that nothing was restored once they fail", false]] as const)("%s when the files changed while the question was open", async (_, isRead) => {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const [view, edit] = await renderEditedAsync(promise);
+    const [view, edit, settle] = await renderEditedAsync();
     const rows: GitFileRows = new GitFileRows(view);
     const all: readonly string[] = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"];
     await pressAsync(view, ".restore-formats");
@@ -214,7 +216,7 @@ describe("GitFileGroupComponent with changed line endings", () => {
     await vi.waitUntil(() => view.state.status()?.fingerprint === "f2" && !view.state.busy());
     await view.fixture.whenStable();
     const held: readonly unknown[] = [dialogText(), writesOf(view)];
-    resolve(isRead);
+    settle(isRead);
     if (isRead) {
       await view.untilAsync(() => dialogText() !== "||");
       const question: string = dialogText();
