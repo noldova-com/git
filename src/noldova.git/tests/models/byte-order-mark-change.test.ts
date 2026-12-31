@@ -21,7 +21,7 @@ describe("ByteOrderMarkChange", () => {
   const unended: DiffLine = new DiffLine(LineKind.NoNewlineAtEnd, null, null, "");
   const hunk = (lines: readonly DiffLine[], oldStart: number = 1, newStart: number = 1): DiffHunk => new DiffHunk(oldStart, 1, newStart, 1, "", lines);
   const lineEndsOf = (hunks: readonly DiffHunk[], isTruncated: boolean = false, change: FileChange = FileChange.Modified): boolean | null =>
-    ByteOrderMarkChange.of(new DiffFile("a.txt", undefined, "a.txt", undefined, change, "100644", "100644", false, null, hunks, isTruncated))?.lineEnds ?? null;
+    ByteOrderMarkChange.of(new DiffFile("a.txt", undefined, "a.txt", undefined, change, change === FileChange.Added ? null : "100644", change === FileChange.Deleted ? null : "100644", false, null, hunks, isTruncated))?.lineEnds ?? null;
 
   test("finds a mark added or removed before the same first line, and tells whether that line's end changed too", () => {
     for (const [lines, lineEnds] of [[[removed("a"), added(`${mark}a`)], false], [[removed(`${mark}a`), added("a")], false], [[removed("a\r"), added(`${mark}a\r`)], false],
