@@ -80,8 +80,6 @@ export class UnstageWriter implements IGitWrite {
       return;
     const isFirst = Object.isNull(status.head);
     const input = isFirst ? GitPath.toInput(paths) : await this.entriesAsync(folders, paths, signal);
-    if (input.length === 0)
-      return;
     const run = ProgramRun.writeGit(isFirst ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
       UnstageWriter.LIMITS.forPaths(paths.length), signal).withInput(input);
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
