@@ -14,9 +14,13 @@ import { AheadBehind } from "../models/ahead-behind.ts";
 import { GitPath } from "../models/git-path.ts";
 import { ParsedStatus } from "../models/parsed-status.ts";
 import { Required } from "../models/required.ts";
+import { StatusPaths } from "../models/status-paths.ts";
 import { Resources } from "../resources.ts";
 
 export class StatusParser {
+  // The states of a file `git add -N` marked, new or moved, of which the index holds no version yet.
+  private static readonly MARKED: readonly FileState[] = [FileState.Added, FileState.Renamed, FileState.Copied];
+
   public static parse(output: Buffer, isCut: boolean): ParsedStatus {
     const records = StatusParser.split(isCut ? output.subarray(0, output.lastIndexOf(Resources.nulByte) + 1) : output);
     let head: string | null = null;
@@ -24,6 +28,7 @@ export class StatusParser {
     let upstream: string | null = null;
     let aheadBehind: AheadBehind | null = null;
     const entries: StatusEntry[] = [];
+    const versions = new Map<string, string | null>();
     try {
       for (let index = 0; index < records.length; index++) {
         const record = Required.at(records, index, Resources.statusCommand, Resources.unknownKindPart);
@@ -46,13 +51,16 @@ export class StatusParser {
             break;
           throw StatusParser.unreadable(Resources.missingOriginalPart);
         }
-        entries.push(StatusParser.readEntry(record, isRenamed ? Required.at(records, ++index, Resources.statusCommand, Resources.missingOriginalPart) : null));
+        const entry = StatusParser.readEntry(record, isRenamed ? Required.at(records, ++index, Resources.statusCommand, Resources.missingOriginalPart) : null);
+        entries.push(entry);
+        if (StatusPaths.isDiscardable(entry) && entry.index !== FileState.Untracked)
+          versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.MARKED.includes(entry.worktree) ? null : StatusParser.readVersion(record));
       }
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart);
       const tracking = Object.isNull(upstream) ? null : new StatusUpstream(upstream, aheadBehind?.ahead ?? 0, aheadBehind?.behind ?? 0, Object.isNull(aheadBehind));
 
-      return new ParsedStatus(branch, head, tracking, entries, isCut);
+      return new ParsedStatus(branch, head, tracking, entries, isCut, versions);
     } catch (error) {
       if (error instanceof ProtocolException)
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart, error);
@@ -105,6 +113,12 @@ export class StatusParser {
       throw StatusParser.unreadable(Resources.unknownStatePart);
     return new StatusEntry(path.text, path.bytes, originalPath?.text ?? null, originalPath?.bytes, index, worktree, null, submoduleStatus, null, null,
       undefined, StatusParser.readExecutable(fields, Resources.headModeField), StatusParser.readExecutable(fields, Resources.indexModeField));
+  }
+
+  private static readVersion(record: Buffer): string {
+    const fields = record.toString(Resources.latin1Encoding, 0, StatusParser.pathStart(record, Resources.indexIdField + 1)).split(Resources.wordSeparator);
+    return Resources.formatIndexVersion(Required.at(fields, Resources.indexModeField, Resources.statusCommand, Resources.incompleteEntryPart),
+      Required.at(fields, Resources.indexIdField, Resources.statusCommand, Resources.incompleteEntryPart));
   }
 
   // Whether the mode at the field and the one after it say the file became executable, or stopped being so.

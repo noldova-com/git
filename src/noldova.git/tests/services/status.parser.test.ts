@@ -113,6 +113,22 @@ describe("StatusParser", () => {
     assert.deepEqual([status.entries.length, status.entries.at(-1)?.path, status.truncated], [25_000, "f24999.txt", false]);
   });
 
+  test("keeps the version the index holds of each file changed in the working folder, or none for one git add -N marked", () => {
+    const status = StatusParser.parse(output(
+      `1 .M N... 100644 100755 100644 ${HEAD} ${ID} a file.txt`,
+      `1 M. N... 100644 100644 100644 ${HEAD} ${ID} staged.txt`,
+      `1 .A N... 000000 000000 100644 ${"0".repeat(40)} ${"0".repeat(40)} marked.txt`,
+      `2 .R N... 100644 100644 100644 ${ID} ${ID} R100 moved.txt`,
+      "old.txt",
+      `2 RM N... 100644 100644 100644 ${HEAD} ${ID} R100 renamed.txt`,
+      "source.txt",
+      `1 .M SCMU 160000 160000 160000 ${ID} ${ID} module`,
+      "? new.txt"
+    ), false);
+
+    assert.deepEqual([...status.versions], [["a file.txt", `100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `100644 ${ID} 0`]]);
+  });
+
   test("leaves out the entry that a cut output ends in, also a rename whose original path was cut", () => {
     assert.deepEqual(json(StatusParser.parse(Buffer.from("? a.txt\0? b.t"), true))["entries"], [
       { path: "a.txt", originalPath: null, index: FileState.Untracked, worktree: FileState.Untracked, conflict: null, submodule: null, indexCounts: null, worktreeCounts: null }

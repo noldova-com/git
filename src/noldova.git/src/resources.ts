@@ -88,6 +88,7 @@ export class Resources {
   public static readonly pullDetached: string = "HEAD isn't on a branch, so there's nothing to pull into.";
   public static readonly pullNoUpstream: string = "This branch has no upstream to pull from, or its upstream is gone. Publish it first.";
   public static readonly fetchNoUpstream: string = "This branch has no upstream to fetch, or its upstream is gone. Publish it first.";
+  public static readonly stashUnlisted: string = "There are more changes than Git can list here, so it can't tell whether each file has room to be put back. Nothing was stashed. Commit or discard some of them first.";
   public static readonly nothingToStash: string = "There are no changes to stash.";
   public static readonly cloneUrlRefused: string = "This address can't be cloned: use an https, http or ssh address, user@host:path, or a local folder.";
   public static readonly cloneFolderNotEmpty: string = "The folder to clone into already exists and isn't empty. Choose a new folder, or an empty one.";
@@ -318,6 +319,7 @@ export class Resources {
   // Where a changed entry has its mode in HEAD; the index's and the worktree's follow it.
   public static readonly headModeField: number = 3;
   public static readonly indexModeField: number = 4;
+  public static readonly indexIdField: number = 7;
   public static readonly lineOutputBytes: number = 64 * 1024;
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
@@ -392,6 +394,7 @@ export class Resources {
   public static readonly checkoutFilterKinds: readonly string[] = ["smudge", "process"];
   public static readonly configCommand: string = "config";
   public static readonly lsFilesCommand: string = "ls-files";
+  public static readonly diffFilesCommand: string = "diff-files";
   public static readonly checkAttrCommand: string = "check-attr";
   public static readonly nulCharacter: string = "\u0000";
   public static readonly lfsFilterName: string = "lfs";
@@ -412,6 +415,8 @@ export class Resources {
   public static readonly lfsCacheEntries: number = 10_000;
   public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"];
   public static readonly stageIndexArguments: readonly string[] = ["ls-files", "-z", "--stage"];
+  // Compared as `git status` does, only a file `git add -N` marked is new in the working folder: the index has every other one.
+  public static readonly markedFilesArguments: readonly string[] = ["diff-files", "--name-only", "-z", "--diff-filter=A", "--ita-invisible-in-index", "--ignore-submodules=all"];
   public static readonly repositoryItemsLimit: number = 500;
   public static readonly tagListArguments: readonly string[] = ["for-each-ref", "--sort=-creatordate", "--format=%(refname:strip=2)%00%(*objectname)%00%(objectname)"];
   public static readonly tagsRef: string = "refs/tags";
@@ -558,6 +563,9 @@ export class Resources {
   public static readonly unstageArguments: readonly string[] = [Resources.updateIndexCommand, "-z", "--index-info"];
   public static readonly unstageFirstArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "-z", "--stdin"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
+  // Paths one run of git puts back: a longer discard runs in batches, each of its paths checked right before its run.
+  public static readonly restoreBatchPaths: number = 2_500;
+  public static readonly pathsNamed: number = 5;
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   // Git takes each path here as that one path, and refuses a file where the index keeps a folder, or the other way round, so no other path of the index changes.
   public static readonly stageArguments: readonly string[] = [Resources.updateIndexCommand, "--add", "--remove", "--verbose", "-z", "--stdin"];
@@ -1391,6 +1399,23 @@ export class Resources {
 
   public static formatChangeMissing(path: string): string {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
+  }
+
+  // A file's version in the index as `git ls-files --stage` lists it, for a file that isn't in conflict.
+  public static formatIndexVersion(mode: string, id: string): string {
+    return `${mode} ${id} 0`;
+  }
+
+  public static formatNoRoom(path: string, blocker: string): string {
+    return `${path} can't be put back while ${blocker} is in its place. Nothing was changed. Move ${blocker} somewhere else first.`;
+  }
+
+  // Names the first of the paths, so the message stays readable however many changed.
+  public static formatDiscardChanged(paths: readonly string[], done: number): string {
+    const named = paths.slice(0, Resources.pathsNamed);
+    const more = paths.length > named.length ? ` and ${Resources.formatCount(paths.length - named.length, "other", "others")}` : "";
+    const rest = done === 0 ? "Nothing was discarded." : `${Resources.formatCount(done, "other file was", "other files were")} discarded.`;
+    return `Changed since the discard began, so left as ${paths.length === 1 ? "it is" : "they are"}: ${named.join(", ")}${more}. ${rest}`;
   }
 
   public static formatDiscardRefused(path: string): string {

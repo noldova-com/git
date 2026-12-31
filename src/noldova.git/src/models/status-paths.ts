@@ -34,6 +34,10 @@ export class StatusPaths {
     return StatusPaths.isChanged(entry) && Object.isNull(entry.submodule);
   }
 
+  public static pathOf(this: void, entry: StatusEntry): GitPath {
+    return new GitPath(entry.path, entry.pathBytes);
+  }
+
   // The path a staged rename moved the file from, or null for any other change and for a path that isn't UTF-8, which its text doesn't name.
   public static originalOf(status: GitStatus, path: string): string | null {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
@@ -184,10 +188,6 @@ export class StatusPaths {
   // The path without the parts that lead nowhere, such as "./a//b/" for "a/b".
   private static plainOf(path: string): string {
     return path.split(Resources.posixSeparator).filter(t => t !== "" && t !== Resources.currentFolder).join(Resources.posixSeparator);
-  }
-
-  private static pathOf(entry: StatusEntry): GitPath {
-    return new GitPath(entry.path, entry.pathBytes);
   }
 
   private static under(status: GitStatus, folder: string, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {

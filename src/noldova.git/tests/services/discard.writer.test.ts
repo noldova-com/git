@@ -17,6 +17,7 @@ import { CaptureOutcome, CaptureResult } from "@noldova/checkpoints.protocol";
 import { FailureCode, FileState, GitNames, GitStatus, StatusEntry, SubmoduleStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
+import { DiscardChangedException } from "../../src/exceptions/discard-changed.exception.ts";
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
@@ -31,10 +32,12 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { IndexVersionsReader } from "../../src/services/index-versions.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
+import { StatusMarks } from "../../src/services/status-marks.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -73,6 +76,12 @@ class DiscardRepository {
 
   public static withEntries(status: GitStatus, entries: readonly StatusEntry[]): GitStatus {
     return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote);
+  }
+
+  // A status as git would have read it with the entries, with what the folder and the index hold at each of their paths.
+  public static async markedAsync(runner: ProgramRunner, top: string, status: GitStatus, entries: readonly StatusEntry[]): Promise<GitStatus> {
+    const versions = await new IndexVersionsReader(runner).readAsync(top, entries.map(t => t.path));
+    return (await StatusMarks.readAsync(top, entries, versions)).keepFor(DiscardRepository.withEntries(status, entries));
   }
 
   public static refused(file: string): (error: unknown) => boolean {
@@ -240,7 +249,7 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["config", "core.ignorecase", "true"]);
     await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
     const { folders, status } = await git.readAsync();
-    const asGitNamesThem = DiscardRepository.withEntries(status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
+    const asGitNamesThem = await DiscardRepository.markedAsync(runner, folders.top, status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
     const checkpoints = new FakeCheckpoints();
     const write = new DiscardWriter(runner, [composed, "Readme.md"], new CheckpointStore(() => checkpoints), unlogged);
 
@@ -261,11 +270,15 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
     await repository.runGitAsync(["config", "--unset", "core.precomposeUnicode"]);
     const { folders, status } = await git.readAsync();
-    const deleted = DiscardRepository.withEntries(status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
+    const deleted = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
     const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints), unlogged);
 
-    await write.runAsync(folders, deleted);
+    // Where the folder finds the other spelling by git's name too, that file is in the deleted one's place, so it stays.
+    if (existsSync(path.join(repository.folder, composed)))
+      await assert.rejects(write.runAsync(folders, deleted), DiscardChangedException);
+    else
+      await write.runAsync(folders, deleted);
 
     assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[[composed]], []]);
   });
@@ -309,17 +322,18 @@ describe("DiscardWriter", () => {
     const { folders, status } = await git.readAsync();
     const listed = DiscardRepository.withEntries(status, [
       new StatusEntry("docs/guide.md", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null),
-      new StatusEntry("notes/a.md", undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)
+      new StatusEntry("notes/a.md", undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null),
+      new StatusEntry("notes", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)
     ]);
     const checkpoints = new FakeCheckpoints();
     checkpoints.onCapture = async () => {
       throw new Error("Captured.");
     };
-    const write = new DiscardWriter(runner, ["docs/guide.md", "notes/a.md"], new CheckpointStore(() => checkpoints), unlogged);
+    const write = new DiscardWriter(runner, ["docs/guide.md", "notes/a.md", "notes"], new CheckpointStore(() => checkpoints), unlogged);
 
     await assert.rejects(write.runAsync(folders, listed), /Captured\./v);
 
-    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[["Docs/guide.md", "notes/a.md"]], ["Docs/guide.md"]]);
+    assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[["Docs/guide.md", "notes/a.md", "notes"]], ["Docs/guide.md", "notes"]]);
   });
 
   test("fails with git's output, before anything runs, when git can't read whether names ignore case", async () => {
@@ -420,14 +434,25 @@ describe("DiscardWriter", () => {
     assert.deepEqual([await git.contentAsync("dir/a\ufffdb.txt"), await git.contentAsync("a.txt")], ["new\n", "changed\n"]);
   });
 
+  test("leaves every file of a status that says nothing of how the files were as it was read", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const { folders, status } = await git.readAsync();
+
+    await assert.rejects(new DiscardWriter(runner, ["a.txt"], none, unlogged).runAsync(folders, DiscardRepository.withEntries(status, status.entries)), DiscardChangedException);
+
+    assert.equal(await git.contentAsync("a.txt"), "edited\n");
+  });
+
   test("fails with git's output when git can't discard, for a tracked and an untracked path", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await git.readAsync();
-    const gone = DiscardRepository.withEntries(status, [new StatusEntry("gone.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
+    await repository.writeAsync("new.txt", "new\n");
+    const missing = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry("missing.txt", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
+    const added = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry("new.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
 
-    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, status), DiscardRepository.failed("restore --worktree"));
+    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, missing), DiscardRepository.failed("restore --worktree"));
     await repository.runGitAsync(["config", "core.bare", "true"]);
-    await assert.rejects(new DiscardWriter(runner, ["gone.txt"], none, unlogged).runAsync(folders, gone), DiscardRepository.failed("clean --force"));
+    await assert.rejects(new DiscardWriter(runner, ["new.txt"], none, unlogged).runAsync(folders, added), DiscardRepository.failed("clean --force"));
   });
 
   describe("its step log", () => {
@@ -447,7 +472,7 @@ describe("DiscardWriter", () => {
 
       await writes.runAsync(folders, status.fingerprint, write, null);
 
-      assert.deepEqual([steps.lines, await git.porcelainAsync()], [["Discard of 2 paths: status 120 ms, names 3 ms, capture 900 ms, restore 40 ms, clean 7 ms."], ""]);
+      assert.deepEqual([steps.lines, await git.porcelainAsync()], [["Discard of 2 paths: status 120 ms, names 3 ms, capture 900 ms, clean 40 ms, restore 7 ms."], ""]);
     });
 
     test("still times a step that fails, ending the line with it", async () => {
@@ -483,7 +508,7 @@ describe("DiscardWriter", () => {
 
       await writes.runAsync(folders, status.fingerprint, write, null);
 
-      assert.deepEqual([steps.lines, await git.porcelainAsync()], [["Discard of 2 paths: status 10 ms, restore 20 ms, clean 4 ms."], ""]);
+      assert.deepEqual([steps.lines, await git.porcelainAsync()], [["Discard of 2 paths: status 10 ms, clean 20 ms, restore 4 ms."], ""]);
     });
 
     test("names a discard of every change as such when its call ends before the paths resolve", async () => {
