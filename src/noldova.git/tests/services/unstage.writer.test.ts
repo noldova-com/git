@@ -6,15 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { chmod, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, FileState, type GitStatus, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, type GitStatus, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { ChangeMissingException } from "../../src/exceptions/change-missing.exception.ts";
+import { FolderTakenException } from "../../src/exceptions/folder-taken.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import { UnreadableOutputException } from "../../src/exceptions/unreadable-output.exception.ts";
@@ -180,6 +181,45 @@ describe("UnstageWriter", () => {
 
       assert.deepEqual([...seen].sort(), [...taken].sort());
     }
+  });
+
+  test.each([
+    ["a file", ["g"], ["g/a"], "Deleted g"], ["a folder", ["g/a"], ["g"], "Deleted g/a"], ["a renamed file's folder", ["g/a"], ["g"], "Renamed b"]
+  ])("keeps a file git add -N marked in the place of %s, refusing to put that back", async (_, committed, marked, row) => {
+    const placeAsync = async (files: readonly string[], text: string): Promise<void> => {
+      await rm(path.join(repository.folder, "g"), { recursive: true, force: true });
+      for (const file of files) {
+        await mkdir(path.dirname(path.join(repository.folder, file)), { recursive: true });
+        await repository.writeAsync(file, text);
+      }
+    };
+    await placeAsync(committed, "The whole text of the first file.\n");
+    await repository.runGitAsync(["add", "--all"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "Files"]);
+    await placeAsync(marked, "Another text.\n");
+    await repository.runGitAsync(["rm", "--cached", "-r", "--quiet", "g"]);
+    if (row === "Renamed b")
+      await repository.stageQuotedAsync("b", "The whole text of the first file.\n");
+    await repository.runGitAsync(["add", "--intent-to-add", ...marked]);
+    const rowOf = (entry: StatusEntry): string | null => entry.index === FileState.Unmodified || entry.index === FileState.Untracked ? null : `${entry.index} ${entry.path}`;
+    const [folders, status] = await readAsync();
+
+    const taken = await new PartialWrites(repository, readAsync, rowOf, (paths, at, read) => new UnstageWriter(runner, hooks, paths).runAsync(at, read)).takenAsync();
+    await new UnstageWriter(runner, hooks, [...status.entries.filter(t => !Object.isNull(rowOf(t))).map(t => t.path), ...marked]).runAsync(folders, status);
+
+    assert.deepEqual([status.entries.map(t => rowOf(t)).filter(t => !Object.isNull(t)), taken], [[row], []]);
+    assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status", "--ita-visible-in-index"]), "");
+  });
+
+  test("keeps a file staged in the place of the one it puts back after the status was read, and changes nothing", async () => {
+    await repository.runGitAsync(["rm", "--cached", "--quiet", "a.txt"]);
+    const read = await readAsync();
+    await repository.stageQuotedAsync("a.txt/late", "late\n");
+    const before = await repository.runGitAsync(["ls-files", "--stage"]);
+
+    await assert.rejects(new UnstageWriter(runner, hooks, ["a.txt"]).runAsync(...read), (error: unknown) => error instanceof FolderTakenException && error.message.includes(" named a.txt, "));
+
+    assert.equal(await repository.runGitAsync(["ls-files", "--stage"]), before);
   });
 
   test("runs no git when the status it was asked from holds nothing staged, so a file staged since stays staged", async () => {

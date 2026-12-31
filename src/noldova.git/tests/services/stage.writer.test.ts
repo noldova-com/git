@@ -286,6 +286,24 @@ describe("StageWriter", () => {
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "M\ta.txt\nA\tsub\n");
   });
 
+  test("stages a file moved in the worktree and marked with git add -N with its old path, so a file in the old folder's place can go too", async () => {
+    await mkdir(path.join(repository.folder, "g"));
+    await repository.writeAsync("g/a", "The whole text of the moved file.\n");
+    await repository.runGitAsync(["add", "--all"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);
+    await rename(path.join(repository.folder, "g", "a"), path.join(repository.folder, "b"));
+    await rm(path.join(repository.folder, "g"), { recursive: true });
+    await repository.writeAsync("g", "Another text.\n");
+    await repository.runGitAsync(["add", "--intent-to-add", "b"]);
+    const writes = new PartialWrites(repository, async () => {
+      const { folders, status } = await readAsync();
+
+      return [folders, status];
+    }, t => t.worktree === FileState.Unmodified ? null : `${t.worktree} ${t.path}`, (paths, folders, status) => new StageWriter(runner, hooks, filters, paths).runAsync(folders, status));
+
+    assert.deepEqual(await writes.takenAsync(), ["Renamed b", "Renamed b, Untracked g"]);
+  });
+
   // On Windows git reads a junction as the folder it leads to, so nothing in it is gone.
   test.skipIf(process.platform === "win32")("stages as deleted a file whose folder a link replaced, and leaves the link", async () => {
     await mkdir(path.join(repository.folder, "dir"));

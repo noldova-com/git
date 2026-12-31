@@ -93,8 +93,18 @@ export class UnstageWriter implements IGitWrite {
     if (result.isTruncated)
       throw new UnreadableOutputException(Resources.diffIndexCommand, Resources.stagedEntriesPart);
 
-    return Buffer.from(result.output.toString(Resources.latin1Encoding).replaceAll(Resources.stagedEntryPattern,
-      (_, mode: string, id: string, path: string) => chosen.has(path) ? `${mode} ${id}\t${path}${Resources.nulCharacter}` : ""), Resources.latin1Encoding);
+    const put = new Map<string, string>();
+    const staying = new Map<string, string>();
+    const lines = result.output.toString(Resources.latin1Encoding).replaceAll(Resources.stagedEntryPattern, (_, mode: string, id: string, path: string) => {
+      const isNew = mode === Resources.noMode;
+      if (chosen.has(path) !== isNew)
+        (isNew ? staying : put).set(path, GitPath.fromBytes(Buffer.from(path, Resources.latin1Encoding)).text);
+      return chosen.has(path) ? `${mode} ${id}\t${path}${Resources.nulCharacter}` : "";
+    });
+    // The index as it is now has the last word, since git would let a path take the place of one that came after the status was read.
+    StatusPaths.requireRoom(put, staying);
+
+    return Buffer.from(lines, Resources.latin1Encoding);
   }
 
   private static requireDone(result: ProgramResult, command: string): void {

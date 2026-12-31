@@ -97,9 +97,10 @@ describe("StatusPaths", () => {
       const { Added, Copied, Deleted, Renamed, Unmodified, Untracked } = FileState;
       // The row at the place given comes in, and the other one is in the index: taken out by the same write, or in the way.
       const cases = [
-        [toStage, statusOf([Deleted, Deleted], [Untracked, Untracked]), 1], [toStage, statusOf([Untracked, Untracked], [Unmodified, Deleted]), 0],
+        [toStage, statusOf([Unmodified, Deleted], [Untracked, Untracked]), 1], [toStage, statusOf([Untracked, Untracked], [Unmodified, Deleted]), 0],
         [toUnstage, statusOf([Deleted, Unmodified], [Added, Unmodified]), 0], [toUnstage, statusOf([Added, Unmodified], [Deleted, Unmodified]), 1],
-        [toUnstage, statusOf([Deleted, Unmodified], [Renamed, Unmodified]), 0], [toUnstage, statusOf([Copied, Unmodified], [Deleted, Unmodified]), 1]
+        [toUnstage, statusOf([Deleted, Unmodified], [Renamed, Unmodified]), 0], [toUnstage, statusOf([Copied, Unmodified], [Deleted, Unmodified]), 1],
+        [toUnstage, statusOf([Deleted, Unmodified], [Unmodified, Added]), 0], [toUnstage, statusOf([Unmodified, Added], [Deleted, Unmodified]), 1]
       ] as const;
       for (const [take, status, at] of cases) {
         assert.throws(() => take(status, paths.slice(at, at + 1)), refused);
@@ -130,6 +131,18 @@ describe("StatusPaths", () => {
       assert.deepEqual(StatusPaths.toUnstage(status, [other], false).map(t => t.text), [other]);
       assert.deepEqual(StatusPaths.toUnstage(status, [], true).map(t => t.text), [to, other, from]);
     }
+  });
+
+  test("stages a rename git sees in the worktree with its old file, whose place another file may then take, and refuses that file alone", () => {
+    const moved = new GitStatus("main", null, null, [
+      new StatusEntry("b", undefined, "g/a", undefined, FileState.Unmodified, FileState.Renamed, null, null, null, null),
+      StatusEntries.of("g", FileState.Untracked, FileState.Untracked)
+    ], false, "f1", null, null);
+
+    assert.deepEqual(StatusPaths.toStage(moved, ["b"], false).map(t => t.text), ["b", "g/a"]);
+    assert.deepEqual(StatusPaths.toStage(moved, [], true).map(t => t.text), ["b", "g", "g/a"]);
+    assert.deepEqual([...StatusPaths.deletedIn(moved)], ["g/a"]);
+    assert.throws(() => StatusPaths.toStage(moved, ["g"], false), (error: unknown) => error instanceof FolderTakenException);
   });
 
   test("takes every change of its kind for the repository's own folder", () => {

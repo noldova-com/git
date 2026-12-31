@@ -400,7 +400,7 @@ describe("Resources", () => {
     assert.equal(Resources.unknownLinePart, "a hunk line it can't read");
     assert.equal(Resources.refusedValuesPart, "values the diff model refuses");
     assert.deepEqual(Resources.indexHooks, [Resources.postIndexChangeHook]);
-    assert.deepEqual(Resources.stagedEntriesArguments, ["diff-index", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "HEAD"]);
+    assert.deepEqual(Resources.stagedEntriesArguments, ["diff-index", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "--ita-visible-in-index", "HEAD"]);
     assert.deepEqual(Resources.stagedEntryPattern, /:(\d{6}) \d{6} ([0-9a-f]+) [0-9a-f]+ [A-Z]\0([^\0]+)\0/gv);
     assert.equal(Resources.stagedEntriesPart, "a list of staged changes");
     assert.deepEqual([Resources.diffIndexCommand, Resources.updateIndexCommand], ["diff-index", "update-index"]);

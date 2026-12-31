@@ -550,8 +550,8 @@ export class Resources {
   public static readonly indexHooks: readonly string[] = [Resources.postIndexChangeHook];
   public static readonly updateIndexCommand: string = "update-index";
   public static readonly diffIndexCommand: string = "diff-index";
-  // Every staged change against HEAD, a rename as the two paths it is, with the mode and the id HEAD has for each.
-  public static readonly stagedEntriesArguments: readonly string[] = [Resources.diffIndexCommand, "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", Resources.headRevision];
+  // Every path of the index that differs from HEAD, a rename as the two paths it is and one git add -N marked as new, with the mode and the id HEAD has for each.
+  public static readonly stagedEntriesArguments: readonly string[] = [Resources.diffIndexCommand, "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "--ita-visible-in-index", Resources.headRevision];
   public static readonly stagedEntryPattern: RegExp = /:(\d{6}) \d{6} ([0-9a-f]+) [0-9a-f]+ [A-Z]\0([^\0]+)\0/gv;
   public static readonly stagedEntriesPart: string = "a list of staged changes";
   // Git takes each path here as that one path, never what is under it, but lets a file take the place of a folder in the index, and the other way round, so the module refuses that first.
