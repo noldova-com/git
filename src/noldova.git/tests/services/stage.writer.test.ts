@@ -274,22 +274,30 @@ describe("StageWriter", () => {
     assert.doesNotThrow(() => new StageWriter(runner, hooks, filters, ["."]).refuse(status));
   });
 
-  test("stages a conflicted file as it stands, a file behind a link that took its folder's place, and a repository inside this one", async () => {
+  test("stages a conflicted file as it stands, and a repository inside this one", async () => {
+    const blob = (await repository.runGitAsync(["rev-parse", "HEAD:a.txt"])).trim();
+    await repository.runGitAsync(["update-index", "--index-info"], `0 ${"0".repeat(blob.length)}\ta.txt\n${[1, 2, 3].map(t => `100644 ${blob} ${t}\ta.txt\n`).join("")}`);
+    await repository.writeAsync("a.txt", "resolved\n");
+    await repository.runGitAsync(["init", "--quiet", "sub"]);
+    await repository.runGitAsync(["-C", "sub", "commit", "--quiet", "--allow-empty", "--message", "Inside"]);
+
+    await (await readAsync()).runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "sub"]));
+
+    assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "M\ta.txt\nA\tsub\n");
+  });
+
+  // On Windows git reads a junction as the folder it leads to, so nothing in it is gone.
+  test.skipIf(process.platform === "win32")("stages as deleted a file whose folder a link replaced, and leaves the link", async () => {
     await mkdir(path.join(repository.folder, "dir"));
     await repository.writeAsync("dir/f.txt", "one\n");
     await repository.runGitAsync(["add", "--all"]);
     await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);
-    const blob = (await repository.runGitAsync(["rev-parse", "HEAD:a.txt"])).trim();
-    await repository.runGitAsync(["update-index", "--index-info"], `0 ${"0".repeat(blob.length)}\ta.txt\n${[1, 2, 3].map(t => `100644 ${blob} ${t}\ta.txt\n`).join("")}`);
-    await repository.writeAsync("a.txt", "resolved\n");
     await rename(path.join(repository.folder, "dir"), path.join(repository.root, "moved"));
-    await symlink(path.join(repository.root, "moved"), path.join(repository.folder, "dir"), "junction");
-    await repository.runGitAsync(["init", "--quiet", "sub"]);
-    await repository.runGitAsync(["-C", "sub", "commit", "--quiet", "--allow-empty", "--message", "Inside"]);
+    await symlink(path.join(repository.root, "moved"), path.join(repository.folder, "dir"));
 
-    await (await readAsync()).runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "dir/f.txt", "sub"]));
+    await (await readAsync()).runAsync(new StageWriter(runner, hooks, filters, ["dir/f.txt"]));
 
-    assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status", "--no-renames"]), "M\ta.txt\nD\tdir/f.txt\nA\tsub\n");
+    assert.equal(await stagedAsync(), "D  dir/f.txt\n?? dir\n");
   });
 
   // Only Linux's file systems take a name that isn't UTF-8.
