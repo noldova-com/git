@@ -54,7 +54,7 @@ export class WorktreeRoom {
     const entry = await FilePresence.entryAsync(file.fileIn(this.top));
     if (entry?.isDirectory() === true)
       return await this.keptInAsync(raw);
-    return isAbsent && !Object.isNull(entry) && !await this.isLeavingAsync(file, entry) ? file.text : null;
+    return isAbsent && !Object.isNull(entry) && !this.leaving.has(raw) ? await this.nameOfAsync(file, entry) : null;
   }
 
   private aboveAsync(folder: string): Promise<Stats | null> {
@@ -63,14 +63,13 @@ export class WorktreeRoom {
     return known;
   }
 
-  // Whether the file found at the path leaves, also under another spelling of its name, which a file system that ignores case finds there.
-  private async isLeavingAsync(file: GitPath, entry: Stats): Promise<boolean> {
-    if (this.leaving.has(file.raw))
-      return true;
+  // The name of the file found at the path: a file system that ignores case also finds one there that leaves under another spelling. Git doesn't tell the two are
+  // one file, so it is in the way too.
+  private async nameOfAsync(file: GitPath, entry: Stats): Promise<string> {
     this.folded ??= new Map([...this.leaving.values()].map(t => [WorktreeRoom.FOLDED.keyOf(t.text), t]));
     const other = this.folded.get(WorktreeRoom.FOLDED.keyOf(file.text));
     const found = Object.isUndefined(other) ? null : await FilePresence.entryAsync(other.fileIn(this.top));
-    return !Object.isNull(found) && found.ino === entry.ino && found.dev === entry.dev;
+    return !Object.isUndefined(other) && found?.ino === entry.ino && found.dev === entry.dev ? other.text : file.text;
   }
 
   // The first file or link in the folder that isn't leaving, the folder itself when it can't be read, or null when it holds none.

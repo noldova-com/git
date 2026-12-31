@@ -39,7 +39,7 @@ describe("WorktreeRoom", () => {
     assert.deepEqual([...await new WorktreeRoom(top, []).blockedAsync([notes])], []);
   });
 
-  test("takes a file at the path of one the index lost for one in its way, unless it leaves too, also under another spelling of its name", async () => {
+  test("takes a file at the path of one the index lost for one in its way, unless it leaves under that name, and names the one it is under another spelling", async () => {
     const other = new GitPath("Notes", undefined);
     await writeFile(path.join(top, "Notes"), "work\n");
     if (!await lstat(path.join(top, "notes")).then(() => true, () => false))
@@ -48,6 +48,6 @@ describe("WorktreeRoom", () => {
       [...(await new WorktreeRoom(top, leaving).blockedAsync([notes], new Set(absent))).values()];
 
     assert.deepEqual([await blockedAsync([], [notes]), await blockedAsync([], []), await blockedAsync([notes], [notes]), await blockedAsync([other], [notes])],
-      [["notes"], [], [], []]);
+      [["notes"], [], [], ["Notes"]]);
   });
 });
