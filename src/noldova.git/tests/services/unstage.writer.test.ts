@@ -15,6 +15,7 @@ import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/deskt
 import { FailureCode, type GitStatus, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -136,6 +137,19 @@ describe("UnstageWriter", () => {
     await new UnstageWriter(runner, hooks, ["f.txt"]).runAsync(...await readAsync(empty));
 
     assert.equal(await stagedAsync(empty), "?? f.txt\n");
+  });
+
+  test("unstages a file whose name isn't UTF-8 by its bytes, and refuses while another staged file is shown the same", async () => {
+    await repository.stageQuotedAsync("a\\377b.txt", "odd\n");
+    await repository.stageQuotedAsync("a\ufffdb.txt", "other\n");
+    const listedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only"]);
+
+    await assert.rejects(new UnstageWriter(runner, hooks, ["a\ufffdb.txt"]).runAsync(...await readAsync()), (error: unknown) => error instanceof NameSharedException);
+    const refused = await listedAsync();
+    await repository.runGitAsync(["rm", "--cached", "--quiet", "a\ufffdb.txt"]);
+    await new UnstageWriter(runner, hooks, ["a\ufffdb.txt"]).runAsync(...await readAsync());
+
+    assert.deepEqual([refused, await listedAsync()], ['"a\\357\\277\\275b.txt"\n"a\\377b.txt"\n', ""]);
   });
 
   test("runs no git when the status it was asked from holds nothing staged, so a file staged since stays staged", async () => {

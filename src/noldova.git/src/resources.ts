@@ -1364,6 +1364,14 @@ export class Resources {
     return `${label}: ${steps.join(", ")}.`;
   }
 
+  public static formatDiscardName(path: string): string {
+    return `The name of ${path} isn't UTF-8, so a checkpoint can't keep the file and an undo couldn't bring it back. Nothing was discarded. Rename the file first.`;
+  }
+
+  public static formatNameShared(path: string): string {
+    return `More than one changed file is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
+  }
+
   public static formatDiscardRefused(path: string): string {
     return `${path} has no change in the working folder that a discard can put back: it is unchanged, conflicted or a submodule. Read the status again.`;
   }

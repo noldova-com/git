@@ -91,6 +91,12 @@ export class RepositoryFixture {
     await writeFile(path.join(this.folder, file), content);
   }
 
+  // Puts a file in the index under a path of any bytes, given as git quotes it, which the file systems of macOS and Windows don't take.
+  public async stageQuotedAsync(quotedPath: string, text: string): Promise<void> {
+    const blob = (await this.runGitAsync(["hash-object", "-w", "--stdin"], text)).trim();
+    await this.runGitAsync(["update-index", "--index-info"], `100644 ${blob}\t"${quotedPath}"\n`);
+  }
+
   public async runGitAsync(gitArguments: readonly string[], input: string = "", added: Readonly<Record<string, string>> = {}): Promise<string> {
     const running = promisify(execFile)(this.git, [...gitArguments], {
       cwd: this.folder,

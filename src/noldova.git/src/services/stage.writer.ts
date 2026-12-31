@@ -13,6 +13,7 @@ import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/gi
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import type { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -72,7 +73,7 @@ export class StageWriter implements IGitWrite {
       Resources.formatStageTitle(paths.length),
       [
         {
-          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t)).join(Resources.lineEnd),
+          label: Resources.filesLabel, kind: PermissionDetailKind.Code, value: paths.map(t => LogReader.withoutControls(t.text)).join(Resources.lineEnd),
           isBare: true
         },
         WritePermission.hooksDetail(hooks),
@@ -102,7 +103,7 @@ export class StageWriter implements IGitWrite {
   }
 
   // Stages one batch; git add --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
-  private async stageAsync(folders: RepositoryFolders, batch: readonly string[], done: number, total: number): Promise<void> {
+  private async stageAsync(folders: RepositoryFolders, batch: readonly GitPath[], done: number, total: number): Promise<void> {
     let lines = 0;
     const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, batch, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS)
       .watchingOutput(chunk => {
@@ -121,7 +122,7 @@ export class StageWriter implements IGitWrite {
     return count;
   }
 
-  private pathsOf(status: GitStatus): readonly string[] {
+  private pathsOf(status: GitStatus): readonly GitPath[] {
     return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isChanged);
   }
 }

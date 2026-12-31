@@ -11,6 +11,7 @@ import { describe, test } from "vitest";
 
 import { ConflictKind, FileState, GitStatus, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 
+import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import { StatusPaths } from "../../src/models/status-paths.ts";
 import { StatusEntries } from "../fixtures/status-entries.fixture.ts";
 
@@ -57,20 +58,59 @@ describe("StatusPaths", () => {
     assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => t.bytes), [undefined, undefined, "Yf9i", "Yf5i"]);
   });
 
+  const textsOf = (...call: Parameters<typeof StatusPaths.resolve>): readonly string[] => StatusPaths.resolve(...call).map(t => t.text);
+
   test("takes every change of its kind for all: changed in the worktree to stage, staged to unstage, and changed but no submodule to discard", () => {
-    assert.deepEqual(StatusPaths.resolve(status, [], true, StatusPaths.isChanged), ["a.txt", "src/app/c.ts", "src/new.ts", "src/lib", "srcs/d.ts"]);
-    assert.deepEqual(StatusPaths.resolve(status, [], true, StatusPaths.isStaged), ["src/b.ts", "src/app/c.ts"]);
-    assert.deepEqual(StatusPaths.resolve(status, [], true, StatusPaths.isDiscardable), ["a.txt", "src/app/c.ts", "src/new.ts", "srcs/d.ts"]);
+    assert.deepEqual(textsOf(status, [], true, StatusPaths.isChanged), ["a.txt", "src/app/c.ts", "src/new.ts", "src/lib", "srcs/d.ts"]);
+    assert.deepEqual(textsOf(status, [], true, StatusPaths.isStaged), ["src/b.ts", "src/app/c.ts"]);
+    assert.deepEqual(textsOf(status, [], true, StatusPaths.isDiscardable), ["a.txt", "src/app/c.ts", "src/new.ts", "srcs/d.ts"]);
   });
 
   test("keeps a path the status lists as it is, conflicts and every kind included, and takes a folder's changes of its kind under it", () => {
-    assert.deepEqual(StatusPaths.resolve(status, ["src/both.ts", "src/b.ts", "src"], false, StatusPaths.isChanged),
+    assert.deepEqual(textsOf(status, ["src/both.ts", "src/b.ts", "src"], false, StatusPaths.isChanged),
       ["src/both.ts", "src/b.ts", "src/app/c.ts", "src/new.ts", "src/lib"]);
-    assert.deepEqual(StatusPaths.resolve(status, ["src/app/", "src\\app"], false, StatusPaths.isStaged), ["src/app/c.ts", "src/app/c.ts"]);
+    assert.deepEqual(textsOf(status, ["src/app/", "src\\app"], false, StatusPaths.isStaged), ["src/app/c.ts", "src/app/c.ts"]);
   });
 
   test("keeps a path the status doesn't list and no change falls under as it is, for git or the writer to judge", () => {
-    assert.deepEqual(StatusPaths.resolve(status, ["missing.txt", "srcs/d.ts"], false, StatusPaths.isStaged), ["missing.txt", "srcs/d.ts"]);
-    assert.deepEqual(StatusPaths.resolve(status, ["src"], false, () => false), ["src"]);
+    assert.deepEqual(textsOf(status, ["missing.txt", "srcs/d.ts"], false, StatusPaths.isStaged), ["missing.txt", "srcs/d.ts"]);
+    assert.deepEqual(textsOf(status, ["src"], false, () => false), ["src"]);
+  });
+
+  describe("with paths that aren't UTF-8", () => {
+    const odd = (path: string, bytes: string | undefined, index: FileState, worktree: FileState): StatusEntry =>
+      new StatusEntry(path, bytes, null, undefined, index, worktree, null, null, null, null);
+    const strange = new GitStatus("main", null, null, [
+      odd("a\ufffd", "Yf8=", FileState.Modified, FileState.Modified), odd("a\ufffd", undefined, FileState.Untracked, FileState.Untracked),
+      odd("dir/b\ufffd", "ZGlyL2L/", FileState.Modified, FileState.Modified), odd("dir/b\ufffd", "ZGlyL2L+", FileState.Modified, FileState.Modified),
+      odd("dir/c\ufffd", "ZGlyL2P/", FileState.Modified, FileState.Modified),
+      odd("again", undefined, FileState.Deleted, FileState.Unmodified), odd("again", undefined, FileState.Untracked, FileState.Untracked)
+    ], false, "f1", null, null);
+    const bytesOf = (paths: readonly string[], all: boolean): unknown => StatusPaths.resolve(strange, paths, all, StatusPaths.isChanged).map(t => [t.text, t.bytes]);
+
+    test("names each by its own bytes, on its own, in a folder and in all", () => {
+      const folder = [["dir/b\ufffd", "ZGlyL2L/"], ["dir/b\ufffd", "ZGlyL2L+"], ["dir/c\ufffd", "ZGlyL2P/"]];
+
+      assert.deepEqual(bytesOf(["dir/c\ufffd"], false), [["dir/c\ufffd", "ZGlyL2P/"]]);
+      assert.deepEqual(bytesOf(["dir"], false), folder);
+      assert.deepEqual(bytesOf([], true), [["a\ufffd", "Yf8="], ["a\ufffd", undefined], ...folder, ["again", undefined]]);
+      assert.deepEqual(StatusPaths.toUnstage(strange, ["dir"], false).map(t => t.bytes), ["ZGlyL2L/", "ZGlyL2L+", "ZGlyL2P/"]);
+    });
+
+    test("refuses a text that two files share, and takes a path listed twice for the same file", () => {
+      for (const shared of ["a\ufffd", "dir/b\ufffd"])
+        assert.throws(() => bytesOf(["dir/c\ufffd", shared], false), (error: unknown) => error instanceof NameSharedException && error.message.includes(shared));
+      assert.deepEqual(bytesOf(["again"], false), [["again", undefined]]);
+    });
+
+    test("unstages a rename's destination by its bytes with its source", () => {
+      const moved = new GitStatus("main", null, null, [
+        new StatusEntry("n\ufffd", "bv8=", "o\ufffd", "b/8=", FileState.Renamed, FileState.Unmodified, null, null, null, null),
+        new StatusEntry("m", undefined, "n\ufffd", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null)
+      ], false, "f1", null, null);
+
+      assert.deepEqual(StatusPaths.toUnstage(moved, ["n\ufffd"], false).map(t => t.bytes), ["bv8=", "b/8="]);
+      assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => [t.text, t.bytes]), [["n\ufffd", "bv8="], ["m", undefined], ["o\ufffd", "b/8="], ["n\ufffd", undefined]]);
+    });
   });
 });

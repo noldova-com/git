@@ -11,6 +11,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
+import { DiscardNameException } from "../exceptions/discard-name.exception.ts";
 import { DiscardRefusedException } from "../exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -87,8 +88,13 @@ export class DiscardWriter implements IGitWrite {
     await this.cleanAsync(paths.filter(t => untracked.has(t)), folders, signal);
   }
 
+  // A checkpoint keeps files by their paths' texts, so it can't hold one whose path isn't UTF-8, and the text may be another file's path.
   private pathsOf(status: GitStatus): readonly string[] {
-    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isDiscardable);
+    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isDiscardable).map(t => {
+      if (!Object.isUndefined(t.bytes))
+        throw new DiscardNameException(t.text);
+      return t.text;
+    });
   }
 
   private static isUntracked(entry: StatusEntry): boolean {
