@@ -698,6 +698,25 @@ export interface IGitHubReferences {
  */
 export interface IGitHubRepositoryEvents {
   /**
+   * Waits until every sign-in kept on this computer has been read, or couldn't be, for as long as the system's keyring takes to answer. The other two calls
+   * wait only a few seconds for it and then reject, so a module that asks by itself, such as right after the app's start, waits here first. It says nothing of
+   * how the reading went: the next call does, when a sign-in it needs can't be read.
+   *
+   * @param signal Ends the wait: an aborted signal rejects with its reason.
+   * @returns Ends once nothing is left to read, at once when that was so before, and also when the GitHub module stops.
+   * @example
+   * ```ts
+   * import type { IGitHubRepositoryEvents } from "@noldova/git.github.protocol";
+   *
+   * export async function readPlaceAsync(events: IGitHubRepositoryEvents, signal: AbortSignal): Promise<string | null> {
+   *   await events.waitForSignInsAsync(signal);
+   *   return (await events.readAsync("github.com", "octocat/hello-world", "IssueOpened", null, signal)).until;
+   * }
+   * ```
+   */
+  waitForSignInsAsync(signal: AbortSignal): Promise<void>;
+
+  /**
    * Reads what happened since the last read, at most 100 events of it, the oldest first; the next read answers the rest. Each event is answered once, also
    * when several have the same time. An opened item or a comment that GitHub shows late is answered while fewer than 150 newer ones were answered before it.
    *

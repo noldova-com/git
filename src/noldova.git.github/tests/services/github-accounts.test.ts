@@ -192,6 +192,76 @@ describe("GitHubAccounts", () => {
       [[SignInState.SignedOut, SignInState.SignedIn], ["1 SignedOut"]]);
   });
 
+  it("settles only once the list and every kept sign-in answered, whether they could be read or not, and at once from then on", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot", "monalisa"]);
+    const signal = new AbortController().signal;
+    const reads = new Map(["git-github.accounts", "git-github.signIn", "git-github.account2", "git-github.account3"].map(t => [t, Promise.withResolvers<string | null>()]));
+    rig.secrets.answer("readAsync", name => reads.get(name)?.promise ?? Promise.resolve(null));
+    rig.github.answer(userOf("octocat"), userOf("monalisa"));
+    let isSettled: boolean = false;
+    const seen: boolean[] = [];
+
+    const settled = rig.accounts.settledAsync(signal).then(() => {
+      isSettled = true;
+    });
+    rig.accounts.restore();
+    for (const [name, read] of reads) {
+      await rig.savedAsync();
+      seen.push(isSettled);
+      if (name === "git-github.account2")
+        read.reject(KeptSecrets.failure(SecretFailureReason.Unprotected));
+      else
+        read.resolve(rig.store.values.get(name) ?? null);
+    }
+    await settled;
+    await rig.accounts.settledAsync(signal);
+
+    assert.deepEqual(seen, [false, false, false, false]);
+    assert.deepEqual([rig.accounts.list.accounts.map(t => t.signIn.state), rig.accounts.signInOf(2).keptUnreadable],
+      [[SignInState.SignedIn, SignInState.SignedOut, SignInState.SignedIn], true]);
+  });
+
+  it("doesn't settle before the app connects, though the first try to read has ended", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    let isConnected: boolean = false;
+    rig.secrets.answer("readAsync", name => isConnected ? Promise.resolve(rig.store.values.get(name) ?? null) : Promise.reject(KeptSecrets.failure(SecretFailureReason.NotConnected)));
+    rig.github.answer(userOf("octocat"), userOf("hubot"));
+    let isSettled: boolean = false;
+
+    rig.accounts.restore();
+    await rig.accounts.restored;
+    const settled = rig.accounts.settledAsync(new AbortController().signal).then(() => {
+      isSettled = true;
+    });
+    await rig.savedAsync();
+    const unconnected = isSettled;
+    isConnected = true;
+    rig.appWindows.raiseChanged();
+    await settled;
+
+    assert.deepEqual([unconnected, rig.accounts.list.accounts.map(t => t.signIn.state)], [false, [SignInState.SignedIn, SignInState.SignedIn]]);
+  });
+
+  it("ends the wait for the kept sign-ins with the signal's reason, before and during it, and when the module stops", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat"]);
+    rig.store.holdRead();
+    const reason = new RangeError("Enough.");
+    const stop = new AbortController();
+    const reasonOf = (waiting: Promise<void>): Promise<unknown> => waiting.then(() => null, (t: unknown) => t);
+
+    rig.accounts.restore();
+    const during = reasonOf(rig.accounts.settledAsync(stop.signal));
+    const stopped = reasonOf(rig.accounts.settledAsync(new AbortController().signal));
+    stop.abort(reason);
+    const ended = [await during, await reasonOf(rig.accounts.settledAsync(stop.signal))];
+    rig.accounts.dispose();
+
+    assert.deepEqual([...ended, await stopped], [reason, reason, null]);
+  });
+
   it("keeps an added account in the list and the index when its read fails in a way nothing expects", async () => {
     const rig = new Rig();
     rig.keep(["octocat", "hubot"]);

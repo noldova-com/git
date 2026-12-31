@@ -211,6 +211,10 @@ export class FakeToken extends Fake<IHeldToken> implements IHeldToken {
   public isRestoring: boolean = false;
   public restored: Promise<void> = Promise.resolve();
 
+  public settledAsync(): Promise<void> {
+    return this.restored;
+  }
+
   public get signedIn(): readonly SignedInAccount[] {
     const token: string | null = this.token;
     return [...Object.isNull(token) ? [] : [new SignedInAccount(1, "octocat", token)], ...new Set(this.chosen.values())].filter(t => !this.gone.has(t.token));

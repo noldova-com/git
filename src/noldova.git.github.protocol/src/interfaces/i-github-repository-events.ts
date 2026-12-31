@@ -9,6 +9,7 @@
 import type { HostActorsCheck, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 export interface IGitHubRepositoryEvents {
+  waitForSignInsAsync(signal: AbortSignal): Promise<void>;
   readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents>;
   checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<HostActorsCheck>;
 }
