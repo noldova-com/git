@@ -22,11 +22,16 @@ export class GitDiffPages {
   // Null while the active tab holds no diff.
   public static readonly current: Signal<GitDiffTarget | null> = computed(() => GitDiffPages.pages().find(t => t.active())?.target() ?? null);
 
-  public static follow(target: Signal<GitDiffTarget>, active: Signal<boolean>, picture: () => GitDiffPicture | null): () => void {
-    const page: GitDiffPage = new GitDiffPage(target, active, picture);
+  public static follow(target: Signal<GitDiffTarget>, active: Signal<boolean>, picture: () => GitDiffPicture | null,
+    canCloseAsync: () => Promise<boolean>): () => void {
+    const page: GitDiffPage = new GitDiffPage(target, active, picture, canCloseAsync);
     GitDiffPages.pages.update(t => [...t, page]);
 
     return () => GitDiffPages.pages.update(t => t.filter(u => u !== page));
+  }
+
+  public static canCloseAsync(instance: string): Promise<boolean> {
+    return GitDiffPages.pages().find(t => t.target().toInstance() === instance)?.canCloseAsync() ?? Promise.resolve(true);
   }
 
   public static leaveFor(instance: string): void {
