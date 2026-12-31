@@ -26,7 +26,7 @@ export class IndexVersionsReader {
     this.runner = runner;
   }
 
-  // The version of each of the paths the index holds, by path. It lists the whole index, since matching thousands of paths takes git longer.
+  // The version of each of the paths the index holds, or of each stage of one in conflict, by path. It lists the whole index, since matching thousands of paths takes git longer.
   public async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string>> {
     const result = await this.runner.runAsync(ProgramRun.readGit(IndexVersionsReader.ARGUMENTS, top, IndexVersionsReader.LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
@@ -37,7 +37,7 @@ export class IndexVersionsReader {
       const end = record.indexOf(Resources.tab);
       const file = wanted.get(record.slice(end + 1));
       if (!Object.isUndefined(file))
-        versions.set(file, record.slice(0, end));
+        versions.set(file, [...versions.has(file) ? [versions.get(file)] : [], record.slice(0, end)].join(Resources.nulCharacter));
     }
     return versions;
   }

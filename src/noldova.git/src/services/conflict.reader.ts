@@ -71,19 +71,26 @@ export class ConflictReader {
     // A file on disk that can't be read as text is never written over with one, so only a side's whole file is offered, as for a binary file.
     const binary = [...stages.keys()].some(t => Object.isNull(texts.get(t))) || Object.isUndefined(worktree);
     const base = binary ? null : baseText;
-    const ours = binary ? null : oursText;
-    const theirs = binary ? null : theirsText;
+    let ours = binary ? null : oursText;
+    let theirs = binary ? null : theirsText;
     let merged: string | null = null;
     let reused = false;
+    let edited = false;
     if (!Object.isNull(ours) && !Object.isNull(theirs)) {
       reused = Object.isString(worktree) && !ConflictMarkers.has(worktree);
       merged = Object.isString(worktree) && reused ? worktree : await this.mergeAsync(folders.top, base, ours, theirs, labels, signal);
-      // The merge from the stages has each conflict's base, but only the file on disk has what was changed by hand.
-      if (Object.isString(worktree) && !reused && !ConflictMarkers.isSameMerge(worktree, merged))
+      const sides = Object.isString(worktree) && !reused ? ConflictMarkers.sidesOf(worktree) : null;
+      const recorded = ConflictMarkers.sidesOf(merged);
+      // The merge from the stages has each conflict's base, but only the file on disk has what was changed by hand, and its sides too, so each conflict is found in them.
+      if (Object.isString(worktree) && !reused && (Object.isNull(sides) || Object.isNull(recorded) || !sides.isSameAs(recorded))) {
         merged = worktree;
+        edited = !Object.isNull(sides);
+        ours = sides?.ours ?? ours;
+        theirs = sides?.theirs ?? theirs;
+      }
     }
     return new GitConflict(file, kind, operation?.kind ?? null, base, ours, theirs, merged, labels.ours, labels.theirs, labels.oursCommit, labels.theirsCommit,
-      binary, reused);
+      binary, reused, edited);
   }
 
   private async stagesAsync(top: string, file: string, signal?: AbortSignal): Promise<Map<number, IStage>> {

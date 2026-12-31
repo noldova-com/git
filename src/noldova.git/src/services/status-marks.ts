@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import type { BigIntStats } from "node:fs";
+import { type BigIntStats, lstatSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 
@@ -64,6 +64,11 @@ export class StatusMarks {
   // Whether the path holds something else than it did then, nothing included.
   public async hasChangedAsync(top: string, file: string): Promise<boolean> {
     return StatusMarks.markOf(await StatusMarks.statAsync(path.join(top, file))) !== this.marks.get(file);
+  }
+
+  // The same at once, for a write that lets nothing happen between the look and itself.
+  public hasChangedNow(top: string, file: string): boolean {
+    return StatusMarks.markOf(lstatSync(path.join(top, file), { bigint: true, throwIfNoEntry: false }) ?? null) !== this.marks.get(file);
   }
 
   // Whether the version of the file the index holds now, or none, is another than then.

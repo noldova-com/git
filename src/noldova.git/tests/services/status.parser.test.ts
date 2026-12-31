@@ -129,6 +129,19 @@ describe("StatusParser", () => {
     assert.deepEqual([...status.versions], [["a file.txt", `100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `100644 ${ID} 0`]]);
   });
 
+  test("keeps the versions of each stage the index holds of a file in conflict", () => {
+    const other = "3".repeat(40);
+    const none = "0".repeat(40);
+    const status = StatusParser.parse(output(
+      `u UU N... 100644 100644 100755 100644 ${HEAD} ${ID} ${other} both files.txt`,
+      `u DU N... 100644 000000 100644 100644 ${HEAD} ${none} ${other} deleted.txt`
+    ), false);
+
+    assert.deepEqual([...status.versions], [
+      ["both files.txt", `100644 ${HEAD} 1\0100644 ${ID} 2\0100755 ${other} 3`], ["deleted.txt", `100644 ${HEAD} 1\0100644 ${other} 3`]
+    ]);
+  });
+
   test("leaves out the entry that a cut output ends in, also a rename whose original path was cut", () => {
     assert.deepEqual(json(StatusParser.parse(Buffer.from("? a.txt\0? b.t"), true))["entries"], [
       { path: "a.txt", originalPath: null, index: FileState.Untracked, worktree: FileState.Untracked, conflict: null, submodule: null, indexCounts: null, worktreeCounts: null }

@@ -320,6 +320,11 @@ export class Resources {
   public static readonly headModeField: number = 3;
   public static readonly indexModeField: number = 4;
   public static readonly indexIdField: number = 7;
+  // Where an entry in conflict has the modes and the ids of its three stages, and the mode of a stage it lacks.
+  public static readonly stageModeFields: number = 3;
+  public static readonly stageIdFields: number = 7;
+  public static readonly stages: readonly number[] = [1, 2, 3];
+  public static readonly missingMode: string = "000000";
   // The empty file's id, SHA-1 and SHA-256, which the index holds for a file `git add -N` marked.
   public static readonly emptyFileIds: readonly string[] = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
   public static readonly lineOutputBytes: number = 64 * 1024;
@@ -1409,9 +1414,9 @@ export class Resources {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
   }
 
-  // A file's version in the index as `git ls-files --stage` lists it, for a file that isn't in conflict.
-  public static formatIndexVersion(mode: string, id: string): string {
-    return `${mode} ${id} 0`;
+  // A file's version in the index as `git ls-files --stage` lists it, by default for a file that isn't in conflict.
+  public static formatIndexVersion(mode: string, id: string, stage: number = 0): string {
+    return `${mode} ${id} ${stage}`;
   }
 
   public static formatNoRoom(path: string, blocker: string): string {

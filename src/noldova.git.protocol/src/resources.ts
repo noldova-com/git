@@ -250,11 +250,13 @@ export class Resources {
   public static readonly oursCommitField: string = "oursCommit";
   public static readonly theirsCommitField: string = "theirsCommit";
   public static readonly reusedField: string = "reused";
+  public static readonly editedField: string = "edited";
   public static readonly resolutionField: string = "resolution";
   public static readonly conflictStageExpected: string = "a text exactly when the conflict's kind has this stage";
   public static readonly binaryTextExpected: string = "null, since the file is binary";
   public static readonly mergedTextExpected: string = "a text exactly when both ours and theirs are texts";
   public static readonly reusedExpected: string = "false, since there is no merged text";
+  public static readonly editedExpected: string = "false, since there is no merged text or it is a reused resolution";
   public static readonly resolutionTextExpected: string = "a text exactly when the resolution is Text";
   public static readonly stagedField: string = "staged";
   public static readonly originalField: string = "original";

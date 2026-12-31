@@ -108,7 +108,8 @@ describe("ConflictReader", () => {
       oursCommit: main,
       theirsCommit: side,
       binary: false,
-      reused: false
+      reused: false,
+      edited: false
     });
   });
 
@@ -189,6 +190,28 @@ describe("ConflictReader", () => {
     const conflict = await readAsync("a.txt");
 
     assert.deepEqual([conflict["merged"], conflict["reused"], conflict["base"], conflict["binary"]], [text, false, "one\ntwo\nthree\n", false]);
+  });
+
+  test("shows each side as the file on disk has it once it was changed by hand, so each conflict is found in them, and git's sides while its markers don't pair up", async () => {
+    await conflictAsync(["merge", "--quiet", "side"]);
+    await repository.writeAsync("a.txt", "zero\none\n<<<<<<< HEAD\nmain, edited\n=======\nside\n>>>>>>> side\nthree\n");
+    const edited = await readAsync("a.txt");
+    await repository.writeAsync("a.txt", "one\n<<<<<<< HEAD\nmain\nthree\n");
+    const unpaired = await readAsync("a.txt");
+
+    assert.deepEqual([edited["edited"], edited["ours"], edited["theirs"]], [true, "zero\none\nmain, edited\nthree\n", "zero\none\nside\nthree\n"]);
+    assert.deepEqual([unpaired["edited"], unpaired["ours"], unpaired["theirs"]], [false, "one\nmain\nthree\n", "one\nside\nthree\n"]);
+  });
+
+  test.each(["diff3", "zdiff3"])("takes the file on disk as the merge when only a conflict's base was changed by hand, in the %s style", async style => {
+    await conflictAsync(["-c", `merge.conflictStyle=${style}`, "merge", "--quiet", "side"]);
+    const text = (await readFile(path.join(repository.folder, "a.txt"), "utf8")).replace("two\n", "two, edited\n");
+    await repository.writeAsync("a.txt", text);
+
+    const conflict = await readAsync("a.txt");
+
+    assert.ok(text.includes("two, edited"));
+    assert.deepEqual([conflict["merged"], conflict["edited"]], [text, true]);
   });
 
   test.each(["merge", "diff3", "zdiff3"])("keeps the merge with each conflict's base while the file on disk is as git wrote it, in the %s style and with CRLF line ends", async style => {
