@@ -202,6 +202,8 @@ export class Resources {
   public static readonly requestsPerRead: number = 1 + Resources.apiRedirects;
   public static readonly checksKeyLength: number = 12;
   public static readonly seenEvents: number = 150;
+  // A place keeps results from before it began, so that a status set again doesn't make them new, only while it keeps fewer than this many in all.
+  public static readonly seenOldResults: number = 500;
   public static readonly repositoryIdField: string = "repositoryId";
   public static readonly accountIdField: string = "accountId";
   public static readonly signedInUserPath: string = "/user";

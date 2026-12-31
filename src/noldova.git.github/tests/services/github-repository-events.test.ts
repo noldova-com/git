@@ -605,6 +605,47 @@ describe("GitHubRepositoryEvents", () => {
     }
   });
 
+  it("answers no result from before the first read once a status is set again or added, but the first one of a commit that waited then", async () => {
+    const before = "2026-12-28T09:50:00.000Z";
+    const run = (conclusion: string): Row => checks(check(1, conclusion, before));
+    const set = (state: string, setAt: string): Row => ChecksAnswer.statuses(ChecksAnswer.status(1, state, setAt));
+    const { ChecksPassed, ChecksFailed } = RepositoryEventKind;
+    for (const [kind, runs, status, later, expected] of [
+      [ChecksPassed, run("success"), ChecksAnswer.statuses(), "success", []], [ChecksPassed, run("success"), set("success", before), "success", []],
+      [ChecksPassed, checks(), set("success", before), "success", []], [ChecksPassed, run("success"), set("pending", before), "success", [1]],
+      [ChecksFailed, run("failure"), set("failure", before), "failure", []], [ChecksFailed, checks(), set("failure", before), "failure", []],
+      [ChecksFailed, run("failure"), ChecksAnswer.statuses(), "error", []], [ChecksFailed, checks(), set("pending", before), "failure", [1]],
+      [ChecksFailed, run("success"), set("success", before), "failure", [1]]
+    ] as const) {
+      vi.setSystemTime(Date.parse(at(0)));
+      const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": runs, "/commits/c1/status": status });
+      const [first, since] = await rig.nextAsync(kind, await rig.startAsync(kind));
+      rig.answers.set("/commits/c1/status", set(later, at(20)));
+
+      assert.deepEqual([first, (await rig.nextAsync(kind, since))[0]], [[], expected], JSON.stringify([kind, runs, status]));
+    }
+  });
+
+  it("keeps results from before the first read only while its place holds under 500", async () => {
+    const [passedBefore, later] = ["2026-12-28T09:50:00.000Z", ChecksAnswer.statuses(ChecksAnswer.status(1, "success", at(20)))];
+    const rig = new Rig({ "/pulls": count(501).map(t => pull(t)), ...passed(count(501), passedBefore) });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const readAllAsync = async (): Promise<readonly number[]> => {
+      const answered: number[] = [];
+      for (let read = 0; read < 10; read++) {
+        const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+        answered.push(...numbers);
+        since = until;
+      }
+      return answered;
+    };
+    const first = await readAllAsync();
+    for (const number of count(501))
+      rig.answers.set(`/commits/c${number}/status`, later);
+
+    assert.deepEqual([first, await readAllAsync()], [[], [501]]);
+  });
+
   it("answers no result while GitHub doesn't show all the commit statuses it counts, and answers it once it does", async () => {
     const all = count(150).map(t => ChecksAnswer.status(t, "success", at(10)));
     const whole = ChecksAnswer.pageOf("statuses", all);

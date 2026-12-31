@@ -132,7 +132,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       return null;
     const news: readonly FoundEvent[] = [...new Map(found.events.filter(t => mark.isNew(t)).map(t => [t.key, t])).values()].toSorted((a, b) => a.happenedAt - b.happenedAt);
     const batch: readonly FoundEvent[] = GitHubRepositoryEvents.batchOf(news, requests.readsLeft);
-    const next: EventMark = isAboutChecks ? mark.afterChecks(batch, found.page, found.readTo, found.reopened) : mark.afterItems(batch, news[batch.length]?.happenedAt ?? null);
+    const next: EventMark = isAboutChecks ? mark.afterChecks(batch, kind, found) : mark.afterItems(batch, news[batch.length]?.happenedAt ?? null);
     const until: string = next.toText();
     if (until.length > HostRepositoryEvents.maximumUntilLength)
       return await startAsync(RepositoryEventsRestart.PlaceTooLong);
@@ -217,7 +217,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   private async checksAsync(requests: EventRequests, kind: RepositoryEventKind, mark: EventMark): Promise<FoundEvents> {
     const news: FoundEvent[] = [];
-    const reopened: string[] = [];
+    const commits: CommitChecks[] = [];
     let { page, readTo }: EventMark = mark;
     while (GitHubRepositoryEvents.hasRoom(requests, news)) {
       const answer: JsonReader | null = await requests.readAsync(Resources.formatPagePath(Resources.eventPullsPath, page));
@@ -234,7 +234,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
           return new FoundEvents([], EventsEnd.Missing);
         const whole: readonly CommitChecks[] = read.filter(t => !Object.isNull(t));
         news.push(...whole.map(t => t.result).filter(t => !Object.isNull(t)).filter(t => t.kind === kind && mark.isNew(t)));
-        reopened.push(...whole.filter(t => t.reopens(kind)).map(t => t.key));
+        commits.push(...whole);
         next += group.length;
         for (const [number] of group)
           readTo = number;
@@ -242,11 +242,11 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       if (next < unread.length)
         break;
       if (rows.length < Resources.eventsPageSize)
-        return new FoundEvents(news, EventsEnd.Reached, 0, 1, 0, reopened);
+        return new FoundEvents(news, EventsEnd.Reached, 0, 1, 0, commits);
       page++;
       readTo = 0;
     }
-    return new FoundEvents(news, EventsEnd.Reached, 0, page, readTo, reopened);
+    return new FoundEvents(news, EventsEnd.Reached, 0, page, readTo, commits);
   }
 
   // The checks of the pull request's newest commit, or null while a check run waits or runs, or GitHub doesn't give them in full.

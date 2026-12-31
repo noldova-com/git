@@ -8,9 +8,11 @@
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import type { RepositoryEventKind } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
 import type { FoundEvent } from "./found-event.ts";
+import type { FoundEvents } from "./found-events.ts";
 
 export class EventMark {
   public readonly repositoryId: number;
@@ -70,10 +72,14 @@ export class EventMark {
     return new EventMark(this.repositoryId, this.accountId, from, new Map([...seen].filter(t => t[1] >= from)));
   }
 
-  public afterChecks(events: readonly FoundEvent[], page: number, readTo: number, reopened: readonly string[]): EventMark {
-    const answered: ReadonlySet<string> = new Set(events.map(t => t.key));
-    return new EventMark(this.repositoryId, this.accountId, this.from, this.seenWith(events), page, readTo,
-      new Set([...this.reopened, ...reopened].filter(t => !answered.has(t))));
+  // Keeps the results from before this place began as seen too, though they are never answered.
+  public afterChecks(answered: readonly FoundEvent[], kind: RepositoryEventKind, found: FoundEvents): EventMark {
+    const old: readonly FoundEvent[] = found.commits.map(t => t.result).filter(t => !Object.isNull(t))
+      .filter(t => t.kind === kind && t.happenedAt < this.from && !this.seen.has(t.key)).slice(0, Math.max(0, Resources.seenOldResults - this.seen.size));
+    const keys: ReadonlySet<string> = new Set(answered.map(t => t.key));
+    const reopened: readonly string[] = found.commits.filter(t => t.reopens(kind)).map(t => t.key);
+    return new EventMark(this.repositoryId, this.accountId, this.from, this.seenWith([...old, ...answered]), found.page, found.readTo,
+      new Set([...this.reopened, ...reopened].filter(t => !keys.has(t))));
   }
 
   public toText(): string {
