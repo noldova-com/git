@@ -217,12 +217,12 @@ describe("UnstageWriter", () => {
     await repository.stageQuotedAsync("a.txt/late", "late\n");
     const [folders, whole] = await readAsync();
     const cut = new GitStatus(whole.branch, whole.head, whole.upstream, whole.entries.filter(t => t.path === "a.txt"), true, whole.fingerprint, null, null);
-    const before = await repository.runGitAsync(["ls-files", "--stage"]);
+    const before = await repository.readIndexAsync();
 
     for (const [at, status] of [read, [folders, cut]] as const)
       await assert.rejects(new UnstageWriter(runner, hooks, ["a.txt"]).runAsync(at, status), (error: unknown) => error instanceof FolderTakenException && error.message.includes(" named a.txt, "));
 
-    assert.equal(await repository.runGitAsync(["ls-files", "--stage"]), before);
+    assert.deepEqual(await repository.readIndexAsync(), before);
   });
 
   test("runs no git when the status it was asked from holds nothing staged, so a file staged since stays staged", async () => {

@@ -97,6 +97,13 @@ export class RepositoryFixture {
     await this.runGitAsync(["update-index", "--index-info"], `100644 ${blob}\t"${quotedPath}"\n`);
   }
 
+  // The index's entries, each with its flags, where 20000000 is git add -N's mark, then its mode, id, stage and path.
+  public async readIndexAsync(): Promise<readonly string[]> {
+    const listed = await this.runGitAsync(["ls-files", "--stage", "--debug", "-z"]);
+
+    return Array.from(listed.matchAll(/(\d{6} [0-9a-f]+ \d\t[^\0]+)\0(?: {2}[^\n]*\n)*? {2}size: \d+\tflags: ([0-9a-f]+)\n/gv), ([, entry, flags]) => `${flags} ${entry}`);
+  }
+
   public async runGitAsync(gitArguments: readonly string[], input: string = "", added: Readonly<Record<string, string>> = {}): Promise<string> {
     const running = promisify(execFile)(this.git, [...gitArguments], {
       cwd: this.folder,

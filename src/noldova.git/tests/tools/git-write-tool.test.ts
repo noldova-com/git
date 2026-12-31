@@ -103,6 +103,41 @@ describe("GitWriteTool", () => {
       assert.equal((await indexAsync()).includes("a.txt/new.txt"), !isStaged);
     });
 
+  it("refuses with git_stage an ignored file at a path the index lost or a staged rename left, with a file it could stage, and changes no index entry", async () => {
+    await repository.writeAsync("local.txt", "local\n");
+    await repository.runGitAsync(["add", "local.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "Local"]);
+    await repository.runGitAsync(["rm", "--cached", "--quiet", "local.txt"]);
+    await repository.runGitAsync(["mv", "a.txt", "moved.txt"]);
+    await repository.writeAsync("a.txt", "in the old place\n");
+    await repository.writeAsync(".gitignore", "a.txt\nlocal.txt\n");
+    const before = await repository.readIndexAsync();
+
+    const refused = [await callAsync("git_stage", { paths: [".gitignore", "local.txt"] }), await callAsync("git_stage", { paths: [".gitignore", "a.txt"] })];
+
+    assert.deepEqual(refused.map(t => t instanceof ToolFailure ? t.code : null), [ToolFailureCode.Refused, ToolFailureCode.Refused]);
+    assert.deepEqual(await repository.readIndexAsync(), before);
+  });
+
+  it("refuses with git_unstage a text that two old names, or an old name and a staged file, are shown as, in every spelling, and changes no index entry", async () => {
+    for (const [name, text] of [["a\\377", "one"], ["a\ufffd", "two"], ["d\\377/e", "three"]] as const)
+      await repository.stageQuotedAsync(name, `The whole text of file ${text}.\n`);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "Names"]);
+    await repository.runGitAsync(["read-tree", "--empty"]);
+    for (const [name, text] of [["b", "one"], ["c", "two"], ["f", "three"], ["d\ufffd/e", "four"]] as const)
+      await repository.stageQuotedAsync(name, `The whole text of file ${text}.\n`);
+    const before = await repository.readIndexAsync();
+
+    for (const shared of ["a\ufffd", "./a\ufffd", "d\ufffd/e", "d\ufffd//e", "d\ufffd"]) {
+      const refused = await callAsync("git_unstage", { paths: [shared] });
+      assert.ok(refused instanceof ToolFailure, shared);
+      assert.equal(refused.code, ToolFailureCode.Refused, shared);
+    }
+
+    assert.deepEqual(await repository.readIndexAsync(), before);
+    assert.equal(before.length, 4);
+  });
+
   it("answers a write that ran as done, telling the agent to read the status, when the status after it can't be read", async () => {
     await repository.writeAsync("c.txt", "new\n");
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");

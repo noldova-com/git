@@ -65,9 +65,8 @@ export class PartialWrites {
     return taken;
   }
 
-  // The index's entries, each with its mode, id, stage and path, also those git add -N marked.
   private async entriesAsync(): Promise<readonly string[]> {
-    return (await this.repository.runGitAsync(["ls-files", "--stage", "-z"])).split("\0").slice(0, -1);
+    return await this.repository.readIndexAsync();
   }
 
   private rowsOf(status: GitStatus): readonly StatusEntry[] {
