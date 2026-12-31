@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BranchPullRequest, HostChanges, type HostCheck, HostItem, HostPerson, HostPullRequestBatchEntry, HostReference, type PullRequestReadFailure,
-  ReferenceKind, ReferenceState, RepositoryBranch } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, HostChanges, type HostCheck, HostItem, HostPerson, HostPullRequestBatchEntry, HostReference, PullRequestMergeState,
+  type PullRequestReadFailure, ReferenceKind, ReferenceState, RepositoryBranch } from "@noldova/git.hosting.protocol";
 
 import { FakeGitHub } from "./fake-github.fixture.ts";
 
@@ -39,11 +39,12 @@ export class Graph {
     return { state, authorAssociation, author };
   }
 
-  public static pull(number: number, extra: Fields = {}, commit: Fields = { statusCheckRollup: null }): Fields {
-    return { pullRequest: { number, title: `Pull request ${String(number)}`, url: `https://github.com/octocat/hello-world/pull/${String(number)}`,
+  public static pull(number: number, extra: Fields = {}, commit: Fields = { statusCheckRollup: null }, repository: Fields = {}): Fields {
+    return { isArchived: false, viewerPermission: "WRITE", ...repository, pullRequest: { number, title: `Pull request ${String(number)}`, url: `https://github.com/octocat/hello-world/pull/${String(number)}`,
       state: "OPEN",
       isDraft: false, createdAt: Graph.created, closedAt: null, mergedAt: null, additions: 10, deletions: 3, changedFiles: 2, baseRefName: "main",
       headRefName: "fix-bug", headRefOid: Graph.head, author: Graph.octocat, comments: { totalCount: 1 }, latestOpinionatedReviews: { nodes: [] },
+      mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isMergeQueueEnabled: false,
       commits: { nodes: [{ commit }] }, ...extra } };
   }
 
@@ -54,7 +55,7 @@ export class Graph {
   }
 
   public static answered(number: number, checks: readonly HostCheck[] = []): HostPullRequestBatchEntry {
-    return HostPullRequestBatchEntry.answered(new BranchPullRequest(Graph.item(number), checks));
+    return HostPullRequestBatchEntry.answered(new BranchPullRequest(Graph.item(number), checks, undefined, null, undefined, PullRequestMergeState.Ready));
   }
 
   public static failed(failure: PullRequestReadFailure, until: number | null = null): HostPullRequestBatchEntry {

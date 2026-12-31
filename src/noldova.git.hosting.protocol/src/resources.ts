@@ -29,6 +29,7 @@ export class Resources {
   public static readonly checksExpected: string = "no checks, since there is no pull request";
   public static readonly approvalsExpected: string = "no approvals, since there is no pull request";
   public static readonly reviewDecisionExpected: string = "a review decision exactly for a pull request";
+  public static readonly mergeStateExpected: string = "no merge state, since there is no pull request";
   public static readonly otherBranchExpected: string = "a branch other than the head branch";
   public static readonly commitPattern: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   public static readonly itemKindExpected: string = "PullRequest or Issue, the kinds of an item";
@@ -233,6 +234,7 @@ export class Resources {
   public static readonly pullRequestField: string = "pullRequest";
   public static readonly checksField: string = "checks";
   public static readonly reviewDecisionField: string = "reviewDecision";
+  public static readonly mergeStateField: string = "mergeState";
   public static readonly bodyField: string = "body";
   public static readonly isDraftField: string = "isDraft";
   public static readonly isPrivateField: string = "isPrivate";

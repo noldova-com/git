@@ -450,7 +450,7 @@ export class Resources {
     "pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion permalink } }";
   public static readonly graphBranchSelection: string = "nameWithOwner pullRequests(headRefName: $branch#, first: 100, after: $after#, "
     + "orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { number headRepository { nameWithOwner } } }";
-  public static readonly graphNumberSelection: string = "pullRequest(number: $number#) { ...Read }";
+  public static readonly graphNumberSelection: string = "isArchived viewerPermission pullRequest(number: $number#) { ...Read }";
   public static readonly graphChecksSelection: string = "object(oid: $commit#) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after#) { "
     + `${Resources.graphContextsSelection} } } } }`;
   public static readonly graphItemSelection: string = `${Resources.graphItemField}(number: $number#) { __typename ...ReadIssue ...ReadPull }`;
@@ -459,6 +459,7 @@ export class Resources {
   public static readonly graphItemFragments: string = `fragment ReadIssue on Issue { title url ${Resources.graphIssueStateField}: state stateReason createdAt closedAt `
     + `author { __typename login url } comments { totalCount } } fragment ReadPull on PullRequest { ${Resources.graphPullRequestFields} }`;
   public static readonly graphPullRequestFragment: string = `fragment Read on PullRequest { number ${Resources.graphPullRequestFields} `
+    + "mergeable mergeStateStatus isMergeQueueEnabled "
     + "latestOpinionatedReviews(first: 100) { nodes { state authorAssociation author { login } } } "
     + `commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${Resources.graphContextsSelection} } } } } } }`;
   public static readonly graphRepositoryField: string = "repository";

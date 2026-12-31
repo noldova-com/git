@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 
 import { BranchPullRequest, CheckState, HostChanges, HostCheck, HostingArgumentException, HostingFieldException, HostItem, HostPerson, HostReference,
-  ReferenceKind, ReferenceState, ReviewDecision } from "../../src/api/index.ts";
+  PullRequestMergeState, ReferenceKind, ReferenceState, ReviewDecision } from "../../src/api/index.ts";
 
 const commit: string = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
 const pullRequest: HostItem = new HostItem(new HostReference("git-github", "octocat", "hello-world", 1), ReferenceKind.PullRequest, ReferenceState.Draft,
@@ -95,6 +95,22 @@ describe("BranchPullRequest", () => {
     assert.throws(() => new BranchPullRequest(pullRequest, [], ReviewDecision.Waiting, -1), { name: "HostingArgumentException", parameterName: "approvals" });
     assert.throws(() => BranchPullRequest.fromJson({ pullRequest: null, checks: [], approvals: 0 }), { name: "HostingFieldException", field: "$.approvals" });
     assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], approvals: 1.5 }), { name: "JsonException", path: "$.approvals" });
+  });
+
+  it("carries each merge state of a pull request, none by default, and reads an answer without one as none", () => {
+    const states: readonly PullRequestMergeState[] = [PullRequestMergeState.Ready, PullRequestMergeState.Blocked, PullRequestMergeState.NotKnown];
+    const read = states.map(t => BranchPullRequest.fromJson(new BranchPullRequest(pullRequest, [build], ReviewDecision.Waiting, null, undefined, t).toJson()).mergeState);
+    const { mergeState: unsaid, ...older } = new BranchPullRequest(pullRequest, [build]).toJson();
+
+    assert.deepEqual([read, unsaid, BranchPullRequest.fromJson(older).mergeState, BranchPullRequest.fromJson({ ...older, mergeState: null }).mergeState],
+      [["Ready", "Blocked", "NotKnown"], null, null, null]);
+  });
+
+  it("refuses a merge state without a pull request, or one it doesn't know, naming the merge state", () => {
+    assert.throws(() => new BranchPullRequest(null, [], null, null, undefined, PullRequestMergeState.Ready), { name: "HostingArgumentException",
+      parameterName: "mergeState", message: "The argument mergeState is invalid: expected no merge state, since there is no pull request." });
+    assert.throws(() => BranchPullRequest.fromJson({ pullRequest: null, checks: [], mergeState: "Blocked" }), { name: "HostingFieldException", field: "$.mergeState" });
+    assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], mergeState: "Clean" }), { name: "JsonException", path: "$.mergeState" });
   });
 
   it("refuses a review decision it doesn't know, naming its path", () => {

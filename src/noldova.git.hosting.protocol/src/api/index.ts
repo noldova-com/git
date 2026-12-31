@@ -20,6 +20,7 @@ export { PolicyState } from "../enums/policy-state.ts";
 export { PullRequestActionOutcome } from "../enums/pull-request-action-outcome.ts";
 export { PullRequestAction } from "../enums/pull-request-action.ts";
 export { PullRequestBlock } from "../enums/pull-request-block.ts";
+export { PullRequestMergeState } from "../enums/pull-request-merge-state.ts";
 export { PullRequestReadFailure } from "../enums/pull-request-read-failure.ts";
 export { PullRequestStatus } from "../enums/pull-request-status.ts";
 export { ReferenceKind } from "../enums/reference-kind.ts";

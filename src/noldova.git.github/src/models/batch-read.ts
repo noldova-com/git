@@ -8,17 +8,20 @@
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { BranchPullRequest, HostCheck, type HostItem, HostPullRequestBatchEntry, PullRequestReadFailure, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, HostCheck, type HostItem, HostPullRequestBatchEntry, type PullRequestMergeState, PullRequestReadFailure,
+  ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
 import { CheckRunState } from "./check-run-state.ts";
 import type { GitHubRepository } from "./github-repository.ts";
 import { GraphItem } from "./graph-item.ts";
+import { GraphMerge } from "./graph-merge.ts";
 
 export class BatchRead {
   private readonly checks: HostCheck[] = [];
   private pullRequest: HostItem | null = null;
   private decision: ReviewDecision | null = null;
+  private mergeState: PullRequestMergeState | null = null;
   private entry: HostPullRequestBatchEntry | null = null;
   private pages: number = 0;
 
@@ -35,7 +38,7 @@ export class BatchRead {
   }
 
   public get answer(): HostPullRequestBatchEntry {
-    return this.entry ?? HostPullRequestBatchEntry.answered(new BranchPullRequest(this.pullRequest, this.checks, this.decision));
+    return this.entry ?? HostPullRequestBatchEntry.answered(new BranchPullRequest(this.pullRequest, this.checks, this.decision, null, undefined, this.mergeState));
   }
 
   public get isPending(): boolean {
@@ -68,6 +71,7 @@ export class BatchRead {
     const pull: JsonReader = repository.readObject(Resources.graphPullRequestField);
     this.pullRequest = GraphItem.pullRequestOf(this.repository.referenceOf(pull.readInteger(Resources.numberField)), pull);
     this.decision = BatchRead.decisionOf(pull);
+    this.mergeState = GraphMerge.stateOf(repository, pull);
     this.headCommit = pull.readString(Resources.graphHeadCommitField);
     for (const last of pull.readObject(Resources.commitsField).readObjectArray(Resources.graphNodesField))
       this.takeChecks(last.readObject(Resources.commitField));

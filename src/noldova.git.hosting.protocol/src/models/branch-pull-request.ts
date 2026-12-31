@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { CheckState } from "../enums/check-state.ts";
+import { PullRequestMergeState } from "../enums/pull-request-merge-state.ts";
 import { ReferenceKind } from "../enums/reference-kind.ts";
 import { ReviewDecision } from "../enums/review-decision.ts";
 import { Resources } from "../resources.ts";
@@ -18,8 +19,10 @@ import { HostCheck } from "./host-check.ts";
 import { HostItem } from "./host-item.ts";
 
 export class BranchPullRequest {
-  private static readonly FIELDS: readonly string[] = [Resources.pullRequestField, Resources.checksField, Resources.reviewDecisionField, Resources.approvalsField];
+  private static readonly FIELDS: readonly string[] = [Resources.pullRequestField, Resources.checksField, Resources.reviewDecisionField, Resources.approvalsField,
+    Resources.mergeStateField];
   private static readonly DECISIONS: readonly ReviewDecision[] = Object.values(ReviewDecision);
+  private static readonly MERGE_STATES: readonly PullRequestMergeState[] = Object.values(PullRequestMergeState);
   private static readonly WORST_FIRST: readonly CheckState[] = [CheckState.Failed, CheckState.Running, CheckState.Queued, CheckState.Succeeded,
     CheckState.Neutral];
 
@@ -27,9 +30,11 @@ export class BranchPullRequest {
   public readonly checks: readonly HostCheck[];
   public readonly reviewDecision: ReviewDecision | null;
   public readonly approvals: number | null;
+  public readonly mergeState: PullRequestMergeState | null;
 
   public constructor(pullRequest: HostItem | null, checks: readonly HostCheck[],
-    reviewDecision: ReviewDecision | null = Object.isNull(pullRequest) ? null : ReviewDecision.Waiting, approvals: number | null = null, reader?: JsonReader) {
+    reviewDecision: ReviewDecision | null = Object.isNull(pullRequest) ? null : ReviewDecision.Waiting, approvals: number | null = null, reader?: JsonReader,
+    mergeState: PullRequestMergeState | null = null) {
     if (!Object.isNull(pullRequest) && pullRequest.kind !== ReferenceKind.PullRequest)
       FieldCheck.fail(Resources.pullRequestField, Resources.pullRequestExpected, reader);
     if (Object.isNull(pullRequest) && checks.length > 0)
@@ -38,6 +43,8 @@ export class BranchPullRequest {
       FieldCheck.fail(Resources.reviewDecisionField, Resources.reviewDecisionExpected, reader);
     if (Object.isNull(pullRequest) && !Object.isNull(approvals))
       FieldCheck.fail(Resources.approvalsField, Resources.approvalsExpected, reader);
+    if (Object.isNull(pullRequest) && !Object.isNull(mergeState))
+      FieldCheck.fail(Resources.mergeStateField, Resources.mergeStateExpected, reader);
     if (!Object.isNull(approvals))
       FieldCheck.requireCount(approvals, Resources.approvalsField, reader);
 
@@ -45,6 +52,7 @@ export class BranchPullRequest {
     this.checks = [...checks];
     this.reviewDecision = reviewDecision;
     this.approvals = approvals;
+    this.mergeState = mergeState;
   }
 
   public get checksState(): CheckState | null {
@@ -61,7 +69,8 @@ export class BranchPullRequest {
       reader.hasField(Resources.reviewDecisionField) ? FieldCheck.readNullableMember(reader, Resources.reviewDecisionField, BranchPullRequest.DECISIONS)
         : Object.isNull(pullRequest) ? null : ReviewDecision.Waiting,
       reader.hasField(Resources.approvalsField) ? reader.readNullableInteger(Resources.approvalsField) : null,
-      reader);
+      reader,
+      reader.hasField(Resources.mergeStateField) ? FieldCheck.readNullableMember(reader, Resources.mergeStateField, BranchPullRequest.MERGE_STATES) : null);
   }
 
   public toJson(): JsonObject {
@@ -69,7 +78,8 @@ export class BranchPullRequest {
       [Resources.pullRequestField]: this.pullRequest?.toJson() ?? null,
       [Resources.checksField]: this.checks.map(t => t.toJson()),
       [Resources.reviewDecisionField]: this.reviewDecision,
-      [Resources.approvalsField]: this.approvals
+      [Resources.approvalsField]: this.approvals,
+      [Resources.mergeStateField]: this.mergeState
     };
   }
 }
