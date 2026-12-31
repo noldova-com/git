@@ -7,12 +7,11 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { access, mkdir, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { PermissionDetailKind } from "@noldova/desktop.runtime";
 import { FailureCode, FileState, GitCode, GitNames, type GitJournalEntry, GitStatus, UndoMode } from "@noldova/git.protocol";
@@ -21,6 +20,7 @@ import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts
 import { NoRoomException } from "../../src/exceptions/no-room.exception.ts";
 import { NothingToStashException } from "../../src/exceptions/nothing-to-stash.exception.ts";
 import { StashUnlistedException } from "../../src/exceptions/stash-unlisted.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
@@ -83,14 +83,14 @@ class StashRepository {
   }
 
   public async stashAsync(message: string | null, includeUntracked: boolean): Promise<GitJournalEntry> {
-    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashWriter(this.runner, message, includeUntracked), null);
+    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashWriter(this.runner, this.statuses, message, includeUntracked), null);
     const entry: GitJournalEntry | undefined = this.journal.read(this.folders.commonGitFolder).entries.at(-1);
     assert.ok(!Object.isUndefined(entry));
     return entry;
   }
 
   public async stashDirectlyAsync(): Promise<void> {
-    await new StashWriter(this.runner, null, true).runAsync(this.folders, await this.statuses.readAsync(this.folders));
+    await new StashWriter(this.runner, this.statuses, null, true).runAsync(this.folders, await this.statuses.readAsync(this.folders));
   }
 
   public async undoAsync(entry: GitJournalEntry): Promise<void> {
@@ -182,7 +182,7 @@ describe("StashWriter", () => {
     assert.deepEqual([await stashes.statusAsync(), (await stashes.stashListAsync()).length, untracked.method, untracked.undo, untracked.checkpoint, untracked.paths,
       tracked.undo],
       ["", 2, GitNames.stashMethod, UndoMode.Stash, await stashes.stashIdAsync(), [], UndoMode.Stash]);
-    assert.equal(await new StashWriter(runner, null, false).requestAsync(), null);
+    assert.equal(await new StashWriter(runner, statuses, null, false).requestAsync(), null);
   });
 
   test("refuses a folder without changes, or with only untracked files while they are left out, without running git stash", async () => {
@@ -283,23 +283,38 @@ describe("StashWriter", () => {
     const status = await statuses.readAsync(folders);
     const cut = new GitStatus(status.branch, status.head, status.upstream, status.entries, true, status.fingerprint, status.operation, status.remote);
 
-    assert.throws(() => new StashWriter(runner, null, true).refuse(cut), (error: unknown) => error instanceof StashUnlistedException && error.code === FailureCode.Refused);
+    assert.throws(() => new StashWriter(runner, statuses, null, true).refuse(cut), (error: unknown) => error instanceof StashUnlistedException && error.code === FailureCode.Refused);
   });
 
-  test("checks for room right before git stashes, so a folder that took a file's place while the last stash is read refuses it", async () => {
+  test.each<[string, string[], string]>([
+    ["a folder with new work took a changed file's place", [], "a.txt/new.txt"], ["a file that hadn't changed is renamed", ["mv", "b.txt", "c.txt"], "b.txt"],
+    ["a changed file is taken out of the index", ["rm", "--quiet", "--cached", "a.txt"], "a.txt"], ["a new file is staged", ["add", "new.txt"], "new.txt"]
+  ])("starts no stash when %s while the last stash is read", async (_case, change, file) => {
+    await repository.writeAsync("b.txt", "b\n");
+    await repository.runGitAsync(["add", "b.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Another file"]);
     await repository.writeAsync("a.txt", "edited\n");
+    await repository.writeAsync("new.txt", "new\n");
+    const status = await statuses.readAsync(folders);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
-    scripted.finishing = command => {
-      if (!command.includes("refs/stash"))
-        return;
-      rmSync(path.join(repository.folder, "a.txt"));
-      mkdirSync(path.join(repository.folder, "a.txt"));
-      writeFileSync(path.join(repository.folder, "a.txt", "new.txt"), "work\n");
-    };
+    const commands: string[] = [];
+    scripted.starting = command => commands.push(command);
+    vi.spyOn(scripted, "runAsync").mockImplementationOnce(async run => {
+      if (change.length > 0)
+        await repository.runGitAsync(change);
+      else {
+        await rm(path.join(repository.folder, "a.txt"));
+        await mkdir(path.join(repository.folder, "a.txt"));
+      }
+      if (file !== "new.txt")
+        await repository.writeAsync(file, "work\n");
+      return await runner.runAsync(run);
+    });
 
-    await assert.rejects(new StashWriter(scripted, null, false).runAsync(folders, await statuses.readAsync(folders)), NoRoomException);
+    await assert.rejects(new StashWriter(scripted, statuses, null, false).runAsync(folders, status), StatusMovedException);
 
-    assert.deepEqual([await readFile(path.join(repository.folder, "a.txt", "new.txt"), "utf8"), await stashes.stashListAsync()], ["work\n", []]);
+    assert.deepEqual([commands.filter(t => t.includes("stash push")), await stashes.stashListAsync(), await readFile(path.join(repository.folder, file), "utf8")],
+      [[], [], file === "new.txt" ? "new\n" : "work\n"]);
   });
 
   test("goes over the changes a fixed number of times, however many there are", async () => {
@@ -316,7 +331,9 @@ describe("StashWriter", () => {
     scripted.failing = "stash push";
     const many = new GitStatus(status.branch, status.head, status.upstream, entries, false, status.fingerprint, status.operation, status.remote);
 
-    await assert.rejects(new StashWriter(scripted, null, false).runAsync(folders, many), GitFailedException);
+    vi.spyOn(statuses, "readUncountedAsync").mockResolvedValueOnce(many);
+
+    await assert.rejects(new StashWriter(scripted, statuses, null, false).runAsync(folders, many), GitFailedException);
 
     assert.ok(reads < count * 10, `${reads} reads`);
   });

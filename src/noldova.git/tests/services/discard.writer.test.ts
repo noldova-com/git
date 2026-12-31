@@ -434,6 +434,15 @@ describe("DiscardWriter", () => {
     assert.deepEqual([await git.contentAsync("dir/a\ufffdb.txt"), await git.contentAsync("a.txt")], ["new\n", "changed\n"]);
   });
 
+  test("leaves every file of a status that says nothing of how the files were as it was read", async () => {
+    await repository.writeAsync("a.txt", "edited\n");
+    const { folders, status } = await git.readAsync();
+
+    await assert.rejects(new DiscardWriter(runner, ["a.txt"], none, unlogged).runAsync(folders, DiscardRepository.withEntries(status, status.entries)), DiscardChangedException);
+
+    assert.equal(await git.contentAsync("a.txt"), "edited\n");
+  });
+
   test("fails with git's output when git can't discard, for a tracked and an untracked path", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await git.readAsync();

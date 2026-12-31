@@ -376,15 +376,17 @@ describe("DiscardWriter, checking again right before it changes files", () => {
     assert.deepEqual([left.map(t => folder.read(t)), folder.read("b.txt"), folder.read("other.txt"), folder.entry?.paths], [left.map(() => "edited\n"), "b\n", null, done]);
   });
 
-  test("leaves a file that git add -N marked once it is staged, and discards one that still is only marked", async () => {
+  test("leaves a file that git add -N marked once it is staged, also while it is empty, and discards one that still is only marked", async () => {
     await folder.writeAsync("marked.txt", "new\n");
     await folder.writeAsync("staged.txt", "new\n");
-    await repository.runGitAsync(["add", "--intent-to-add", "marked.txt", "staged.txt"]);
+    await folder.writeAsync("empty.txt", "");
+    await repository.runGitAsync(["add", "--intent-to-add", "marked.txt", "staged.txt", "empty.txt"]);
     folder.checkpoints.onCapture = async () => {
-      await repository.runGitAsync(["add", "staged.txt"]);
+      await repository.runGitAsync(["add", "staged.txt", "empty.txt"]);
     };
 
-    assert.equal(await folder.discardAsync(["marked.txt", "staged.txt"], true), "Changed since the discard began, so left as it is: staged.txt. 1 other file was discarded.");
+    assert.equal(await folder.discardAsync(["empty.txt", "marked.txt", "staged.txt"], true),
+      "Changed since the discard began, so left as they are: empty.txt, staged.txt. 1 other file was discarded.");
 
     assert.deepEqual([folder.read("staged.txt"), folder.entry?.paths], ["new\n", ["marked.txt"]]);
   });
