@@ -190,10 +190,12 @@ describe("DiscardWriter, checking again right before it changes files", () => {
   test("refuses to put a folder's file back through a link that took the folder's place", async () => {
     await rename(folder.pathOf("docs"), folder.pathOf("moved"));
     await symlink(folder.pathOf("moved"), folder.pathOf("docs"), "junction");
+    // Git follows a Windows junction as a folder, so there only an edit makes the file a change.
+    await folder.writeAsync("moved/a.txt", "work\n");
 
     assert.equal(await folder.discardAsync(["docs/a.txt"]), noRoom("docs/a.txt", "docs"));
 
-    assert.equal(folder.read("docs/a.txt"), "docs\n");
+    assert.equal(folder.read("docs/a.txt"), "work\n");
   });
 
   test.each([["by their paths", ["notes", "notes/new.txt", "docs", "docs/a.txt"]], ["with every change", []]])(
