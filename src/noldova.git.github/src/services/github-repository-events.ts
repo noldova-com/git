@@ -19,6 +19,7 @@ import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.ex
 import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
 import type { AccountChoice } from "../models/account-choice.ts";
 import { CheckRunState } from "../models/check-run-state.ts";
+import { CommitChecks } from "../models/commit-checks.ts";
 import { CommitStatusState } from "../models/commit-status-state.ts";
 import { EventActor } from "../models/event-actor.ts";
 import { EventMark } from "../models/event-mark.ts";
@@ -131,7 +132,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       return null;
     const news: readonly FoundEvent[] = [...new Map(found.events.filter(t => mark.isNew(t)).map(t => [t.key, t])).values()].toSorted((a, b) => a.happenedAt - b.happenedAt);
     const batch: readonly FoundEvent[] = GitHubRepositoryEvents.batchOf(news, requests.readsLeft);
-    const next: EventMark = isAboutChecks ? mark.afterChecks(batch, found.page, found.readTo) : mark.afterItems(batch, news[batch.length]?.happenedAt ?? null);
+    const next: EventMark = isAboutChecks ? mark.afterChecks(batch, found.page, found.readTo, found.reopened) : mark.afterItems(batch, news[batch.length]?.happenedAt ?? null);
     const until: string = next.toText();
     if (until.length > HostRepositoryEvents.maximumUntilLength)
       return await startAsync(RepositoryEventsRestart.PlaceTooLong);
@@ -216,6 +217,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   private async checksAsync(requests: EventRequests, kind: RepositoryEventKind, mark: EventMark): Promise<FoundEvents> {
     const news: FoundEvent[] = [];
+    const reopened: string[] = [];
     let { page, readTo }: EventMark = mark;
     while (GitHubRepositoryEvents.hasRoom(requests, news)) {
       const answer: JsonReader | null = await requests.readAsync(Resources.formatPagePath(Resources.eventPullsPath, page));
@@ -227,10 +229,12 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       let next: number = 0;
       while (next < unread.length && GitHubRepositoryEvents.hasRoom(requests, news)) {
         const group: readonly (readonly [number, JsonReader])[] = unread.slice(next, next + Resources.listTurns);
-        const ended: readonly (FoundEvent | null)[] = await Promise.all(group.map(t => this.endedAsync(requests, t[0], t[1])));
+        const read: readonly (CommitChecks | null)[] = await Promise.all(group.map(t => this.commitChecksAsync(requests, t[0], t[1])));
         if (requests.isCut)
           return new FoundEvents([], EventsEnd.Missing);
-        news.push(...ended.filter(t => !Object.isNull(t)).filter(t => t.kind === kind && mark.isNew(t)));
+        const whole: readonly CommitChecks[] = read.filter(t => !Object.isNull(t));
+        news.push(...whole.map(t => t.result).filter(t => !Object.isNull(t)).filter(t => t.kind === kind && mark.isNew(t)));
+        reopened.push(...whole.filter(t => t.reopens(kind)).map(t => t.key));
         next += group.length;
         for (const [number] of group)
           readTo = number;
@@ -238,21 +242,24 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       if (next < unread.length)
         break;
       if (rows.length < Resources.eventsPageSize)
-        return new FoundEvents(news, EventsEnd.Reached);
+        return new FoundEvents(news, EventsEnd.Reached, 0, 1, 0, reopened);
       page++;
       readTo = 0;
     }
-    return new FoundEvents(news, EventsEnd.Reached, 0, page, readTo);
+    return new FoundEvents(news, EventsEnd.Reached, 0, page, readTo, reopened);
   }
 
-  private async endedAsync(requests: EventRequests, number: number, pull: JsonReader): Promise<FoundEvent | null> {
+  // The checks of the pull request's newest commit, or null while GitHub doesn't give them in full.
+  private async commitChecksAsync(requests: EventRequests, number: number, pull: JsonReader): Promise<CommitChecks | null> {
     const commit: string = GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
     const runs: WholeList | null = await this.wholeAsync(requests, Resources.checkRunsField, Resources.eventPages, t => Resources.formatCheckRunsPath(commit, t));
-    if (Object.isNull(runs) || GitHubApi.read(() => runs.rows.map(CheckRunState.of)).some(t => GitHubRepositoryEvents.isWaiting(t)))
+    if (Object.isNull(runs))
       return null;
+    if (GitHubApi.read(() => runs.rows.map(CheckRunState.of)).some(t => GitHubRepositoryEvents.isWaiting(t)))
+      return new CommitChecks(Resources.formatChecksKey(number, commit), null, true);
     const statuses: WholeList | null = await this.wholeAsync(requests, Resources.statusesField, Resources.eventCheckPages - runs.pages,
       t => Resources.formatCommitStatusPath(commit, t));
-    return Object.isNull(statuses) ? null : GitHubApi.read(() => GitHubRepositoryEvents.endedOf(number, commit, pull, runs.rows, statuses.rows));
+    return Object.isNull(statuses) ? null : GitHubApi.read(() => GitHubRepositoryEvents.checksOf(number, commit, pull, runs.rows, statuses.rows));
   }
 
   // Every row of a commit's list, or null while GitHub doesn't give as many as it counts, or counts other ones on another page.
@@ -407,17 +414,22 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       Resources.pullUrlPattern.test(url), Date.parse(comment.readString(Resources.createdAtField)), EventActor.userOf(comment), null, null);
   }
 
-  private static endedOf(number: number, commit: string, pull: JsonReader, runs: readonly JsonReader[], statuses: readonly JsonReader[]): FoundEvent | null {
+  private static checksOf(number: number, commit: string, pull: JsonReader, runs: readonly JsonReader[], statuses: readonly JsonReader[]): CommitChecks {
+    const key: string = Resources.formatChecksKey(number, commit);
     const states: readonly CheckState[] = [...runs.map(CheckRunState.of), ...statuses.map(CommitStatusState.of)];
     const isFailed: boolean = states.includes(CheckState.Failed);
-    if (states.some(t => GitHubRepositoryEvents.isWaiting(t)) || !isFailed && !states.includes(CheckState.Succeeded))
-      return null;
-    const finishedAt: number = Math.max(...runs.map(t => Date.parse(t.readString(Resources.completedAtField))),
-      ...statuses.map(t => Date.parse(t.readString(Resources.updatedAtField))));
+    const isWaiting: boolean = states.some(t => GitHubRepositoryEvents.isWaiting(t));
+    if (isWaiting || !isFailed && !states.includes(CheckState.Succeeded))
+      return new CommitChecks(key, null, isWaiting);
+    const setAt = (rows: readonly JsonReader[]): readonly number[] => rows.map(t => Date.parse(t.readString(Resources.updatedAtField)));
+    // A service may set a successful status again, or a first one late, without any check having run again.
+    const renewedAt: number = Math.max(0, ...runs.map(t => Date.parse(t.readString(Resources.completedAtField))),
+      ...setAt(statuses.filter(t => CommitStatusState.of(t) === CheckState.Failed)));
+    const finishedAt: number = Math.max(renewedAt, ...setAt(statuses));
     const opener: EventActor | null = EventActor.userOf(pull);
-    return new FoundEvent(isFailed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed,
+    return new CommitChecks(key, new FoundEvent(isFailed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed,
       Resources.formatChecksEventId(number, commit, finishedAt), number, true, finishedAt, opener, opener,
-      GitHubRepositoryEvents.headRepositoryOf(pull), Resources.formatChecksKey(number, commit));
+      GitHubRepositoryEvents.headRepositoryOf(pull), key, renewedAt), false);
   }
 
   private static isWaiting(state: CheckState): boolean {

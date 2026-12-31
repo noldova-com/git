@@ -213,6 +213,7 @@ export class Resources {
   public static readonly pageField: string = "page";
   public static readonly readToField: string = "readTo";
   public static readonly seenField: string = "seen";
+  public static readonly isReopenedField: string = "isReopened";
   public static readonly atField: string = "at";
   public static readonly newestIssuesPath: string = `issues?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
   public static readonly newestPullsPath: string = `pulls?state=all&sort=created&direction=desc&per_page=${Resources.eventsPageSize}`;
