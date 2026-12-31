@@ -48,7 +48,7 @@ export class GitConflict {
 
   public constructor(path: string, kind: ConflictKind, operation: OperationKind | null, base: string | null, ours: string | null, theirs: string | null,
     merged: string | null, oursLabel: string, theirsLabel: string, oursCommit: string | null, theirsCommit: string | null, binary: boolean, reused: boolean,
-    edited: boolean = false, reader?: JsonReader) {
+    reader?: JsonReader, edited: boolean = false) {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     const sides = GitConflict.STAGES[kind];
     GitConflict.requireSide(base, sides.base, binary, Resources.baseField, reader);
@@ -98,8 +98,8 @@ export class GitConflict {
       GitConflict.readCommit(reader, Resources.theirsCommitField),
       reader.readBoolean(Resources.binaryField),
       reader.readBoolean(Resources.reusedField),
-      reader.hasField(Resources.editedField) && reader.readBoolean(Resources.editedField),
-      reader);
+      reader,
+      reader.hasField(Resources.editedField) && reader.readBoolean(Resources.editedField));
   }
 
   public toJson(): JsonObject {

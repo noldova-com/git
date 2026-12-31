@@ -789,7 +789,7 @@ describe("GitConflictsComponent", () => {
   ])("holds Mark resolved while the result keeps %s without a conflict around it, naming its line, until it is one no more", async (_, text, line) => {
     const screen: Screen = Screen.render({
       "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(),
-      "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", text, text, text, "main", "feature", null, null, false, false, true).toJson()
+      "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", text, text, text, "main", "feature", null, null, false, false, undefined, true).toJson()
     });
     const note: string = `Line ${line} is still a conflict marker: remove it to mark the file resolved`;
     await Wait.until(() => screen.texts(".result .label").includes(note));
@@ -805,7 +805,7 @@ describe("GitConflictsComponent", () => {
     const screen: Screen = Screen.render({
       "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(),
       "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "same\nkept\nsame\n", "same\nkept\ntheirs\n",
-        "same\nkept\n<<<<<<< main\nsame\n=======\ntheirs\n>>>>>>> feature\n", "main", "feature", null, null, false, false, true).toJson()
+        "same\nkept\n<<<<<<< main\nsame\n=======\ntheirs\n>>>>>>> feature\n", "main", "feature", null, null, false, false, undefined, true).toJson()
     });
     await Wait.until(() => screen.takes(0).length === 1 && screen.takes(1).length === 1);
 

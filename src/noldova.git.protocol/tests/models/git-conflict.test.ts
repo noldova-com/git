@@ -58,12 +58,12 @@ describe("GitConflict", () => {
   });
 
   it("says whether the file was changed by hand, which an older runtime leaves out, and refuses it without a merged text or beside a reused resolution", () => {
-    const conflict = new GitConflict("a.ts", ConflictKind.BothModified, null, "b", "o", "t", "m", "o", "t", null, null, false, false, true);
+    const conflict = new GitConflict("a.ts", ConflictKind.BothModified, null, "b", "o", "t", "m", "o", "t", null, null, false, false, undefined, true);
     const { edited: _edited, ...older } = conflict.toJson();
 
     assert.deepEqual([conflict.toJson()["edited"], GitConflict.fromJson(conflict.toJson()).edited, GitConflict.fromJson(older).edited], [true, true, false]);
-    assert.throws(() => new GitConflict("a.ts", ConflictKind.BothModified, null, "b", "o", "t", "m", "o", "t", null, null, false, true, true), { name: "ProtocolFieldException", field: "edited" });
-    assert.throws(() => new GitConflict("a.ts", ConflictKind.BothDeleted, null, "b", null, null, null, "o", "t", null, null, false, false, true),
+    assert.throws(() => new GitConflict("a.ts", ConflictKind.BothModified, null, "b", "o", "t", "m", "o", "t", null, null, false, true, undefined, true), { name: "ProtocolFieldException", field: "edited" });
+    assert.throws(() => new GitConflict("a.ts", ConflictKind.BothDeleted, null, "b", null, null, null, "o", "t", null, null, false, false, undefined, true),
       { name: "ProtocolFieldException", field: "edited" });
   });
 

@@ -90,7 +90,7 @@ export class ConflictReader {
       }
     }
     return new GitConflict(file, kind, operation?.kind ?? null, base, ours, theirs, merged, labels.ours, labels.theirs, labels.oursCommit, labels.theirsCommit,
-      binary, reused, edited);
+      binary, reused, undefined, edited);
   }
 
   private async stagesAsync(top: string, file: string, signal?: AbortSignal): Promise<Map<number, IStage>> {
