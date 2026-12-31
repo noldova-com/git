@@ -420,6 +420,9 @@ export class Resources {
   public static readonly lfsCacheEntries: number = 10_000;
   public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"];
   public static readonly stageIndexArguments: readonly string[] = ["ls-files", "-z", "--stage"];
+  public static readonly indexEntriesArguments: readonly string[] = ["ls-files", "-z", "-v", "--stage"];
+  // The empty file's id, SHA-1 and SHA-256, which the index holds for an empty file and for one `git add -N` marked.
+  public static readonly emptyFileIds: readonly string[] = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
   // Compared as `git status` does, only a file `git add -N` marked is new in the working folder: the index has every other one.
   public static readonly markedFilesArguments: readonly string[] = ["diff-files", "--name-only", "-z", "--diff-filter=A", "--ita-invisible-in-index", "--ignore-submodules=all"];
   public static readonly repositoryItemsLimit: number = 500;
@@ -1415,9 +1418,9 @@ export class Resources {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
   }
 
-  // A file's version in the index as `git ls-files --stage` lists it, by default for a file that isn't in conflict.
+  // A file's entry in the index as `git ls-files -v --stage` lists it, by default for a file that isn't in conflict.
   public static formatIndexVersion(mode: string, id: string, stage: number = 0): string {
-    return `${mode} ${id} ${stage}`;
+    return `${stage === 0 ? "H" : "M"} ${mode} ${id} ${stage}`;
   }
 
   public static formatNoRoom(path: string, blocker: string): string {

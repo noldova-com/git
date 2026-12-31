@@ -391,6 +391,34 @@ describe("DiscardWriter, checking again right before it changes files", () => {
     assert.deepEqual([folder.read("staged.txt"), folder.entry?.paths], ["new\n", ["marked.txt"]]);
   });
 
+  test("leaves a file staged while it was empty once it is only marked by git add -N, and discards one that is still staged", async () => {
+    await folder.writeAsync("marked.txt", "");
+    await folder.writeAsync("staged.txt", "");
+    await repository.runGitAsync(["add", "marked.txt", "staged.txt"]);
+    await folder.writeAsync("marked.txt", "work\n");
+    await folder.writeAsync("staged.txt", "work\n");
+    folder.checkpoints.onCapture = async () => {
+      await repository.runGitAsync(["restore", "--staged", "marked.txt"]);
+      await repository.runGitAsync(["add", "--intent-to-add", "marked.txt"]);
+    };
+
+    assert.equal(await folder.discardAsync(["marked.txt", "staged.txt"], true), "Changed since the discard began, so left as it is: marked.txt. 1 other file was discarded.");
+
+    assert.deepEqual([folder.read("marked.txt"), folder.read("staged.txt"), folder.entry?.paths], ["work\n", "", ["staged.txt"]]);
+  });
+
+  test.each(["--skip-worktree", "--assume-unchanged"])("leaves a file once the index holds it back with %s, and discards the others", async option => {
+    await folder.writeAsync("a.txt", "edited\n");
+    await folder.writeAsync("docs/a.txt", "edited\n");
+    folder.checkpoints.onCapture = async () => {
+      await repository.runGitAsync(["update-index", option, "a.txt"]);
+    };
+
+    assert.equal(await folder.discardAsync(["a.txt", "docs/a.txt"], true), "Changed since the discard began, so left as it is: a.txt. 1 other file was discarded.");
+
+    assert.deepEqual([folder.read("a.txt"), folder.entry?.paths], ["edited\n", ["docs/a.txt"]]);
+  });
+
   test("discards every change beside another repository, which git never removes, without naming it", async () => {
     await repository.runGitAsync(["init", "--quiet", "inner"]);
     await folder.writeAsync("inner/work.txt", "work\n");
@@ -416,7 +444,7 @@ describe("DiscardWriter, checking again right before it changes files", () => {
   test("puts nothing back when the index can't be listed whole", async () => {
     await folder.writeAsync("a.txt", "edited\n");
     folder.checkpoints.onCapture = async () => {
-      folder.runner.truncating = "ls-files -z --stage";
+      folder.runner.truncating = "ls-files -z -v --stage";
     };
 
     await assert.rejects(folder.discardAsync(["a.txt"], true), (error: unknown) => error instanceof GitFailedException && error.command === "ls-files");

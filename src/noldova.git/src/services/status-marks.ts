@@ -71,11 +71,6 @@ export class StatusMarks {
     return StatusMarks.markOf(lstatSync(path.join(top, file), { bigint: true, throwIfNoEntry: false }) ?? null) !== this.marks.get(file);
   }
 
-  // Whether `git add -N` had marked the file, so the index held no version of it.
-  public wasMarked(file: string): boolean {
-    return Object.isNull(this.versions.get(file));
-  }
-
   // Whether the version of the file the index holds now, or none, is another than then.
   public hasOtherVersion(file: string, version: string | null | undefined): boolean {
     return version !== this.versions.get(file);

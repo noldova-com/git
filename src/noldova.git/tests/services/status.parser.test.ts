@@ -126,7 +126,7 @@ describe("StatusParser", () => {
       "? new.txt"
     ), false);
 
-    assert.deepEqual([...status.versions], [["a file.txt", `100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `100644 ${ID} 0`]]);
+    assert.deepEqual([...status.versions], [["a file.txt", `H 100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `H 100644 ${ID} 0`]]);
   });
 
   test("keeps the versions of each stage the index holds of a file in conflict", () => {
@@ -138,7 +138,7 @@ describe("StatusParser", () => {
     ), false);
 
     assert.deepEqual([...status.versions], [
-      ["both files.txt", `100644 ${HEAD} 1\x00100644 ${ID} 2\x00100755 ${other} 3`], ["deleted.txt", `100644 ${HEAD} 1\x00100644 ${other} 3`]
+      ["both files.txt", `M 100644 ${HEAD} 1\0M 100644 ${ID} 2\0M 100755 ${other} 3`], ["deleted.txt", `M 100644 ${HEAD} 1\0M 100644 ${other} 3`]
     ]);
   });
 
