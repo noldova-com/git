@@ -161,17 +161,18 @@ describe("LineCountsReader", () => {
       assert.deepEqual(counts(entries), [[{ added: 0, removed: 0, byteOrderMark: true }, null]]);
     });
 
-    test("counts once more only when a file has both added and removed lines, and reads lines only of one with a single line changed, added or removed", async () => {
+    test("counts once more only when a file has both added and removed lines, and reads lines only of one with a single line changed, or, when it isn't new or deleted, added or removed", async () => {
       const commands: string[] = [];
       runner.starting = command => commands.push(command);
-      const runsFor = async (after: string): Promise<number> => {
+      const runsFor = async (after: string, state: FileState = FileState.Modified): Promise<number> => {
         commands.length = 0;
         await repository.writeAsync("a.txt", after);
-        await reader.countAsync(folders(), [entry("a.txt", FileState.Unmodified, FileState.Modified)], []);
+        await reader.countAsync(folders(), [entry("a.txt", FileState.Unmodified, state)], []);
         return commands.length;
       };
 
       assert.deepEqual([await runsFor("a\nb\nc\n"), await runsFor("a\nb\n"), await runsFor("b\nc\n"), await runsFor("b\n")], [1, 2, 2, 3]);
+      assert.deepEqual([await runsFor("a\nb\n", FileState.Added), await runsFor("", FileState.Deleted)], [1, 1]);
     });
 
     test("starts both counts at once from 1,000 files on, before the first tells whether a second is needed", async () => {
