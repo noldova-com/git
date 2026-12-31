@@ -108,7 +108,7 @@ describe("DiscardWriter, checking again right before it changes files", () => {
   let folder: CheckedFolder;
   const cleanUps: CleanUps = new CleanUps();
   const noRoom = (file: string, blocker: string): string =>
-    `${file} can't be put back: ${blocker} is in its place, and would be lost. Nothing was changed. Move ${blocker} somewhere else first.`;
+    `${file} can't be put back while ${blocker} is in its place. Nothing was changed. Move ${blocker} somewhere else first.`;
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
@@ -159,7 +159,7 @@ describe("DiscardWriter, checking again right before it changes files", () => {
     await rm(folder.pathOf("notes"));
     await repository.runGitAsync(["init", "--quiet", "notes"]);
 
-    assert.match(String(await folder.discardAsync(["notes"])), /^notes can't be put back: notes\/.git\/.+ is in its place/v);
+    assert.match(String(await folder.discardAsync(["notes"])), /^notes can't be put back while notes\/.git\/.+ is in its place/v);
 
     assert.ok(existsSync(folder.pathOf("notes/.git/HEAD")));
   });

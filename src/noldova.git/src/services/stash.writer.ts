@@ -11,6 +11,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import { NothingToStashException } from "../exceptions/nothing-to-stash.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
@@ -18,9 +19,11 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { StatusPaths } from "../models/status-paths.ts";
 import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { WorktreeRoom } from "./worktree-room.ts";
 
 export class StashWriter implements IGitWrite {
   public readonly method: string = GitNames.stashMethod;
@@ -30,6 +33,7 @@ export class StashWriter implements IGitWrite {
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly STASH_ID: GitArguments = new GitArguments(Resources.stashIdArguments);
   private static readonly LEFT_OUT: ReadonlySet<FileState> = new Set([FileState.Untracked, FileState.Ignored]);
+  private static readonly ADDED: ReadonlySet<FileState> = new Set([FileState.Added, FileState.Renamed, FileState.Copied]);
   private readonly runner: ProgramRunner;
   private readonly message: string | null;
   private readonly includeUntracked: boolean;
@@ -49,7 +53,10 @@ export class StashWriter implements IGitWrite {
     return null;
   }
 
+  // Git saves the stash before it puts the files back as HEAD has them, so where one has no room it would stop half-way, with the stash made and the changes still there.
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    for (const [file, blocker] of await new WorktreeRoom(folders.top, this.leavingIn(status)).blockedAsync(StashWriter.putBackIn(status)))
+      throw new NoRoomException(file, blocker);
     const before: string | null = await this.readAsync(folders, StashWriter.STASH_ID, signal);
     const values: string[] = [...Resources.stashPushArguments];
     if (this.includeUntracked)
@@ -62,6 +69,17 @@ export class StashWriter implements IGitWrite {
     if (Object.isNull(id) || id === before || await this.readAsync(folders, new GitArguments(Resources.formatStashBaseArguments(id)), signal) !== status.head)
       throw new NothingToStashException();
     this.checkpoint = new WriteCheckpoint(id, []);
+  }
+
+  // The files the stash takes out of the folder: the ones HEAD doesn't have, and the untracked ones when they are included.
+  private leavingIn(status: GitStatus): ReadonlySet<string> {
+    return new Set(status.entries.filter(t => StashWriter.ADDED.has(t.index) || (this.includeUntracked && t.index === FileState.Untracked)).map(t => t.path));
+  }
+
+  // The files HEAD has that the stash puts back, a staged rename's old one included.
+  private static putBackIn(status: GitStatus): readonly string[] {
+    const kept = status.entries.filter(t => !StashWriter.ADDED.has(t.index) && t.index !== FileState.Untracked && Object.isNull(t.submodule)).map(t => t.path);
+    return [...kept, ...status.entries.flatMap(t => StatusPaths.originalOf(status, t.path) ?? [])];
   }
 
   private takes(entry: StatusEntry): boolean {

@@ -1397,7 +1397,7 @@ export class Resources {
   }
 
   public static formatNoRoom(path: string, blocker: string): string {
-    return `${path} can't be put back: ${blocker} is in its place, and would be lost. Nothing was changed. Move ${blocker} somewhere else first.`;
+    return `${path} can't be put back while ${blocker} is in its place. Nothing was changed. Move ${blocker} somewhere else first.`;
   }
 
   // Names the first of the paths, so the message stays readable however many changed.

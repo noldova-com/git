@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { access, mkdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -17,6 +17,7 @@ import { PermissionDetailKind } from "@noldova/desktop.runtime";
 import { FailureCode, GitCode, GitNames, type GitJournalEntry, UndoMode } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../../src/exceptions/no-room.exception.ts";
 import { NothingToStashException } from "../../src/exceptions/nothing-to-stash.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -189,6 +190,35 @@ describe("StashWriter", () => {
     await assert.rejects(stashes.stashAsync(null, false), refused);
 
     assert.deepEqual([await stashes.stashListAsync(), journal.read(folders.commonGitFolder).entries], [[], []]);
+  });
+
+  test.each([
+    ["a new file left out", "a.txt/new.txt", false, "a.txt/new.txt"], ["an ignored file", "a.txt/kept.log", true, "a.txt/kept.log"]
+  ])("refuses to stash where a folder with %s is in a file's place, before git makes a stash", async (_case, file, includeUntracked, blocker) => {
+    await writeFile(path.join(repository.gitFolder, "info", "exclude"), "*.log\n");
+    await rm(path.join(repository.folder, "a.txt"));
+    await mkdir(path.join(repository.folder, "a.txt"));
+    await repository.writeAsync(file, "work\n");
+    const before = await stashes.statusAsync();
+
+    await assert.rejects(stashes.stashAsync(null, includeUntracked), (error: unknown) => error instanceof NoRoomException && error.code === FailureCode.Refused
+      && error.message === `a.txt can't be put back while ${blocker} is in its place. Nothing was changed. Move ${blocker} somewhere else first.`);
+
+    assert.deepEqual([await stashes.statusAsync(), await stashes.stashListAsync(), journal.read(folders.commonGitFolder).entries], [before, [], []]);
+  });
+
+  test("refuses to stash a staged rename while an ignored folder is in the old file's place, and stashes new files that are in a file's place with it", async () => {
+    await writeFile(path.join(repository.gitFolder, "info", "exclude"), "*.log\n");
+    await repository.runGitAsync(["mv", "a.txt", "b.txt"]);
+    await mkdir(path.join(repository.folder, "a.txt"));
+    await repository.writeAsync("a.txt/kept.log", "ignored\n");
+    await assert.rejects(stashes.stashAsync(null, true), NoRoomException);
+    await rm(path.join(repository.folder, "a.txt", "kept.log"));
+    await repository.writeAsync("a.txt/new.txt", "new\n");
+
+    await stashes.stashAsync(null, true);
+
+    assert.deepEqual([await stashes.statusAsync(), (await stashes.stashListAsync()).length], ["", 1]);
   });
 
   test("refuses a folder whose only change is inside a submodule, and journals nothing and keeps the older stash when git makes no stash", async () => {
