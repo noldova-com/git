@@ -41,7 +41,9 @@ describe("BranchPullRequest", () => {
         { name: "lint", state: "Running", url: null }
       ],
       reviewDecision: "Waiting",
-      approvals: null
+      approvals: null,
+      mergeState: null,
+      reviewsAsked: null
     });
     assert.deepEqual(BranchPullRequest.fromJson(JSON.parse(JSON.stringify(found.toJson()))), found);
   });
@@ -49,7 +51,7 @@ describe("BranchPullRequest", () => {
   it("takes no pull request and no checks for a branch without one, and returns it as JSON that reads back the same", () => {
     const none: BranchPullRequest = new BranchPullRequest(null, []);
 
-    assert.deepEqual(none.toJson(), { pullRequest: null, checks: [], reviewDecision: null, approvals: null });
+    assert.deepEqual(none.toJson(), { pullRequest: null, checks: [], reviewDecision: null, approvals: null, mergeState: null, reviewsAsked: null });
     assert.deepEqual(BranchPullRequest.fromJson(none.toJson()), none);
     assert.equal(none.checksState, null);
   });
