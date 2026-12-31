@@ -17,6 +17,7 @@ import { CaptureOutcome, CaptureResult } from "@noldova/checkpoints.protocol";
 import { FailureCode, FileState, GitNames, GitStatus, StatusEntry, SubmoduleStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
+import { DiscardChangedException } from "../../src/exceptions/discard-changed.exception.ts";
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
@@ -273,7 +274,11 @@ describe("DiscardWriter", () => {
     const checkpoints = new FakeCheckpoints();
     const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints), unlogged);
 
-    await write.runAsync(folders, deleted);
+    // Where the folder finds the other spelling by git's name too, that file is in the deleted one's place, so it stays.
+    if (existsSync(path.join(repository.folder, composed)))
+      await assert.rejects(write.runAsync(folders, deleted), DiscardChangedException);
+    else
+      await write.runAsync(folders, deleted);
 
     assert.deepEqual([checkpoints.captures.map(t => t.paths), checkpoints.held], [[[composed]], []]);
   });
