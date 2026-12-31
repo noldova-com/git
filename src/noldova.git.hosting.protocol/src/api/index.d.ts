@@ -4695,12 +4695,13 @@ export declare const RepositoryEventKind: {
   readonly Commented: "Commented";
 
   /**
-   * Every check of an open pull request's newest commit ended, and none failed.
+   * Every check of an open pull request's newest commit ended, the statuses that services set on the commit included, and none failed.
    */
   readonly ChecksPassed: "ChecksPassed";
 
   /**
-   * Every check of an open pull request's newest commit ended, and at least one failed.
+   * Every check run of an open pull request's newest commit ended, and one of them, or a status that a service set on the commit, failed. Another status may
+   * still be pending.
    */
   readonly ChecksFailed: "ChecksFailed";
 };

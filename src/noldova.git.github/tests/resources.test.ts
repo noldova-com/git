@@ -18,6 +18,11 @@ describe("The GitHub module's Resources", () => {
       ["commits/6dcb09b/check-runs?per_page=100", "commits/6dcb09b/check-runs?per_page=100&page=3"]);
   });
 
+  it("adds the page to a commit status path only after the first page", () => {
+    assert.deepEqual([Resources.formatCommitStatusPath("6dcb09b", 1), Resources.formatCommitStatusPath("6dcb09b", 3)],
+      ["commits/6dcb09b/status?per_page=100", "commits/6dcb09b/status?per_page=100&page=3"]);
+  });
+
   it("adds the page to a pull request's reviews path only after the first page", () => {
     assert.deepEqual([Resources.formatReviewsPath(2, 1), Resources.formatReviewsPath(2, 3)],
       ["pulls/2/reviews?per_page=100", "pulls/2/reviews?per_page=100&page=3"]);

@@ -21,6 +21,7 @@ import { GitHubApi } from "../../src/services/github-api.ts";
 import { GitHubAvatars } from "../../src/services/github-avatars.ts";
 import { GitHubDeviceFlow } from "../../src/services/github-device-flow.ts";
 import { GitHubRepositoryEvents } from "../../src/services/github-repository-events.ts";
+import { ChecksAnswer } from "../fixtures/checks-answer.fixture.ts";
 import { FakeGitHub, FakeToken, KeptSecrets } from "../fixtures/fake-github.fixture.ts";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -193,7 +194,7 @@ class Rig {
       return refusal();
     if (path === "/user")
       return FakeGitHub.json(this.account ?? user(authorization === "Bearer gho_hubot" ? "hubot" : "octocat"), 200, headers);
-    const answer = this.answers.get(path);
+    const answer = this.answers.get(path) ?? (/^\/commits\/[^/]+\/status$/.test(path) ? ChecksAnswer.statuses() : undefined);
     const found = typeof answer === "function" ? answer(new URLSearchParams(query)) : Array.isArray(answer) ? Rig.pageOf(answer, new URLSearchParams(query)) : answer;
     const login = /^\/collaborators\/(.+)\/permission$/.exec(path)?.[1];
     const value = login === undefined || found === undefined ? found : { user: user(login), ...Object(found) };
@@ -523,12 +524,168 @@ describe("GitHubRepositoryEvents", () => {
     assert.equal(rig.asked.filter(t => t === "/commits/c2/check-runs").length, 10);
   });
 
+  it("answers a commit as failed once its check runs have ended and anything failed, and as passed once its commit statuses have ended too, for every mix of them", async () => {
+    const runs: Readonly<Record<string, readonly Row[]>> = { none: [], passed: [check(1, "success", at(10))], skipped: [check(1, "skipped", at(10))], failed: [check(1, "failure", at(10))], running: [check(1, null, null)] };
+    const set: Readonly<Record<string, readonly Row[]>> = { none: [], passed: [ChecksAnswer.status(1, "success", at(20))], failed: [ChecksAnswer.status(1, "success", at(5)), ChecksAnswer.status(2, "failure", at(20))], broken: [ChecksAnswer.status(1, "error", at(20))],
+      pending: [ChecksAnswer.status(1, "success", at(5)), ChecksAnswer.status(2, "pending", at(20))], mixed: [ChecksAnswer.status(1, "failure", at(5)), ChecksAnswer.status(2, "pending", at(20))] };
+    const found: Record<string, string> = {};
+    for (const [run, checkRuns] of Object.entries(runs))
+      for (const [state, commitStatuses] of Object.entries(set)) {
+        const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": checks(...checkRuns), "/commits/c1/status": ChecksAnswer.statuses(...commitStatuses) });
+        const results: string[] = [];
+        for (const kind of [RepositoryEventKind.ChecksPassed, RepositoryEventKind.ChecksFailed]) {
+          vi.setSystemTime(Date.parse(at(0)));
+          const start = await rig.startAsync(kind);
+          results.push(...(await rig.readAsync(kind, start)).rows.map(t => `${kind} ${new Date(t.happenedAt).getUTCMinutes()}`));
+        }
+        found[`${run}, ${state}`] = results.join();
+      }
+
+    assert.deepEqual(found, {
+      "none, none": "", "none, passed": "ChecksPassed 20", "none, failed": "ChecksFailed 20", "none, broken": "ChecksFailed 20", "none, pending": "", "none, mixed": "ChecksFailed 5",
+      "passed, none": "ChecksPassed 10", "passed, passed": "ChecksPassed 20", "passed, failed": "ChecksFailed 20", "passed, broken": "ChecksFailed 20", "passed, pending": "", "passed, mixed": "ChecksFailed 10",
+      "skipped, none": "", "skipped, passed": "ChecksPassed 20", "skipped, failed": "ChecksFailed 20", "skipped, broken": "ChecksFailed 20", "skipped, pending": "", "skipped, mixed": "ChecksFailed 10",
+      "failed, none": "ChecksFailed 10", "failed, passed": "ChecksFailed 10", "failed, failed": "ChecksFailed 20", "failed, broken": "ChecksFailed 20", "failed, pending": "ChecksFailed 10", "failed, mixed": "ChecksFailed 10",
+      "running, none": "", "running, passed": "", "running, failed": "", "running, broken": "", "running, pending": "", "running, mixed": ""
+    });
+  });
+
+  it("answers a commit once although a service sets its status anew, and asks for the statuses only once no check run waits", async () => {
+    const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": checks(check(1, null, null)), "/commits/c1/status": ChecksAnswer.statuses(ChecksAnswer.status(1, "success", at(5))) });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const answered: (readonly number[])[] = [];
+    const asked: number[] = [];
+    const steps: readonly (() => unknown)[] = [() => undefined, () => rig.answers.set("/commits/c1/check-runs", checks(check(1, "success", at(10)))),
+      () => rig.answers.set("/commits/c1/status", ChecksAnswer.statuses(ChecksAnswer.status(2, "pending", at(20)))), () => rig.answers.set("/commits/c1/status", ChecksAnswer.statuses(ChecksAnswer.status(3, "success", at(30)))), () => undefined];
+    for (const step of steps) {
+      step();
+      const next = await rig.readAsync(RepositoryEventKind.ChecksPassed, since);
+      asked.push(rig.asked.filter(t => t === "/commits/c1/status").length);
+      answered.push(next.rows.map(t => t.number));
+      since = next.until ?? "";
+      rig.later();
+    }
+
+    assert.deepEqual([answered, asked], [[[], [1], [], [], []], [0, 1, 1, 1, 1]]);
+  });
+
+  it("answers each result of a commit once, and again only once a check run ran again or the result no longer stood in between", async () => {
+    const run = (conclusion: string | null, minute: number): Readonly<Record<string, Row>> => ({ "/commits/c1/check-runs": checks(check(1, conclusion, conclusion === null ? null : at(minute))) });
+    const set = (state: string, minute: number): Readonly<Record<string, Row>> => ({ "/commits/c1/status": ChecksAnswer.statuses(ChecksAnswer.status(minute, state, at(minute))) });
+    const { ChecksPassed, ChecksFailed } = RepositoryEventKind;
+    const cases: readonly (readonly [RepositoryEventKind, Readonly<Record<string, Row>>, readonly (readonly [Readonly<Record<string, Row>>, boolean])[]])[] = [
+      ...([[ChecksPassed, "success", "failure"], [ChecksFailed, "failure", "success"]] as const).flatMap(([kind, own, other]) => [
+        [kind, run(own, 10), [[set("success", 20), false], [set("success", 30), false]]],
+        [kind, run(own, 10), [[set("pending", 20), false], [{}, false], [set("success", 30), false]]],
+        [kind, run(own, 10), [[run(null, 0), false], [run(own, 30), true], [set("success", 40), false]]],
+        [kind, run(own, 10), [[run(own, 30), true], [{}, false]]],
+        [kind, run(own, 10), [[run(other, 20), false], [run(own, 30), true]]],
+        [kind, set(own, 10), [[set(own, 20), false], [set(other, 30), false], [{}, false], [set(own, 40), true], [set(own, 50), false]]]
+      ] as const),
+      [ChecksPassed, run("success", 10), [[set("failure", 20), false], [set("pending", 30), false], [set("success", 40), true], [set("success", 50), false]]],
+      [ChecksPassed, set("success", 10), [[set("pending", 20), false], [set("success", 30), false]]],
+      [ChecksFailed, run("failure", 10), [[set("pending", 20), false], [set("failure", 30), false], [set("error", 40), false]]],
+      [ChecksFailed, set("failure", 10), [[set("pending", 20), false], [set("failure", 30), true]]],
+      [ChecksFailed, { ...run("success", 10), ...set("failure", 10) }, [[set("success", 20), false], [set("failure", 30), true]]]
+    ];
+    for (const [kind, first, steps] of cases) {
+      vi.setSystemTime(Date.parse(at(0)));
+      const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": checks(), ...first });
+      const answered: (readonly number[])[] = [];
+      let since = await rig.startAsync(kind);
+      for (const [answers] of [[first], ...steps]) {
+        for (const [path, answer] of Object.entries(answers))
+          rig.answers.set(path, answer);
+        const [numbers, until] = await rig.nextAsync(kind, since);
+        answered.push(numbers);
+        since = until;
+      }
+
+      assert.deepEqual(answered, [[1], ...steps.map(t => t[1] ? [1] : [])], JSON.stringify([kind, first, steps]));
+    }
+  });
+
+  it("answers no result from before the first read once a status is set again or added, but the first one of a commit that waited then", async () => {
+    const before = "2026-12-28T09:50:00.000Z";
+    const run = (conclusion: string): Row => checks(check(1, conclusion, before));
+    const set = (state: string, setAt: string): Row => ChecksAnswer.statuses(ChecksAnswer.status(1, state, setAt));
+    const { ChecksPassed, ChecksFailed } = RepositoryEventKind;
+    for (const [kind, runs, status, later, expected] of [
+      [ChecksPassed, run("success"), ChecksAnswer.statuses(), "success", []], [ChecksPassed, run("success"), set("success", before), "success", []],
+      [ChecksPassed, checks(), set("success", before), "success", []], [ChecksPassed, run("success"), set("pending", before), "success", [1]],
+      [ChecksFailed, run("failure"), set("failure", before), "failure", []], [ChecksFailed, checks(), set("failure", before), "failure", []],
+      [ChecksFailed, run("failure"), ChecksAnswer.statuses(), "error", []], [ChecksFailed, checks(), set("pending", before), "failure", [1]],
+      [ChecksFailed, run("success"), set("success", before), "failure", [1]]
+    ] as const) {
+      vi.setSystemTime(Date.parse(at(0)));
+      const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": runs, "/commits/c1/status": status });
+      const [first, since] = await rig.nextAsync(kind, await rig.startAsync(kind));
+      rig.answers.set("/commits/c1/status", set(later, at(20)));
+
+      assert.deepEqual([first, (await rig.nextAsync(kind, since))[0]], [[], expected], JSON.stringify([kind, runs, status]));
+    }
+  });
+
+  it("keeps results from before the first read only while its place holds under 500", async () => {
+    const [passedBefore, later] = ["2026-12-28T09:50:00.000Z", ChecksAnswer.statuses(ChecksAnswer.status(1, "success", at(20)))];
+    const rig = new Rig({ "/pulls": count(501).map(t => pull(t)), ...passed(count(501), passedBefore) });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const readAllAsync = async (): Promise<readonly number[]> => {
+      const answered: number[] = [];
+      for (let read = 0; read < 16; read++) {
+        const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+        answered.push(...numbers);
+        since = until;
+      }
+      return answered;
+    };
+    const first = await readAllAsync();
+    for (const number of count(501))
+      rig.answers.set(`/commits/c${number}/status`, later);
+
+    assert.deepEqual([first, await readAllAsync()], [[], [501]]);
+  });
+
+  it("answers no result while GitHub doesn't show all the commit statuses it counts, and answers it once it does", async () => {
+    const all = count(150).map(t => ChecksAnswer.status(t, "success", at(10)));
+    const whole = ChecksAnswer.pageOf("statuses", all);
+    const partly: readonly (Row | undefined)[] = [undefined, { total_count: 150, statuses: [] }, { total_count: 149, statuses: all.slice(100, 149) }, { total_count: 150, statuses: all.slice(0, 50) },
+      { total_count: 150, statuses: [...all.slice(100), ChecksAnswer.status(151, "success", at(10))] }];
+    for (const next of partly) {
+      vi.setSystemTime(Date.parse(at(0)));
+      const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": checks() });
+      const start = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+      rig.answers.set("/commits/c1/status", query => query.get("page") === "2" ? next : whole(query));
+      const [none, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, start);
+      rig.answers.set("/commits/c1/status", whole);
+
+      assert.deepEqual([none, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, until))[0]], [[], [1]]);
+    }
+  });
+
+  it("reads up to eleven pages of a commit's check runs and statuses together, and stays within its requests with many such commits", async () => {
+    const runs = ChecksAnswer.pageOf("check_runs", count(1000).map(t => check(t, "success", at(10))));
+    const few = ChecksAnswer.pageOf("check_runs", count(100).map(t => check(t, "success", at(10))));
+    const set = (length: number): Answer => ChecksAnswer.pageOf("statuses", count(length).map(t => ChecksAnswer.status(t, "success", at(10))));
+    const rig = new Rig({ "/pulls": count(12).map(t => pull(t)), ...Object.fromEntries(count(12).map(t => [`/commits/c${t}/check-runs`, t === 3 || t === 4 ? few : runs])),
+      ...Object.fromEntries(count(12).map(t => [`/commits/c${t}/status`, set(100)])), "/commits/c2/status": set(101), "/commits/c3/status": set(1000), "/commits/c4/status": set(1001) });
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const answered: number[] = [];
+    for (let read = 0; read < 6; read++) {
+      const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+      answered.push(...numbers);
+      since = until;
+    }
+
+    assert.deepEqual(answered.toSorted((a, b) => a - b), [1, 3, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
   it("asks at most 200 times in a read and five at a time over all reads, and reaches every pull request in the next ones", async () => {
     const rig = new Rig({ "/pulls": count(250).map(t => pull(t)), ...passed(count(250), at(10)) });
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const other = since;
     const answered: number[] = [];
-    for (let read = 0; read < 12; read++) {
+    for (let read = 0; read < 20; read++) {
       const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
       answered.push(...numbers);
       since = until;
@@ -612,7 +769,7 @@ describe("GitHubRepositoryEvents", () => {
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const readAllAsync = async (): Promise<readonly number[]> => {
       const answered: number[] = [];
-      for (let read = 0; read < 8; read++) {
+      for (let read = 0; read < 13; read++) {
         const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
         answered.push(...numbers);
         since = until;
@@ -630,7 +787,7 @@ describe("GitHubRepositoryEvents", () => {
     const rig = new Rig({ "/pulls": count(1001).map(t => pull(t)), ...Object.fromEntries(count(1001).map(t => [`/commits/c${t}/check-runs`, checks()])), ...passed([1001], at(10)) });
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const answered: number[] = [];
-    for (let read = 0; read < 26; read++) {
+    for (let read = 0; read < 62; read++) {
       const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
       answered.push(...numbers);
       since = until;
@@ -644,10 +801,15 @@ describe("GitHubRepositoryEvents", () => {
   it("answers a pull request once that moves to the next page during the read", async () => {
     const rig = new Rig({ "/pulls": query => query.get("page") === "2" ? [pull(95)] : count(100).map(t => pull(t)),
       ...Object.fromEntries(count(100).map(t => [`/commits/c${t}/check-runs`, checks()])), ...passed([95], at(10)) });
-    const start = await rig.startAsync(RepositoryEventKind.ChecksPassed);
-    const [first, between] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, start);
+    let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
+    const answered: (readonly number[])[] = [];
+    for (let read = 0; read < 8; read++) {
+      const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
+      answered.push(numbers);
+      since = until;
+    }
 
-    assert.deepEqual([first, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, between))[0]], [[], [95]]);
+    assert.deepEqual([answered[0], answered.flat()], [[], [95]]);
   });
 
   it("starts over and says so once new results make a full place too long, and goes on from there", async () => {
