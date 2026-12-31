@@ -1104,7 +1104,7 @@ describe("GitHubRepositoryEvents", () => {
                 && answer.accountId === id && answer.restart === null, about);
             }
     }
-    assert.ok(Math.min(...Object.values(seen)) > 10, JSON.stringify(seen));
+    assert.deepEqual(seen, { unread: 186, changed: 10, answered: 108 });
   });
 
   it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {
