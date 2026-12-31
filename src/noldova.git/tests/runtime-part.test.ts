@@ -902,6 +902,8 @@ describe("RuntimePart", () => {
         const folder = repository.folder;
         for (const name of ["dir/b\\377", "dir/b\\376", "dir/b\\375"])
           await repository.stageQuotedAsync(name, "odd\n");
+        // Git's first read of a copied repository records its files' times in the index, which would move the status the calls below are based on.
+        await repository.runGitAsync(["status"]);
         const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only"]);
         const call = { folder, paths: ["dir/b\ufffd", "dir/b\ufffd"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+"] };
 

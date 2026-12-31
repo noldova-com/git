@@ -189,6 +189,6 @@ describe("GitFileGroupComponent's folder rows", () => {
 
     expect(warned).toEqual([GitFixtures.warnedNotice("Discard", Resources.formatDiscardInexact("dir/b\ufffd"))]);
     expect(view.requested("git.discard").map(t => Object(t).basedOn)).toEqual(["f1", "f3"]);
-    expect(document.querySelector("nol-git-discard-dialog")).toBeNull();
+    expect([document.querySelector("nol-git-discard-dialog"), view.context.callsOf("postNotificationAsync").length]).toEqual([null, 1]);
   });
 });
