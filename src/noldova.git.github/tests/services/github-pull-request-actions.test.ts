@@ -47,7 +47,8 @@ const bypass = (value: string | null): Response => FakeGitHub.json({ id: 41, cur
 const classic = (fields: Fields): Fields => ({ requiredStatusCheckContexts: null, requiresConversationResolution: false, requiresLinearHistory: false,
   requiresSignatures: false, viewerCanPush: true, ...fields });
 const blocked = (...parts: readonly Fields[]): Fields => Object.assign({ mergeStateStatus: "BLOCKED" }, ...parts);
-const answerOf = (pull: Fields = {}, repository: Fields = {}): Response => FakeGitHub.json({ data: { repository: {
+const octocat: Fields = { databaseId: 583_231, login: "octocat" };
+const answerOf = (pull: Fields = {}, repository: Fields = {}, viewer: Fields = octocat): Response => FakeGitHub.json({ data: { viewer, repository: {
   isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "SQUASH", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true,
   pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, latestOpinionatedReviews: { nodes: [] }, mergeable: "MERGEABLE",
     mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, reviewThreads: connection([]), statusCheckRollup: null, ...base([]), ...pull },
@@ -99,7 +100,7 @@ describe("GitHubPullRequestActions", () => {
     const rig = Rig.of(answerOf());
 
     assert.deepEqual((await rig.readAsync())?.toJson(), { commitId: head, baseBranch: "main", reviewBlock: null, mergeBlock: null, mergeMethods: ["Squash", "Merge", "Rebase"], unmetRules: [],
-      canSkipRules: false, canClose: true, ownReviewId: null });
+      canSkipRules: false, canClose: true, ownReviewId: null, accountId: "583231", accountLogin: "octocat" });
     const [asked] = rig.github.requests;
     const { variables } = JSON.parse(String(asked?.init.body));
     assert.deepEqual([asked?.url, variables], ["https://api.github.com/graphql", { owner: "octocat", name: "hello-world", number: 7, checks: null, threads: null }]);
@@ -136,6 +137,18 @@ describe("GitHubPullRequestActions", () => {
 
     assert.deepEqual(rules, [["MissingReview", null], ["Other", "approval of the last push"], ["Other", null]]);
     assert.deepEqual(asked, [[false, false, true], [true, true, true]]);
+  });
+
+  it("asks github.com and an Enterprise server for the account in each page's question, and names that server's account", async () => {
+    const server: HostReference = new HostReference("git-github", "octocat", "hello-world", 7, undefined, "github.example.com");
+    const rig = Rig.of(...[octocat, { databaseId: 3, login: "hubot" }].flatMap(t => [answerOf({ reviewThreads: connection([], "t1") }, {}, t), answerOf({}, {}, t)]));
+    rig.signIn.servers.set("github.example.com", [new SignedInAccount(3, "hubot", "gho_server")]);
+
+    const named = [await rig.readAsync(), await rig.readAsync(server)].map(t => [t?.accountId, t?.accountLogin]);
+
+    assert.deepEqual(named, [["583231", "octocat"], ["3", "hubot"]]);
+    assert.deepEqual(rig.github.requests.map(t => [new URL(t.url).host, /\{ viewer \{ databaseId login \} repository\(/.test(JSON.parse(String(t.init.body)).query)]),
+      [["api.github.com", true], ["api.github.com", true], ["github.example.com", true], ["github.example.com", true]]);
   });
 
   it("reads no required reviewers as none", async () => {
@@ -281,6 +294,82 @@ describe("GitHubPullRequestActions", () => {
     assert.deepEqual([...rigs, ...later, ...rebased].flatMap(t => t.sent), []);
   });
 
+  it("sends nothing, whatever the action, once the repository uses another account than the request names, also under the same login", async () => {
+    const own = (action: PullRequestAction, comment: string | null = null, method: MergeMethod | null = null, accountId: string | null = "583231"): PullRequestActionRequest =>
+      new PullRequestActionRequest(reference, head, "main", action, comment, method, [], undefined, accountId);
+    const requests = [own(PullRequestAction.Approve), own(PullRequestAction.RequestChanges, "Please add a test."), own(PullRequestAction.Merge, null, MergeMethod.Merge), own(PullRequestAction.Close)];
+    const outcomes: (string | undefined)[][] = [];
+    const sent: number[][] = [];
+    for (const viewer of [octocat, { databaseId: 583_231, login: "renamed" }, { databaseId: 2, login: "octocat" }]) {
+      const rigs = requests.map(() => Rig.of(answerOf({}, {}, viewer), FakeGitHub.json({})));
+      const answers: (PullRequestActionAnswer | null)[] = [];
+      for (const [index, rig] of rigs.entries())
+        answers.push(await rig.sendAsync(requests[index] ?? approve));
+      outcomes.push(answers.map(t => t?.outcome));
+      sent.push(rigs.map(t => t.sent.length));
+    }
+    const unnamed = Rig.of(answerOf({}, {}, { databaseId: 2, login: "hubot" }), FakeGitHub.json({}));
+
+    assert.deepEqual(outcomes, [["Accepted", "Accepted", "Accepted", "Accepted"], ["Accepted", "Accepted", "Accepted", "Accepted"], ["Changed", "Changed", "Changed", "Changed"]]);
+    assert.deepEqual(sent, [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0]]);
+    assert.deepEqual([(await unnamed.sendAsync(own(PullRequestAction.Close, null, null, null)))?.outcome, unnamed.sent.length], ["Accepted", 1]);
+  });
+
+  it("sends nothing with the account the person chose for the repository between the read and the action", async () => {
+    const rig = Rig.of(answerOf(), answerOf({}, {}, { databaseId: 2, login: "hubot" }));
+    const seen = await rig.readAsync();
+    rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_other"));
+
+    const answer = await rig.sendAsync(new PullRequestActionRequest(reference, head, "main", PullRequestAction.Approve, null, null, [], undefined, seen?.accountId));
+
+    assert.deepEqual([seen?.accountLogin, answer?.outcome, rig.sent], ["octocat", "Changed", []]);
+    assert.deepEqual(rig.github.requests.map(t => new Headers(t.init.headers).get("Authorization")?.split(" ")[1]), ["gho_token", "gho_other"]);
+  });
+
+  it("sends nothing, whatever the action, when the repository's account changes during the last read before it, and never uses the other one's token", async () => {
+    const unmet = blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([rulesetRule(41)]));
+    const reads: Readonly<Record<string, readonly [readonly (() => Response)[], () => Response]>> = {
+      "the pull request": [[], () => answerOf()],
+      "another page": [[() => answerOf({ reviewThreads: connection([], "t1") })], () => answerOf()],
+      "a ruleset": [[() => answerOf(unmet)], () => bypass("always")]
+    };
+    const requests = ([[PullRequestAction.Approve, null, null], [PullRequestAction.RequestChanges, "Please add a test.", null], [PullRequestAction.Merge, null, MergeMethod.Merge], [PullRequestAction.Close, null, null]] as const)
+      .map(([action, comment, method]) => (accountId: string | null): PullRequestActionRequest => new PullRequestActionRequest(reference, head, "main", action, comment, method,
+        action === PullRequestAction.Merge ? [new MergeRule(MergeRuleKind.MissingReview)] : [], undefined, accountId));
+    for (const [read, [before, last]] of Object.entries(reads))
+      for (const requestOf of requests)
+        for (const [accountId, change, expected] of [["583231", "none", ["Accepted", 1]], ["583231", "chosen", ["Changed", 0]], ["583231", "signed out", [undefined, 0]], [null, "chosen", ["Accepted", 1]]] as const) {
+          const rig = Rig.of(...before.map(t => t()));
+          const release = rig.github.hold();
+          rig.github.answer(FakeGitHub.json({}));
+          const request = requestOf(accountId);
+          const sending = rig.sendAsync(request);
+          await rig.github.askedAsync(before.length + 1);
+          if (change !== "none")
+            rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_other"));
+          if (change === "signed out")
+            rig.signIn.signOut("gho_token");
+          release(last());
+
+          const name = `${read}, ${request.action}, ${accountId}, ${change}`;
+          assert.deepEqual([(await sending)?.outcome, rig.sent.length], expected, name);
+          assert.ok(rig.github.requests.every(t => new Headers(t.init.headers).get("Authorization")?.split(" ")[1] === "gho_token"), name);
+        }
+  });
+
+  it("answers null and sends nothing when the account signs out while the repository's choice is asked again", async () => {
+    const rig = Rig.of(answerOf());
+    const chooseAsync = rig.signIn.tokenForAsync.bind(rig.signIn);
+    rig.signIn.tokenForAsync = async (...args) => {
+      if (rig.github.requests.length > 0)
+        rig.signIn.signOut("gho_token");
+      return await chooseAsync(...args);
+    };
+
+    assert.equal(await rig.sendAsync(new PullRequestActionRequest(reference, head, "main", PullRequestAction.Approve, null, null, [], undefined, "583231")), null);
+    assert.deepEqual([rig.signIn.asked.length, rig.sent], [2, []]);
+  });
+
   it("merges past an unmet rule only when the person agreed to each and the account may, also when GitHub would let it through", async () => {
     const review = new MergeRule(MergeRuleKind.MissingReview);
     const failed = new MergeRule(MergeRuleKind.FailedCheck, "Build");
@@ -396,11 +485,12 @@ describe("GitHubPullRequestActions", () => {
     const unread = new Rig();
     unread.github.fail(new TypeError("fetch failed"));
     const strange = Rig.of(answerOf({ state: 5 }));
+    const nobody = Rig.of(answerOf({}, {}, { databaseId: null, login: "octocat" }));
     const refused = Rig.of(FakeGitHub.json({}, 401));
 
-    assert.deepEqual([await unread.failAsync(approve), await strange.failAsync(approve), await refused.failAsync(approve)],
-      [FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unauthorized]);
-    assert.deepEqual([unread, strange, refused].flatMap(t => t.sent), []);
+    assert.deepEqual([await unread.failAsync(approve), await strange.failAsync(approve), await nobody.failAsync(approve), await refused.failAsync(approve)],
+      [FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unavailable, FailureCode.Unauthorized]);
+    assert.deepEqual([unread, strange, nobody, refused].flatMap(t => t.sent), []);
     assert.deepEqual(refused.signIn.refused, ["gho_token"]);
   });
 });

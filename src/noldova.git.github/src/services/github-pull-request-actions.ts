@@ -39,12 +39,18 @@ export class GitHubPullRequestActions {
   public sendAsync(request: PullRequestActionRequest, signal: AbortSignal): Promise<PullRequestActionAnswer | null> {
     return this.runAsync(request.pullRequest, signal, async (repository, token, actions) => {
       const hindrance: PullRequestActionOutcome | null = GitHubPullRequestActions.hindranceOf(request, actions);
-      return Object.isNull(hindrance) ? await this.postAsync(repository, request, token, signal) : new PullRequestActionAnswer(hindrance);
+      if (!Object.isNull(hindrance))
+        return new PullRequestActionAnswer(hindrance);
+      // The person can choose another account while the pull request is read, which leaves this one signed in. The choice is only compared, never sent with.
+      const chosen: string | null = Object.isNull(request.accountId) ? token : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+      if (!this.tokens.holds(token))
+        return null;
+      return chosen === token ? await this.postAsync(repository, request, token, signal) : new PullRequestActionAnswer(PullRequestActionOutcome.Changed);
     });
   }
 
   private async runAsync<T>(reference: HostReference, signal: AbortSignal,
-    run: (repository: GitHubRepository, token: string, actions: PullRequestActions) => Promise<T>): Promise<T | null> {
+    run: (repository: GitHubRepository, token: string, actions: PullRequestActions) => Promise<T | null>): Promise<T | null> {
     const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
     const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
     if (Object.isNull(repository) || Object.isNull(token))
@@ -115,9 +121,10 @@ export class GitHubPullRequestActions {
     const answer: JsonReader = await this.api.queryAsync(token, query, { [Resources.ownerField]: repository.owner, [Resources.nameField]: repository.name, ...variables },
       signal, repository.host);
     return GitHubApi.read(() => {
-      const found: JsonReader | null = answer.readNullableObject(Resources.dataField)?.readNullableObject(Resources.graphRepositoryField) ?? null;
-      return Object.isNull(found) || Object.isNull(found.readNullableObject(Resources.graphPullRequestField)) ? null
-        : new RepositoryAnswer(found, repository.isOnGitHub && !answer.hasField(Resources.graphErrorsField));
+      const data: JsonReader | null = answer.readNullableObject(Resources.dataField);
+      const found: JsonReader | null = data?.readNullableObject(Resources.graphRepositoryField) ?? null;
+      return Object.isNull(data) || Object.isNull(found?.readNullableObject(Resources.graphPullRequestField) ?? null) ? null
+        : new RepositoryAnswer(data, repository.isOnGitHub && !answer.hasField(Resources.graphErrorsField));
     });
   }
 
@@ -147,7 +154,8 @@ export class GitHubPullRequestActions {
   }
 
   private static hindranceOf(request: PullRequestActionRequest, actions: PullRequestActions): PullRequestActionOutcome | null {
-    if (request.commitId !== actions.commitId || request.baseBranch !== actions.baseBranch)
+    if (request.commitId !== actions.commitId || request.baseBranch !== actions.baseBranch
+      || !Object.isNull(request.accountId) && request.accountId !== actions.accountId)
       return PullRequestActionOutcome.Changed;
     if (request.action === PullRequestAction.Close)
       return actions.canClose ? null : PullRequestActionOutcome.Changed;

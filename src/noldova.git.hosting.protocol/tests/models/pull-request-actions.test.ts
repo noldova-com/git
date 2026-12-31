@@ -26,6 +26,20 @@ describe("PullRequestActions", () => {
       assert.deepEqual(PullRequestActions.fromJson(JSON.parse(JSON.stringify(actions.toJson()))), actions);
   });
 
+  it("names its account by id and login, both or neither, and reads JSON without one", () => {
+    const named: PullRequestActions = new PullRequestActions(commit, "main", null, PullRequestBlock.Draft, [], [], false, false, null, undefined, "583231", "octocat");
+
+    assert.deepEqual(named.toJson(), { commitId: commit, baseBranch: "main", reviewBlock: null, mergeBlock: "Draft", mergeMethods: [], unmetRules: [], canSkipRules: false, canClose: false,
+      ownReviewId: null, accountId: "583231", accountLogin: "octocat" });
+    assert.deepEqual(PullRequestActions.fromJson(JSON.parse(JSON.stringify(named.toJson()))), named);
+    assert.deepEqual([open.accountId, open.accountLogin], [null, null]);
+    assert.deepEqual(PullRequestActions.fromJson({ ...open.toJson(), accountId: null, accountLogin: null }), open);
+    for (const [id, login] of [["583231", null], [null, "octocat"]] as const)
+      assert.throws(() => new PullRequestActions(commit, "main", null, PullRequestBlock.Draft, [], [], false, false, null, undefined, id, login), { name: "HostingArgumentException", parameterName: "accountId" });
+    assert.throws(() => PullRequestActions.fromJson({ ...named.toJson(), accountId: " " }), { name: "HostingFieldException", field: "$.accountId" });
+    assert.throws(() => PullRequestActions.fromJson({ ...named.toJson(), accountLogin: "" }), { name: "HostingFieldException", field: "$.accountLogin" });
+  });
+
   it("names ways to merge, each once, exactly while nothing blocks a merge", () => {
     for (const [block, methods] of [[null, []], [PullRequestBlock.Draft, [MergeMethod.Merge]], [null, [MergeMethod.Merge, MergeMethod.Merge]]] as const)
       assert.throws(() => new PullRequestActions(commit, "main", null, block, methods, [], false, false, null), { name: "HostingArgumentException", parameterName: "mergeMethods" });

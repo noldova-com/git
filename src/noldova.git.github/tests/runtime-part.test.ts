@@ -796,7 +796,7 @@ describe("RuntimePart", () => {
   it("approves, merges or closes a pull request only for the app's main process acting for a window, and tells any caller what the account may do", async () => {
     const github = new FakeGitHub();
     const head = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
-    const standing = { data: { repository: { isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "MERGE", mergeCommitAllowed: true, squashMergeAllowed: false,
+    const standing = { data: { viewer: { databaseId: 583_231, login: "octocat" }, repository: { isArchived: false, viewerPermission: "WRITE", viewerDefaultMergeMethod: "MERGE", mergeCommitAllowed: true, squashMergeAllowed: false,
       rebaseMergeAllowed: false, pullRequest: { state: "OPEN", isDraft: false, headRefOid: head, baseRefName: "main", viewerDidAuthor: false, viewerCanClose: true, viewerCanMergeAsAdmin: false, latestOpinionatedReviews: null,
         mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, isMergeQueueEnabled: false, baseRef: null, statusCheckRollup: null,
         reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
