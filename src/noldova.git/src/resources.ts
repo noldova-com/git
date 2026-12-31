@@ -554,7 +554,7 @@ export class Resources {
   public static readonly stagedEntriesArguments: readonly string[] = [Resources.diffIndexCommand, "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", Resources.headRevision];
   public static readonly stagedEntryPattern: RegExp = /:(\d{6}) \d{6} ([0-9a-f]+) [0-9a-f]+ [A-Z]\0([^\0]+)\0/gv;
   public static readonly stagedEntriesPart: string = "a list of staged changes";
-  // Git takes each path here as that one path, never what is under it, so no other path of the index changes.
+  // Git takes each path here as that one path, never what is under it, but lets a file take the place of a folder in the index, and the other way round, so the module refuses that first.
   public static readonly unstageArguments: readonly string[] = [Resources.updateIndexCommand, "-z", "--index-info"];
   public static readonly unstageFirstArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "-z", "--stdin"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
