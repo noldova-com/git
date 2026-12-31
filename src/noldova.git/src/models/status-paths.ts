@@ -42,14 +42,14 @@ export class StatusPaths {
   // The changed files of the worktree the paths name, each rename with the file it came from, refused when a file or a folder among them needs the place of one that
   // stays in the index.
   public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isChanged);
+    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isChanged, StatusPaths.originalsIn(status, t => t.worktree));
 
     return StatusPaths.alone(status, StatusPaths.withOriginals(status, selected, t => t.worktree), StatusPaths.deletedIn(status));
   }
 
   // The staged files the paths name, with a rename's old file and refused as `toStage` does.
   public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isStaged);
+    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isStaged, StatusPaths.originalsIn(status, t => t.index));
     const added = new Set(status.entries.filter(t => StatusPaths.ADDED.includes(t.index)).map(t => StatusPaths.pathOf(t).raw));
 
     return StatusPaths.alone(status, StatusPaths.withOriginals(status, selected, t => t.index), added);
@@ -80,13 +80,15 @@ export class StatusPaths {
   }
 
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
-  // folder, however it is spelled, and is refused when the status holds more than one that reads so.
-  public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
+  // folder, however it is spelled, and is refused when the status holds more than one that reads so. The old files a rename left count too where the caller takes them.
+  public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean,
+    originals: readonly GitPath[] = []): readonly GitPath[] {
     if (all)
       return status.entries.filter(belongs).map(t => StatusPaths.pathOf(t));
-    const texts = new Map(status.entries.map(t => [t.path, StatusPaths.pathOf(t)]));
-    const names = new Map(status.entries.map(t => [GitPath.keyOf(t.path, t.pathBytes), t.path]));
-    const shared = StatusPaths.sharedNames(status);
+    const listed = [...originals, ...status.entries.map(t => StatusPaths.pathOf(t))];
+    const texts = new Map(listed.map(t => [t.text, t]));
+    const names = new Map(listed.map(t => [GitPath.keyOf(t.text, t.bytes), t.text]));
+    const shared = StatusPaths.sharedNames(listed);
 
     return paths.flatMap(path => {
       if (path instanceof GitPath) {
@@ -135,6 +137,10 @@ export class StatusPaths {
     return [...new Map([...selected, ...originals.map(t => [t.raw, t] as const)]).values()];
   }
 
+  private static originalsIn(status: GitStatus, stateOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
+    return status.entries.flatMap(t => StatusPaths.originalIn(t, stateOf(t)));
+  }
+
   // The file a rename came from, for the side whose state is given, or none.
   private static originalIn(entry: StatusEntry, state: FileState): readonly GitPath[] {
     return state === FileState.Renamed && !Object.isNull(entry.originalPath) ? [new GitPath(entry.originalPath, entry.originalPathBytes)] : [];
@@ -154,15 +160,15 @@ export class StatusPaths {
     return paths.some(t => Object.isString(t) && StatusPaths.plainOf(t) === "");
   }
 
-  // The texts that more than one file or folder of the status is shown as. Only a text with the character that stands for invalid bytes can be one.
-  private static sharedNames(status: GitStatus): ReadonlySet<string> {
+  // The texts that more than one of the files, or of the folders they are in, is shown as. Only a text with the character that stands for invalid bytes can be one.
+  private static sharedNames(paths: readonly GitPath[]): ReadonlySet<string> {
     const bytes = new Map<string, string>();
     const shared = new Set<string>();
-    for (const entry of status.entries) {
-      if (!entry.path.includes(Resources.replacementCharacter))
+    for (const path of paths) {
+      if (!path.text.includes(Resources.replacementCharacter))
         continue;
-      const raw = StatusPaths.pathOf(entry).raw.split(Resources.posixSeparator);
-      const names = entry.path.split(Resources.posixSeparator);
+      const raw = path.raw.split(Resources.posixSeparator);
+      const names = path.text.split(Resources.posixSeparator);
       for (let count = 1; count <= names.length; count++) {
         const name = names.slice(0, count).join(Resources.posixSeparator);
         const own = raw.slice(0, count).join(Resources.posixSeparator);

@@ -247,6 +247,29 @@ describe("StatusPaths", () => {
         assert.throws(() => bytesOf([path], false), (error: unknown) => error instanceof NameSharedException, path);
     });
 
+    test("refuses a rename's old name in text that another old name or a listed file is shown as, on the rename's side, and takes each by its bytes", () => {
+      const renamedOn = (index: FileState, worktree: FileState, current: StatusEntry): GitStatus => new GitStatus("main", null, null, [
+        ...([["b", "a\ufffd", "Yf8="], ["c", "a\ufffd", undefined], ["d", "e\ufffd", "Zf8="], ["f", "h\ufffd", "aP8="]] as const)
+          .map(([path, old, bytes]) => new StatusEntry(path, undefined, old, bytes, index, worktree, null, null, null, null)),
+        current
+      ], false, "f1", null, null);
+      const toStage = (status: GitStatus, paths: readonly (string | GitPath)[]): readonly GitPath[] => StatusPaths.toStage(status, paths, false);
+      const toUnstage = (status: GitStatus, paths: readonly (string | GitPath)[]): readonly GitPath[] => StatusPaths.toUnstage(status, paths, false);
+      const cases = [
+        [renamedOn(FileState.Renamed, FileState.Unmodified, odd("e\ufffd", undefined, FileState.Added, FileState.Unmodified)), toUnstage, toStage],
+        [renamedOn(FileState.Unmodified, FileState.Renamed, odd("e\ufffd", undefined, FileState.Untracked, FileState.Untracked)), toStage, toUnstage]
+      ] as const;
+
+      for (const [status, own, other] of cases) {
+        for (const shared of ["a\ufffd", "./a\ufffd", "e\ufffd"])
+          assert.throws(() => own(status, [shared]), (error: unknown) => error instanceof NameSharedException, shared);
+        assert.deepEqual(own(status, ["h\ufffd"]), [new GitPath("h\ufffd", "aP8=")]);
+        for (const path of [new GitPath("a\ufffd", "Yf8="), new GitPath("a\ufffd", undefined), new GitPath("e\ufffd", "Zf8="), new GitPath("e\ufffd", undefined)])
+          assert.deepEqual(own(status, [path]), [path]);
+        assert.deepEqual(other(status, ["e\ufffd"]), [new GitPath("e\ufffd", undefined)]);
+      }
+    });
+
     test("unstages a rename's destination by its bytes with its source, also beside a file that has the name the source is shown with", () => {
       const moved = new GitStatus("main", null, null, [
         new StatusEntry("n\ufffd", "bv8=", "o\ufffd", "b/8=", FileState.Renamed, FileState.Unmodified, null, null, null, null),
@@ -254,7 +277,7 @@ describe("StatusPaths", () => {
         odd("o\ufffd", undefined, FileState.Added, FileState.Unmodified)
       ], false, "f1", null, null);
 
-      assert.deepEqual(StatusPaths.toUnstage(moved, ["n\ufffd"], false).map(t => t.bytes), ["bv8=", "b/8="]);
+      assert.deepEqual(StatusPaths.toUnstage(moved, [new GitPath("n\ufffd", "bv8=")], false).map(t => t.bytes), ["bv8=", "b/8="]);
       assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => [t.text, t.bytes]), [["n\ufffd", "bv8="], ["m", undefined], ["o\ufffd", undefined], ["o\ufffd", "b/8="], ["n\ufffd", undefined]]);
     });
   });
