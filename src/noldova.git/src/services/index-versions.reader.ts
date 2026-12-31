@@ -27,9 +27,9 @@ export class IndexVersionsReader {
     this.runner = runner;
   }
 
-  // The version of each of the paths the index holds, by path, and null for each of the marked ones, of those `git add -N` marked, that is only marked still: the
-  // index lists it with the version of an empty file. It lists the whole index, since matching thousands of paths takes git longer.
-  public async readAsync(top: string, paths: readonly string[], signal?: AbortSignal, marked: readonly string[] = []): Promise<ReadonlyMap<string, string | null>> {
+  // The version of each of the paths the index holds, by path, or null for one that `git add -N` only marked, which the index lists as it lists an empty file. It
+  // lists the whole index, since matching thousands of paths takes git longer.
+  public async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
     const wanted = new Map(paths.map(t => [new GitPath(t, undefined).raw, t]));
     const versions = new Map<string, string | null>();
     for (const record of await this.listAsync(IndexVersionsReader.ARGUMENTS, Resources.lsFilesCommand, top, signal)) {
@@ -38,12 +38,12 @@ export class IndexVersionsReader {
       if (!Object.isUndefined(file))
         versions.set(file, record.slice(0, end));
     }
-    if (marked.length > 0) {
-      const still = new Set(await this.listAsync(IndexVersionsReader.MARKED, Resources.diffFilesCommand, top, signal));
-      for (const file of marked)
-        if (still.has(new GitPath(file, undefined).raw))
+    if ([...versions.values()].some(t => Resources.emptyFileIds.some(id => t?.includes(id) === true)))
+      for (const name of await this.listAsync(IndexVersionsReader.MARKED, Resources.diffFilesCommand, top, signal)) {
+        const file = wanted.get(name);
+        if (!Object.isUndefined(file))
           versions.set(file, null);
-    }
+      }
     return versions;
   }
 

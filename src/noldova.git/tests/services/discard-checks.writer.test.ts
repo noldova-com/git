@@ -391,6 +391,22 @@ describe("DiscardWriter, checking again right before it changes files", () => {
     assert.deepEqual([folder.read("staged.txt"), folder.entry?.paths], ["new\n", ["marked.txt"]]);
   });
 
+  test("leaves a file staged while it was empty once it is only marked by git add -N, and discards one that is still staged", async () => {
+    await folder.writeAsync("marked.txt", "");
+    await folder.writeAsync("staged.txt", "");
+    await repository.runGitAsync(["add", "marked.txt", "staged.txt"]);
+    await folder.writeAsync("marked.txt", "work\n");
+    await folder.writeAsync("staged.txt", "work\n");
+    folder.checkpoints.onCapture = async () => {
+      await repository.runGitAsync(["restore", "--staged", "marked.txt"]);
+      await repository.runGitAsync(["add", "--intent-to-add", "marked.txt"]);
+    };
+
+    assert.equal(await folder.discardAsync(["marked.txt", "staged.txt"], true), "Changed since the discard began, so left as it is: marked.txt. 1 other file was discarded.");
+
+    assert.deepEqual([folder.read("marked.txt"), folder.read("staged.txt"), folder.entry?.paths], ["work\n", "", ["staged.txt"]]);
+  });
+
   test("discards every change beside another repository, which git never removes, without naming it", async () => {
     await repository.runGitAsync(["init", "--quiet", "inner"]);
     await folder.writeAsync("inner/work.txt", "work\n");
