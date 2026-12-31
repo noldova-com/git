@@ -17,7 +17,7 @@ export class NameSharedException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor(path: string) {
-    super(Resources.formatNameShared(path));
+  public constructor(path: string, isKnown: boolean) {
+    super(isKnown ? Resources.formatNameShared(path) : Resources.formatNameUnsure(path));
   }
 }

@@ -97,8 +97,9 @@ export class StatusPaths {
         return [path];
       }
       for (const name of new Set([path, StatusPaths.plainOf(path), StatusPaths.plainOf(path.replaceAll(Resources.backslash, Resources.posixSeparator))])) {
-        if (shared.has(name) || (status.truncated && name.includes(Resources.replacementCharacter)))
-          throw new NameSharedException(path);
+        const isShared = shared.has(name);
+        if (isShared || (status.truncated && name.includes(Resources.replacementCharacter)))
+          throw new NameSharedException(path, isShared);
         const known = texts.get(name);
         const found = Object.isUndefined(known) ? StatusPaths.under(status, name, belongs) : [known];
         if (found.length > 0)

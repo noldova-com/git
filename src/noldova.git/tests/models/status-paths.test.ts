@@ -262,7 +262,7 @@ describe("StatusPaths", () => {
 
       for (const [status, own, other] of cases) {
         for (const shared of ["a\ufffd", "./a\ufffd", "e\ufffd"])
-          assert.throws(() => own(status, [shared]), (error: unknown) => error instanceof NameSharedException, shared);
+          assert.throws(() => own(status, [shared]), (error: unknown) => error instanceof NameSharedException && error.message === new NameSharedException(shared, true).message, shared);
         assert.deepEqual(own(status, ["h\ufffd"]), [new GitPath("h\ufffd", "aP8=")]);
         for (const path of [new GitPath("a\ufffd", "Yf8="), new GitPath("a\ufffd", undefined), new GitPath("e\ufffd", "Zf8="), new GitPath("e\ufffd", undefined)])
           assert.deepEqual(own(status, [path]), [path]);
@@ -279,7 +279,7 @@ describe("StatusPaths", () => {
 
         for (const take of [(paths: readonly (string | GitPath)[]) => StatusPaths.toStage(cut, paths, false), (paths: readonly (string | GitPath)[]) => StatusPaths.toUnstage(cut, paths, false)]) {
           for (const unsure of ["a\ufffd", "./a\ufffd", "b\ufffd", "b\ufffd/c", "gone\ufffd"])
-            assert.throws(() => take([unsure]), (error: unknown) => error instanceof NameSharedException && error.message.includes(unsure), unsure);
+            assert.throws(() => take([unsure]), (error: unknown) => error instanceof NameSharedException && error.message === new NameSharedException(unsure, false).message, unsure);
           assert.deepEqual(take([new GitPath("a\ufffd", file), "d"]), [new GitPath("a\ufffd", file), new GitPath("d", undefined)]);
         }
       }
