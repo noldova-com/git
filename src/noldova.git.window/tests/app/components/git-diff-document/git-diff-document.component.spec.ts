@@ -9,12 +9,12 @@
 import { ApplicationRef, type DebugElement, ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { CoreConditions, TextEdit, TextRange } from "@noldova/code.editor";
+import { CoreConditions, EditKind, EditTransaction, TextEdit, TextPosition, TextRange, TextSelection } from "@noldova/code.editor";
 import { DiffSide, type DocumentDiff, type LineChange } from "@noldova/code.editor.diff";
 import { DiffEditorComponent, DiffEditorRegistries, DiffEditorSettings, DiffLayout } from "@noldova/code.editor.diff.angular";
 import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
-import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
+import { FileNotOpenedException, FileNotShownException, StatusBarItem, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, FileState, GitCode, GitFileTexts, GitJournal, type JsonValue, LineCounts, LineEndChange, StatusEntry } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
@@ -24,6 +24,7 @@ import { userEvent } from "vitest/browser";
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffTarget } from "../../../../src/app/models/git-diff-target.ts";
 import { GitDiffWhitespace } from "../../../../src/app/services/git-diff-whitespace.ts";
+import { GitWindowPart } from "../../../../src/app/services/git-window-part.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitLanguagesAhead } from "../../../../src/app/services/git-languages-ahead.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
@@ -298,6 +299,112 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.sides()[1] === "outside\n");
 
     expect([held, screen.texts(".changed-text"), screen.texts(".reload")]).toEqual([[1, 0, "baone\n2\n"], [], []]);
+  });
+
+  it("keeps the edits when Reload fails or another edit comes before the file does", async () => {
+    const screen: Screen = Screen.render({ "git.saveFile": GitFixtures.failure(FailureCode.Stale) }, false, ["git.fileTexts"]);
+    const handled: unknown[] = [];
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => handled.push(error));
+    const initial = await screen.held.nextAsync("git.fileTexts");
+    await screen.held.answerAsync("git.fileTexts", changed.toJson());
+    await screen.untilEditorAsync();
+    initial(changed.toJson());
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.type("a");
+    await Wait.until(() => screen.texts(".changed-text").length === 1);
+
+    const broken = new Error("Cannot read the file.");
+    screen.find(".reload").click();
+    await screen.held.answerAsync("git.fileTexts", broken);
+    await Wait.until(() => handled.length === 1);
+    screen.find(".reload").click();
+    const reload = await screen.held.nextAsync("git.fileTexts");
+    screen.type("b");
+    reload(changed.toJson());
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+
+    expect([handled, screen.sides()[1], screen.texts(".changed-text")]).toEqual([[broken], "baone\n2\n", [Resources.fileChangedNote]]);
+  });
+
+  it("keeps typed text and its undo when the status moves after a failed save", async () => {
+    let reads: number = 0;
+    const screen: Screen = Screen.render({
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null, { fingerprint: `f${++reads}` }).toJson(),
+      "git.fileTexts": changed.toJson(),
+      "git.saveFile": GitFixtures.failure(FailureCode.Refused, null, "The disk is full.")
+    });
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.editor()?.history().apply(new EditTransaction(new List([new TextEdit(TextRange.of(0, 0, 0, 0), "x")]), EditKind.Typing, 0,
+      new List([new TextSelection(new TextPosition(0, 0))]), new List([new TextSelection(new TextPosition(0, 1))])));
+    await Wait.until(() => screen.requested("git.saveFile").length === 1);
+    await Wait.drainedAsync();
+    const before = screen.state.status();
+    const files = screen.requested("git.fileTexts").length;
+    await screen.state.refreshAsync();
+    expect(screen.state.status()).not.toBe(before);
+    TestBed.inject(ApplicationRef).tick();
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+    const typed: unknown = screen.sides()[1];
+    const canUndo: boolean | undefined = screen.editor()?.history().canUndo;
+    screen.editor()?.history().undo();
+
+    expect([typed, canUndo, screen.sides()[1], screen.requested("git.fileTexts").length - files]).toEqual(["xone\n2\n", true, changed.modified, 0]);
+  });
+
+  it("keeps an edited preview and retries the unsaved text without another edit", async () => {
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() }, false, ["git.saveFile"]);
+    screen.context.allow("keepDocument");
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+
+    screen.type("x");
+    await screen.held.answerAsync("git.saveFile", GitFixtures.failure(FailureCode.Refused, null, "The disk is full."));
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+    expect(screen.texts(".save-failure")).toEqual(["Not saved. The disk is full."]);
+    const retry = screen.find(".retry");
+    retry.click();
+    retry.click();
+    await screen.held.answerAsync("git.saveFile", null);
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+
+    expect([screen.context.callsOf("keepDocument").length, screen.texts(".save-failure"), screen.requested("git.saveFile")])
+      .toEqual([1, [], Array(2).fill(expect.objectContaining({ text: "xone\n2\n", expected: changed.modified }))]);
+  });
+
+  it("asks before closing only the diff whose text is still unsaved", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerOpenDocuments(context);
+    context.answer("registerStatusBarItem", t => new StatusBarItem(t, () => undefined));
+    const part: GitWindowPart = new GitWindowPart();
+    await part.activateAsync(context);
+    onTestFinished(() => part.deactivateAsync());
+    const check = context.callsOf("registerCloseCheck").find(t => t[0] === Resources.diffDocumentName)?.[1];
+    if (!Object.isFunction(check))
+      throw new Error("No close check for a diff.");
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Refused) });
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    let discard: boolean = false;
+    screen.context.answer("confirmAsync", async () => discard);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    const instance: string = screen.fixture.componentInstance.instance();
+    const clean = await check(instance);
+    screen.type("x");
+    await Wait.until(() => screen.requested("git.saveFile").length === 1);
+    await Wait.drainedAsync();
+    const other = await check(new GitDiffTarget(GitFixtures.folder, "src/b.ts", false).toInstance());
+    const cancelled = await check(instance);
+    discard = true;
+
+    expect([clean, other, cancelled, await check(instance), screen.context.callsOf("confirmAsync").length]).toEqual([true, true, false, true, 2]);
   });
 
   it("reports a save that fails and saves again on the next edit", async () => {

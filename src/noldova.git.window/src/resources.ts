@@ -533,6 +533,14 @@ export class Resources {
     return `Staging ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "file" : "files"}.`;
   }
 
+  public static formatDropEdits(path: string): string {
+    return `If you close this diff, you lose the unsaved edits to ${path}.`;
+  }
+
+  public static formatSaveFailure(reason: string): string {
+    return `Not saved. ${reason}`;
+  }
+
   public static formatOnlyChange(change: string): string {
     return `Only ${change}.`;
   }
@@ -1325,6 +1333,8 @@ export class Resources {
   public static readonly filePathLabel: string = "File path";
   public static readonly openFileIcon: IconName = "open_in_new";
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
+  public static readonly dropEditsTitle: string = "Discard unsaved edits?";
+  public static readonly dropEditsLabel: string = "Discard edits";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
   public static readonly lineEndChanges: Readonly<Record<LineEndChange, string>> = {

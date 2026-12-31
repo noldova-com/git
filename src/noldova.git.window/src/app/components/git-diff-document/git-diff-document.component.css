@@ -93,11 +93,13 @@
 }
 
 .changed-text {
+  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.reload {
+.reload,
+.retry {
   flex: none;
 }
 

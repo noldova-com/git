@@ -90,7 +90,7 @@ describe("GitWindowPart", () => {
     expect(answers).toEqual([false, true, true, false, false]);
     expect(offers).toEqual([true, false]);
     expect(GitAvatars.imageOf("/repository", "kim@example.com", "a1")).toBeNull();
-    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "listOpenDocumentsAsync", "onDocumentClosed", "registerDocument", "registerDocument", "registerDocument", "registerView",
+    expect(context.calls.map(t => t.member)).toEqual(["registerView", "registerView", "registerView", "registerDocument", "listOpenDocumentsAsync", "onDocumentClosed", "registerDocument", "registerDocument", "registerCloseCheck", "registerDocument", "registerView",
       "registerView", "registerView", "registerView", "onViewClosed", "onViewClosed", "registerCommand", "registerCommand", "registerCommand", "onViewClosed",
       "registerDocument", "registerDocument", "registerCommand", "registerCommand", ...Array<string>(10).fill("registerCommand"), "registerSettingsPage", "setSettingsRows", "registerStatusBarItem",
       "registerStatusBarItem", "registerStatusBarItem", "onSettingChanged", "onSettingChanged", "onEvent", "requestAsync", "provideUndo", "onEvent"]);
@@ -136,6 +136,7 @@ describe("GitWindowPart", () => {
     GitViewOptions.parts.set([GitPart.View]);
     onTestFinished(() => GitViewOptions.parts.set(null));
     const context: FakeWindowPartContext = new FakeWindowPartContext();
+    context.allow("registerCloseCheck");
     context.allow("provideUndo");
     const views: string[] = [];
     const documents: string[] = [];

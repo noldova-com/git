@@ -12,7 +12,7 @@ import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, Text
 import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout, type DiffPlace } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
-import { FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { Confirmation, FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { DiffScope, DiffScopeKind, FailureCode, FileState, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent,
   MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
@@ -61,6 +61,7 @@ export class GitDiffDocumentComponent {
   private reads: number = 0;
   private isSaving: boolean = false;
   private isDirty: boolean = false;
+  private releaseText: (() => void) | null = null;
   private loaded: string = "";
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
@@ -89,6 +90,7 @@ export class GitDiffDocumentComponent {
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly missingContent: WritableSignal<GitMissingContent | null> = signal<GitMissingContent | null>(null);
   private readonly texts: WritableSignal<GitFileTexts | null> = signal<GitFileTexts | null>(null);
+  protected readonly saveFailure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
@@ -162,7 +164,7 @@ export class GitDiffDocumentComponent {
     });
     effect(() => {
       const view: GitDiffView | null = this.view();
-      if (!Object.isNull(view) && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
+      if (!Object.isNull(view) && !this.isHeld() && view.diff.missingSide !== this.sideMissingIn(view.diff.original.text(), view.diff.modified.text()))
         untracked(() => this.build(this.target(), view.diff.original.text(), view.diff.modified.text(), this.missing()));
     });
     inject(GitLanguagesAhead).holdWhile(this.opening);
@@ -180,8 +182,9 @@ export class GitDiffDocumentComponent {
     const destroy: DestroyRef = inject(DestroyRef);
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     destroy.onDestroy(GitFolder.follow(folder, active));
-    destroy.onDestroy(GitDiffPages.follow(this.target, active, () => this.pictureOf()));
+    destroy.onDestroy(GitDiffPages.follow(this.target, active, () => this.pictureOf(), () => this.canCloseAsync()));
     destroy.onDestroy(() => this.keepPlace());
+    destroy.onDestroy(() => this.releaseDraft());
     destroy.onDestroy(() => this.drop());
     destroy.onDestroy(() => this.endWatch());
   }
@@ -219,8 +222,13 @@ export class GitDiffDocumentComponent {
   }
 
   protected reload(): void {
-    this.changedOnDisk.set(false);
     void this.readAsync(this.target(), true);
+  }
+
+  protected retry(): void {
+    const view = this.view();
+    if (!Object.isNull(view) && !this.isSaving)
+      this.saving = this.saveAsync(this.target(), view.diff);
   }
 
   protected showsNote(): boolean {
@@ -308,6 +316,12 @@ export class GitDiffDocumentComponent {
       const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged, originalPath);
       if (read !== this.reads || (!isReload && this.isHeld()) || this.waitsForSide(texts))
         return;
+      if (isReload) {
+        this.changedOnDisk.set(false);
+        this.releaseDraft();
+        this.saving = Promise.resolve(true);
+        this.loaded = texts.modified;
+      }
       this.readFailure.set(null);
       this.missingContent.set(null);
       this.binary.set(texts.binary);
@@ -318,11 +332,15 @@ export class GitDiffDocumentComponent {
       if (Object.isNull(view) || wasMissing !== texts.missing || !view.shows(texts.original, texts.modified))
         this.show(target, texts);
     } catch (error) {
-      if (read === this.reads) {
-        this.missingContent.set(GitRuntimeClient.isContentMissing(error)
-          ? new GitMissingContent(target.folder, new DiffScope(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree), target.path, originalPath) : null);
-        this.readFailure.set(GitViewStateService.messageOf(error));
+      if (read !== this.reads)
+        return;
+      if (this.isHeld()) {
+        this.errors.handleError(error);
+        return;
       }
+      this.missingContent.set(GitRuntimeClient.isContentMissing(error)
+        ? new GitMissingContent(target.folder, new DiffScope(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree), target.path, originalPath) : null);
+      this.readFailure.set(GitViewStateService.messageOf(error));
     }
   }
 
@@ -370,7 +388,24 @@ export class GitDiffDocumentComponent {
     resume?.();
   }
 
+  private async canCloseAsync(): Promise<boolean> {
+    await this.saving;
+    return !this.isHeld() || await this.context.confirmAsync(new Confirmation(Resources.dropEditsTitle,
+      Resources.formatDropEdits(this.target().path), Resources.dropEditsLabel, true));
+  }
+
+  private releaseDraft(): void {
+    this.isDirty = false;
+    this.releaseText?.();
+    this.releaseText = null;
+  }
+
   private save(target: GitDiffTarget, diff: DocumentDiff): void {
+    this.reads++;
+    if (Object.isNull(this.releaseText)) {
+      this.context.keepDocument(Resources.diffDocumentName, this.instance());
+      this.releaseText = this.context.registerUnsavedText();
+    }
     if (this.changedOnDisk())
       return;
     this.isDirty = true;
@@ -483,6 +518,7 @@ export class GitDiffDocumentComponent {
 
   private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
     this.isSaving = true;
+    this.saveFailure.set(null);
     try {
       while (this.isDirty) {
         const status: GitStatus | null = this.status();
@@ -498,13 +534,16 @@ export class GitDiffDocumentComponent {
         this.loaded = text;
       }
 
+      this.releaseDraft();
       return true;
     } catch (error) {
-      this.isDirty = false;
+      this.isDirty = true;
       if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
         this.changedOnDisk.set(true);
-      else
+      else {
+        this.saveFailure.set(Resources.formatSaveFailure(GitViewStateService.messageOf(error)));
         this.errors.handleError(error);
+      }
 
       return false;
     } finally {
