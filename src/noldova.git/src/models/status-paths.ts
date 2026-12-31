@@ -34,7 +34,7 @@ export class StatusPaths {
   }
 
   public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    return StatusPaths.alone(status, StatusPaths.resolve(status, paths, all, StatusPaths.isChanged), t => t.worktree);
+    return StatusPaths.alone(status, StatusPaths.resolve(status, paths, all, StatusPaths.isChanged), false);
   }
 
   public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
@@ -46,7 +46,7 @@ export class StatusPaths {
       if (!selected.has(GitPath.keyOf(entry.originalPath, entry.originalPathBytes)))
         result.push(new GitPath(entry.originalPath, entry.originalPathBytes));
     }
-    return StatusPaths.alone(status, result, t => t.index);
+    return StatusPaths.alone(status, result, true);
   }
 
   // The paths without those under another of them. Git takes them with it, and when it puts a file back over a folder it finds nothing at their own paths and fails.
@@ -83,17 +83,35 @@ export class StatusPaths {
     });
   }
 
-  // Git takes a path with everything under it, as when a folder has replaced a file, so one with a change under it that isn't taken too is refused.
-  private static alone(status: GitStatus, paths: readonly GitPath[], sideOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
+  // The index can't hold a file and a folder of the same name, and git takes a path with everything under it. So when one has replaced the other, taking some of the
+  // changes there can change others that aren't taken: those under a taken path, and those above a path the write puts into the index. Such a choice is refused.
+  private static alone(status: GitStatus, paths: readonly GitPath[], isUnstage: boolean): readonly GitPath[] {
     const taken = new Map(paths.map(t => [StatusPaths.rawOf(t.text, t.bytes), t.text]));
+    const others = new Map<string, string>();
+    const added: string[] = [];
     for (const entry of status.entries) {
-      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes);
-      if (taken.has(raw) || (Object.isNull(entry.conflict) && !StatusPaths.isChange(sideOf(entry))))
+      const state = isUnstage ? entry.index : entry.worktree;
+      if (Object.isNull(entry.conflict) && !StatusPaths.isChange(state))
         continue;
-      const above = StatusPaths.aboveOf(raw, taken);
-      if (!Object.isUndefined(above))
-        throw new FolderTakenException(above);
+      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes);
+      const original = state === FileState.Renamed && !Object.isNull(entry.originalPath) ? entry.originalPath : null;
+      const isTaken = taken.has(raw);
+      if (!isTaken)
+        others.set(raw, entry.path);
+      else if (!Object.isNull(entry.conflict) || isUnstage === (state === FileState.Deleted))
+        added.push(raw);
+      if (Object.isNull(original))
+        continue;
+      const rawOriginal = StatusPaths.rawOf(original, entry.originalPathBytes);
+      if (!isTaken)
+        others.set(rawOriginal, original);
+      else if (isUnstage)
+        added.push(rawOriginal);
     }
+    const above = [...others.keys()].map(t => StatusPaths.aboveOf(t, taken)).find(t => !Object.isUndefined(t))
+      ?? added.map(t => StatusPaths.aboveOf(t, others)).find(t => !Object.isUndefined(t));
+    if (!Object.isUndefined(above))
+      throw new FolderTakenException(above);
     return paths;
   }
 

@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, type GitStatus, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, type GitStatus, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
@@ -26,6 +26,7 @@ import { StatusReader } from "../../src/services/status.reader.ts";
 import { UnstageWriter } from "../../src/services/unstage.writer.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { PartialWrites } from "../fixtures/partial-writes.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
 describe("UnstageWriter", () => {
@@ -151,6 +152,32 @@ describe("UnstageWriter", () => {
     await new UnstageWriter(runner, hooks, ["a\ufffdb.txt"]).runAsync(...await readAsync());
 
     assert.deepEqual([refused, await listedAsync()], ['"a\\357\\277\\275b.txt"\n"a\\377b.txt"\n', ""]);
+  });
+
+  test.each([["g", "g"], ["g\\377", "g\ufffd"]])("changes no other row for any choice of rows where a file and a folder named %s replaced each other", async (quoted, shown) => {
+    const cases: readonly (readonly [readonly (readonly [string, string])[], readonly (readonly [string, string])[], readonly string[]])[] = [
+      [[["", "1"]], [["/a", "2"], ["/b", "3"]], ["Added /a", "Added /b", "Added /a, Added /b", "Deleted , Added /a, Added /b"]],
+      [[["/a", "1"], ["/b", "2"]], [["", "3"]], ["Added , Deleted /a, Deleted /b"]],
+      [[["", "1"]], [["/a", "1"]], ["Renamed /a"]],
+      [[["/a", "1"]], [["", "1"]], ["Renamed "]],
+      [[["/a", "1"]], [[".b", "1"], ["", "2"]], ["Added , Renamed .b"]]
+    ];
+    const indexAsync = async (files: readonly (readonly [string, string])[]): Promise<void> => {
+      await repository.runGitAsync(["read-tree", "--empty"]);
+      for (const [name, text] of files)
+        await repository.stageQuotedAsync(`${quoted}${name}`, `The whole text of file ${text}.\n`);
+    };
+    const writes = new PartialWrites(repository, readAsync, t => t.index === FileState.Unmodified || t.index === FileState.Untracked ? null : `${t.index} ${t.path.replace(shown, "")}`,
+      (paths, folders, status) => new UnstageWriter(runner, hooks, paths).runAsync(folders, status));
+    for (const [committed, staged, taken] of cases) {
+      await indexAsync(committed);
+      await repository.runGitAsync(["commit", "--quiet", "--allow-empty", "--message", "Files"]);
+      await indexAsync(staged);
+
+      const seen = await writes.takenAsync();
+
+      assert.deepEqual([...seen].sort(), [...taken].sort());
+    }
   });
 
   test("runs no git when the status it was asked from holds nothing staged, so a file staged since stays staged", async () => {

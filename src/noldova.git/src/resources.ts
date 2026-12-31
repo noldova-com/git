@@ -1373,7 +1373,7 @@ export class Resources {
   }
 
   public static formatFolderTaken(path: string): string {
-    return `Git would also take the other changes under ${path}, which is a folder now. Nothing was changed. Choose those changes too, or take them first.`;
+    return `Git would also change other files at or under ${path}, which was a file and is a folder now, or the other way round. Nothing was changed. Choose all the changes there together.`;
   }
 
   public static formatDiscardRefused(path: string): string {

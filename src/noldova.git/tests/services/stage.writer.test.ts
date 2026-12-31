@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
@@ -28,6 +28,7 @@ import { StageWriter } from "../../src/services/stage.writer.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { PartialWrites } from "../fixtures/partial-writes.fixture.ts";
 import { RepositoryState } from "../fixtures/repository-state.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 
@@ -262,5 +263,32 @@ describe("StageWriter", () => {
     const writer = new StageWriter(runner, hooks, filters, ["x.log"]);
     await assert.rejects((await readAsync()).runAsync(writer), unavailable("add"));
     assert.equal(writer.hasWritten, false);
+  });
+
+  // Only Linux's file systems take a name that isn't UTF-8.
+  test.each(process.platform === "linux" ? ["g", "g\xff"] : ["g"])("changes no other row for any choice of rows where a file and a folder named %s replaced each other", async name => {
+    const placeOf = (file: string): Buffer => Buffer.concat([Buffer.from(`${repository.folder}/`), Buffer.from(file, "latin1")]);
+    const rowOf = (worktree: FileState, shown: string): string | null => worktree === FileState.Unmodified ? null : `${worktree} ${shown.replace(/^g\ufffd?/v, "")}`;
+    const writes = new PartialWrites(repository, async () => {
+      const { folders, status } = await readAsync();
+
+      return [folders, status];
+    }, t => rowOf(t.worktree, t.path), (paths, folders, status) => new StageWriter(runner, hooks, filters, paths).runAsync(folders, status));
+    await writeFile(placeOf(name), "The whole text of file 1.\n");
+    await repository.runGitAsync(["add", "--all"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "A file"]);
+    await rm(placeOf(name));
+    await mkdir(placeOf(name));
+    await writeFile(placeOf(`${name}/a`), "The whole text of file 2.\n");
+    await writeFile(placeOf(`${name}/b`), "The whole text of file 3.\n");
+    const toFolder = await writes.takenAsync();
+    await repository.runGitAsync(["add", "--all"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);
+    await rm(placeOf(name), { recursive: true });
+    await writeFile(placeOf(name), "The whole text of file 4.\n");
+    const toFile = await writes.takenAsync();
+
+    assert.deepEqual(toFolder, ["Deleted , Untracked /a, Untracked /b"]);
+    assert.deepEqual(toFile, ["Deleted /a", "Deleted /b", "Deleted /a, Deleted /b", "Deleted /a, Deleted /b, Untracked "]);
   });
 });

@@ -87,7 +87,7 @@ describe("StatusPaths", () => {
         new StatusEntry(inside, insideBytes, null, undefined, index, worktree, conflict, null, null, null),
         StatusEntries.of("gone", FileState.Deleted, FileState.Deleted), StatusEntries.of("gone.txt", FileState.Added, FileState.Modified)
       ], false, "f1", null, null);
-      const taken = (error: unknown): boolean => error instanceof FolderTakenException && error.message.includes(` under ${file}, `);
+      const taken = (error: unknown): boolean => error instanceof FolderTakenException && error.message.includes(` at or under ${file}, `);
       const textsBy = (paths: readonly GitPath[]): readonly string[] => paths.map(t => t.text);
       const toStage = (status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] => StatusPaths.toStage(status, paths, all);
       const toUnstage = (status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] => StatusPaths.toUnstage(status, paths, all);
@@ -103,16 +103,40 @@ describe("StatusPaths", () => {
       }
       for (const [take, status] of [[toStage, replaced(FileState.Untracked, FileState.Untracked)], [toUnstage, replaced(FileState.Added, FileState.Unmodified)]] as const) {
         assert.deepEqual(textsBy(take(status, both, false)), [file, inside]);
-        assert.deepEqual(textsBy(take(status, both.slice(1), false)), [inside]);
         assert.deepEqual(textsBy(take(status, ["gone"], false)), ["gone"]);
         assert.deepEqual(textsBy(take(status, [], true)), [file, inside, "gone", "gone.txt"]);
       }
+
+      // Putting the file inside the folder into the index takes the other out of it, and taking it out leaves the other as it is.
+      const removed = new GitStatus("main", null, null, [
+        new StatusEntry(file, fileBytes, null, undefined, FileState.Added, FileState.Untracked, null, null, null, null),
+        new StatusEntry(inside, insideBytes, null, undefined, FileState.Deleted, FileState.Deleted, null, null, null, null)
+      ], false, "f1", null, null);
+      assert.throws(() => toStage(replaced(FileState.Untracked, FileState.Untracked), both.slice(1), false), taken);
+      assert.deepEqual(textsBy(toUnstage(replaced(FileState.Added, FileState.Unmodified), both.slice(1), false)), [inside]);
+      assert.throws(() => toUnstage(removed, both.slice(1), false), taken);
+      assert.deepEqual(textsBy(toStage(removed, both.slice(1), false)), [inside]);
+      assert.throws(() => toStage(replaced(FileState.Unmodified, FileState.Unmodified, ConflictKind.BothAdded), both.slice(1), false), taken);
     });
 
   test("keeps the paths that are under no other of them, by their bytes", () => {
     const paths = [["g", undefined], ["g/a", undefined], ["g.txt", undefined], ["h\ufffd", "aP8="], ["h\ufffd/a", "aP8vYQ=="], ["h\ufffd/b", "aP4vYg=="]] as const;
 
     assert.deepEqual(StatusPaths.outermost(paths.map(([text, bytes]) => new GitPath(text, bytes))).map(t => [t.text, t.bytes]), [paths[0], paths[2], paths[3], paths[5]]);
+  });
+
+  test("counts a rename's source as changed with it, on the side the rename is on", () => {
+    const renamed = (from: string, to: string, other: string, isStaged: boolean): GitStatus => new GitStatus("main", null, null, [
+      new StatusEntry(to, undefined, from, undefined, isStaged ? FileState.Renamed : FileState.Added, isStaged ? FileState.Unmodified : FileState.Renamed, null, null, null, null),
+      isStaged ? StatusEntries.of(other, FileState.Added, FileState.Unmodified) : StatusEntries.of(other, FileState.Untracked, FileState.Untracked)
+    ], false, "f1", null, null);
+    const refused = (error: unknown): boolean => error instanceof FolderTakenException && error.message.includes(" at or under g, ");
+
+    for (const path of ["g", "b"])
+      assert.throws(() => StatusPaths.toUnstage(renamed("g/a", "b", "g", true), [path], false), refused);
+    assert.throws(() => StatusPaths.toStage(renamed("g/a", "b", "g", false), ["g"], false), refused);
+    assert.deepEqual(StatusPaths.toStage(renamed("g/a", "b", "g", false), ["b"], false).map(t => t.text), ["b"]);
+    assert.deepEqual(StatusPaths.toUnstage(renamed("g/a", "b", "g", false), ["b"], false).map(t => t.text), ["b"]);
   });
 
   test("refuses to unstage a rename whose source is now a folder with another staged change", () => {
