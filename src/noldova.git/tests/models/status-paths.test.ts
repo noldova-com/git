@@ -109,6 +109,12 @@ describe("StatusPaths", () => {
       }
     });
 
+  test("keeps the paths that are under no other of them, by their bytes", () => {
+    const paths = [["g", undefined], ["g/a", undefined], ["g.txt", undefined], ["h\ufffd", "aP8="], ["h\ufffd/a", "aP8vYQ=="], ["h\ufffd/b", "aP4vYg=="]] as const;
+
+    assert.deepEqual(StatusPaths.outermost(paths.map(t => new GitPath(...t))).map(t => [t.text, t.bytes]), [paths[0], paths[2], paths[3], paths[5]]);
+  });
+
   test("refuses to unstage a rename whose source is now a folder with another staged change", () => {
     const moved = new GitStatus("main", null, null, [
       new StatusEntry("g/new", undefined, "g", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),

@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type FSWatcher, readFileSync, watch } from "node:fs";
-import { chmod, link, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -935,6 +935,19 @@ describe("RuntimePart", () => {
       await writeAsync(GitNames.unstageMethod, { folder, paths: ["g\ufffd", "g\ufffd/a"], pathBytes: ["Z/8=", "Z/8vYQ=="], basedOn: await basedOnAsync() });
 
       assert.deepEqual([before, kept, await stagedAsync()], ['"g\\377"\n"g\\377/a"\n', before, ""]);
+    });
+
+    it("unstages everything when a folder replaced a file, also as a rename into it", async () => {
+      const folder = repository.folder;
+      await rm(path.join(folder, "a.txt"));
+      await mkdir(path.join(folder, "a.txt"));
+      await repository.writeAsync("a.txt/moved.txt", "a\n");
+      await repository.runGitAsync(["add", "--all"]);
+      const before = await repository.runGitAsync(["diff", "--cached", "--name-status"]);
+
+      await writeAsync(GitNames.unstageMethod, { folder, paths: [], all: true, basedOn: await basedOnAsync() });
+
+      assert.deepEqual([before, await repository.runGitAsync(["diff", "--cached", "--name-status"])], ["R100\ta.txt\ta.txt/moved.txt\n", ""]);
     });
 
     it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {

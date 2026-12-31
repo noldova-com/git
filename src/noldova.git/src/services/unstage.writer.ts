@@ -74,7 +74,7 @@ export class UnstageWriter implements IGitWrite {
     const paths = this.pathsOf(status);
     if (paths.length === 0)
       return;
-    const run = ProgramRun.writeGitPaths(gitArguments, paths, folders.top, folders.gitFolder, folders.commonGitFolder, UnstageWriter.LIMITS, signal);
+    const run = ProgramRun.writeGitPaths(gitArguments, StatusPaths.outermost(paths), folders.top, folders.gitFolder, folders.commonGitFolder, UnstageWriter.LIMITS, signal);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });

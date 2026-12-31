@@ -49,6 +49,13 @@ export class StatusPaths {
     return StatusPaths.alone(status, result, t => t.index);
   }
 
+  // The paths without those under another of them. Git takes them with it, and when it puts a file back over a folder it finds nothing at their own paths and fails.
+  public static outermost(paths: readonly GitPath[]): readonly GitPath[] {
+    const taken = new Map(paths.map(t => [StatusPaths.rawOf(t.text, t.bytes), t.text]));
+
+    return paths.filter(t => Object.isUndefined(StatusPaths.aboveOf(StatusPaths.rawOf(t.text, t.bytes), taken)));
+  }
+
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
   // folder, however it is spelled, and is refused when the status holds more than one that reads so.
   public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
@@ -83,13 +90,20 @@ export class StatusPaths {
       const raw = StatusPaths.rawOf(entry.path, entry.pathBytes);
       if (taken.has(raw) || (Object.isNull(entry.conflict) && !StatusPaths.isChange(sideOf(entry))))
         continue;
-      for (let end = raw.indexOf(Resources.posixSeparator); end >= 0; end = raw.indexOf(Resources.posixSeparator, end + 1)) {
-        const above = taken.get(raw.slice(0, end));
-        if (!Object.isUndefined(above))
-          throw new FolderTakenException(above);
-      }
+      const above = StatusPaths.aboveOf(raw, taken);
+      if (!Object.isUndefined(above))
+        throw new FolderTakenException(above);
     }
     return paths;
+  }
+
+  private static aboveOf(raw: string, taken: ReadonlyMap<string, string>): string | undefined {
+    for (let end = raw.indexOf(Resources.posixSeparator); end >= 0; end = raw.indexOf(Resources.posixSeparator, end + 1)) {
+      const above = taken.get(raw.slice(0, end));
+      if (!Object.isUndefined(above))
+        return above;
+    }
+    return undefined;
   }
 
   // The path's bytes, one character each, which tells every two paths apart and keeps the separators.
