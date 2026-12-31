@@ -244,12 +244,12 @@ export class GitHubAccounts implements IGitHubEventTokens {
     const name: string | null = Object.isNull(user) ? this.users.get(GitHubAccounts.keyOf(host, path)) ?? null : user.name;
     const named: SignedInAccount | undefined = signedIn.find(t => t.login.toLowerCase() === name?.toLowerCase());
     if (!Object.isUndefined(named))
-      return new AccountChoice(named.id, named.token, null, any);
+      return new AccountChoice(named.id, named.token, null, null);
     const pick: number | undefined = this.picks.find(t => GitHubAccounts.isSameRepository(t, host, path))?.account;
     const doubt: string | null = (Object.isNull(name) ? null : any) ?? list ?? GitHubAccounts.reasonOf(host, unread.filter(t => t.account === pick));
     const picked: SignedInAccount | undefined = signedIn.find(t => t.id === pick);
     if (!Object.isUndefined(picked))
-      return new AccountChoice(picked.id, picked.token, doubt, any);
+      return new AccountChoice(picked.id, picked.token, doubt, doubt);
     if (signedIn.length > 1 && Object.isNull(seen))
       return null;
     const chosen: SignedInAccount = signedIn.find(t => t.id === seen) ?? first;

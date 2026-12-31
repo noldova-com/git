@@ -60,7 +60,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   // Asks with the repository's account and one budget of requests; `later` answers for an ask that a low limit, an answer GitHub didn't give in full, or a
   // change of the repository or its account meanwhile ended. It answers only when the account would be the same with every kept sign-in read, and rejects with
-  // the reason otherwise: when the choice has a doubt, at its start or its end, and, while one isn't read, when its account, as `isUnseen` tells, doesn't see the repository.
+  // the reason otherwise: when the choice has a doubt, at its start or its end, and, while one isn't read, when its account doesn't see the repository, whatever the answer says of it, and another could.
   private async askAsync<T>(host: string, path: string, signal: AbortSignal, signedOut: T, unseen: T, ask: (requests: EventRequests) => Promise<T | null>,
     later: (budget: EventBudget) => T, isUnseen: (answer: T) => boolean): Promise<T> {
     await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
@@ -75,7 +75,8 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     if (!this.tokens.serves(host) || Object.isNull(repository))
       return unseen;
     try {
-      const answer: T | null = await ask(new EventRequests(this.api, this.turns, budget, repository, token, signal));
+      const requests: EventRequests = new EventRequests(this.api, this.turns, budget, repository, token, signal);
+      const answer: T | null = await ask(requests);
       const last: AccountChoice = await chooseAsync();
       signal.throwIfAborted();
       GitHubRepositoryEvents.refuseUnread(last.doubt);
@@ -83,7 +84,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
         return signedOut;
       if (last.token !== token || Object.isNull(answer))
         return later(budget);
-      if (isUnseen(answer))
+      if (requests.isHidden || isUnseen(answer))
         GitHubRepositoryEvents.refuseUnread(last.unread);
       return answer;
     }

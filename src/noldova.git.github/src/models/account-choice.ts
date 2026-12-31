@@ -7,7 +7,7 @@
  */
 
 // The account a repository is read with and its token, null while none is signed in, and whether that would be the account with every kept sign-in read too:
-// `doubt` says why another could be, and `unread` why one is missing at all, which matters to an answer that no account signed in could give.
+// `doubt` says why another could be, and `unread` why another could be if this one turns out not to see the repository.
 export class AccountChoice {
   public static readonly none: AccountChoice = new AccountChoice(null, null, null, null);
 
