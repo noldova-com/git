@@ -129,6 +129,8 @@ describe("DiscardWriter, checking again right before it changes files", () => {
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync(template);
     cleanUps.add(() => repository.disposeAsync());
+    // The copied files are other files to git than the index says, so the first status would refresh the index, which moves the next one's fingerprint.
+    await repository.runGitAsync(["update-index", "--refresh"]);
     const supervisor = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => supervisor.disposeAsync());
     folder = await CheckedFolder.createAsync(repository, supervisor);
