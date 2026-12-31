@@ -59,7 +59,7 @@ export class GitDiffDocumentComponent {
   private readonly client: GitRuntimeClient = new GitRuntimeClient(this.context);
   private readonly runner: IBackgroundRunner = inject(GitDiffDocumentComponent.diffRunner, { optional: true }) ?? new SlicedRunner();
   private reads: number = 0;
-  private isSaving: boolean = false;
+  private readonly isSaving: WritableSignal<boolean> = signal(false);
   private isDirty: boolean = false;
   private releaseText: (() => void) | null = null;
   private loaded: string = "";
@@ -227,7 +227,7 @@ export class GitDiffDocumentComponent {
 
   protected retry(): void {
     const view = this.view();
-    if (!Object.isNull(view) && !this.isSaving)
+    if (!Object.isNull(view) && !this.isSaving() && Object.isNull(this.resume))
       this.saving = this.saveAsync(this.target(), view.diff);
   }
 
@@ -379,7 +379,7 @@ export class GitDiffDocumentComponent {
   }
 
   private isHeld(): boolean {
-    return this.isSaving || this.isDirty || this.changedOnDisk();
+    return this.isSaving() || this.isDirty || this.changedOnDisk();
   }
 
   private resumeSave(): void {
@@ -395,6 +395,7 @@ export class GitDiffDocumentComponent {
   }
 
   private releaseDraft(): void {
+    this.saveFailure.set(null);
     this.isDirty = false;
     this.releaseText?.();
     this.releaseText = null;
@@ -409,7 +410,7 @@ export class GitDiffDocumentComponent {
     if (this.changedOnDisk())
       return;
     this.isDirty = true;
-    if (!this.isSaving)
+    if (!this.isSaving())
       this.saving = this.saveAsync(target, diff);
   }
 
@@ -498,6 +499,8 @@ export class GitDiffDocumentComponent {
   // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
   // When it isn't, a notice names the repository whose write was skipped.
   private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<boolean> {
+    if (!Object.isNull(this.saveFailure()))
+      this.retry();
     let isSaved: boolean = await this.saving;
     if (!Object.isNull(this.resume)) {
       await this.state.refreshAsync();
@@ -517,8 +520,7 @@ export class GitDiffDocumentComponent {
   }
 
   private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
-    this.isSaving = true;
-    this.saveFailure.set(null);
+    this.isSaving.set(true);
     try {
       while (this.isDirty) {
         const status: GitStatus | null = this.status();
@@ -538,16 +540,17 @@ export class GitDiffDocumentComponent {
       return true;
     } catch (error) {
       this.isDirty = true;
-      if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale)
+      if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale) {
+        this.saveFailure.set(null);
         this.changedOnDisk.set(true);
-      else {
+      } else {
         this.saveFailure.set(Resources.formatSaveFailure(GitViewStateService.messageOf(error)));
         this.errors.handleError(error);
       }
 
       return false;
     } finally {
-      this.isSaving = false;
+      this.isSaving.set(false);
     }
   }
 

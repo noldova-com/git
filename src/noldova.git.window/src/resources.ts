@@ -1335,7 +1335,7 @@ export class Resources {
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly dropEditsTitle: string = "Discard unsaved edits?";
   public static readonly dropEditsLabel: string = "Discard edits";
-  public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
+  public static readonly fileChangedNote: string = "This file changed on disk. Reload shows it as it is now and drops your edits.";
   public static readonly reloadLabel: string = "Reload";
   public static readonly lineEndChanges: Readonly<Record<LineEndChange, string>> = {
     [LineEndChange.ToCrLf]: "the line endings changed, from LF to CRLF",

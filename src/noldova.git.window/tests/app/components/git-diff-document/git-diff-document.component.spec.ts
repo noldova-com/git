@@ -369,6 +369,16 @@ describe("GitDiffDocumentComponent", () => {
     await screen.fixture.whenStable();
     expect(screen.texts(".save-failure")).toEqual(["Not saved. The disk is full."]);
     const retry = screen.find(".retry");
+    retry.focus();
+    retry.click();
+    const reject = await screen.held.nextAsync("git.saveFile");
+    await screen.fixture.whenStable();
+    expect([screen.element.querySelector(".retry") === retry, document.activeElement === retry, screen.texts(".save-failure")])
+      .toEqual([true, true, ["Not saved. The disk is full."]]);
+    reject(GitFixtures.failure(FailureCode.Refused, null, "The disk is full."));
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+    expect(document.activeElement).toBe(retry);
     retry.click();
     retry.click();
     await screen.held.answerAsync("git.saveFile", null);
@@ -376,7 +386,7 @@ describe("GitDiffDocumentComponent", () => {
     await screen.fixture.whenStable();
 
     expect([screen.context.callsOf("keepDocument").length, screen.texts(".save-failure"), screen.requested("git.saveFile")])
-      .toEqual([1, [], Array(2).fill(expect.objectContaining({ text: "xone\n2\n", expected: changed.modified }))]);
+      .toEqual([1, [], Array(3).fill(expect.objectContaining({ text: "xone\n2\n", expected: changed.modified }))]);
   });
 
   it("asks before closing only the diff whose text is still unsaved", async () => {
@@ -779,6 +789,29 @@ describe("GitDiffDocumentComponent", () => {
     expect([before, screen.requested("git.saveFile"), screen.requested("git.stageChange"), screen.context.callsOf("postNotificationAsync")])
       .toEqual([0, [expect.objectContaining({ text: "xone\n2\n" })], [expect.objectContaining({ ...edited, basedOn: "f2" })], []]);
   });
+
+  for (const method of ["git.stageChange", "git.stage"]) {
+    it(`retries a failed save before ${method} and stages only after it succeeds`, async () => {
+      const screen = Screen.render({ "git.fileTexts": changed.toJson(), [method]: null }, false, ["git.saveFile"]);
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+      await screen.untilEditorAsync();
+      await Wait.until(() => !Object.isNull(screen.state.status()));
+      await screen.typeAndCompareAsync("x");
+      await screen.held.answerAsync("git.saveFile", GitFixtures.failure(FailureCode.Refused));
+      await Wait.until(() => screen.texts(".save-failure").length === 1);
+
+      if (method === "git.stageChange")
+        await screen.pressAsync("Stage this change");
+      else
+        screen.find(".stage-file").click();
+      await Wait.drainedAsync();
+      expect([screen.requested("git.saveFile").length, screen.requested(method)]).toEqual([2, []]);
+      await screen.held.answerAsync("git.saveFile", null);
+      await Wait.until(() => screen.requested(method).length === 1);
+
+      expect(screen.texts(".save-failure")).toEqual([]);
+    });
+  }
 
   it("stages nothing when the change's save fails", async () => {
     const handled: unknown[] = [];
@@ -1372,6 +1405,29 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => screen.editor()?.diff().missingSide === DiffSide.Modified);
 
     expect([held, screen.element.querySelectorAll(".nol-diff-editor-pane").length]).toEqual([[true, null, 2], 1]);
+  });
+
+  it("redraws a side that went missing during a failed save only after the retry succeeds", async () => {
+    let worktree: FileState = FileState.Modified;
+    const screen = Screen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "", "one\n", false, false).toJson(),
+      "git.status": () => GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, worktree)]).toJson() }, false, ["git.saveFile"]);
+    vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    await screen.typeAndCompareAsync("x");
+    await screen.held.answerAsync("git.saveFile", GitFixtures.failure(FailureCode.Refused));
+    await Wait.until(() => screen.texts(".save-failure").length === 1);
+
+    worktree = FileState.Untracked;
+    await screen.state.refreshAsync();
+    await screen.fixture.whenStable();
+    expect([screen.editor()?.diff().missingSide, screen.sides()[1]]).toEqual([null, "xone\n"]);
+    screen.find(".retry").click();
+    await screen.held.answerAsync("git.saveFile", null);
+    await Wait.drainedAsync();
+    await screen.fixture.whenStable();
+
+    expect([screen.editor()?.diff().missingSide, screen.sides()[1]]).toEqual([DiffSide.Original, "xone\n"]);
   });
 
   it("draws the file again with its missing side once a later status says it has one, keeping its text", async () => {
