@@ -380,6 +380,32 @@ describe("GitConflictsComponent", () => {
     expect(screen.requested("git.resolveConflict")).toEqual([{ folder: GitFixtures.folder, path: "a.ts", resolution: ConflictResolution.Text, text, basedOn: "f1" }]);
   });
 
+  it.each([["Mark resolved", ".mark-resolved", ConflictResolution.Text], ["Take all ours", ".take-ours", ConflictResolution.Ours]] as const)(
+    "bases %s on the status the shown file was read under, while a newer status's read of it is still coming, and on the newer one once that is shown", async (_, button, resolution) => {
+      let fingerprint: string = "f1";
+      const screen: Screen = Screen.render({ "git.status": () => statusOf([conflictEntry("a.ts")], fingerprint).toJson(), "git.resolveConflict": GitFixtures.failure(FailureCode.Stale) },
+        GitFixtures.folder, ["git.conflict"]);
+      await screen.held.answerAsync("git.conflict", marked.toJson());
+      await Wait.until(() => (screen.editor()?.unresolvedCount() ?? 0) > 0);
+      const pressAsync = async (count: number): Promise<void> => {
+        screen.editor()?.acceptAll(ConflictChoice.Theirs);
+        await Wait.until(() => !screen.find<HTMLButtonElement>(button).disabled);
+        screen.find<HTMLButtonElement>(button).click();
+        await GitFixtures.untilAsync(() => !screen.state.busy() && screen.requested("git.resolveConflict").length === count);
+      };
+
+      fingerprint = "f2";
+      await screen.state.refreshAsync();
+      await Wait.until(() => screen.requested("git.conflict").length === 2);
+      await pressAsync(1);
+      await screen.held.answerAsync("git.conflict", new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours\n", "theirs\n", twice, "main", "feature", null, null, false, false).toJson());
+      await Wait.until(() => screen.editor()?.unresolvedCount() === 2);
+      await pressAsync(2);
+
+      expect(screen.requested("git.resolveConflict")).toEqual([
+        expect.objectContaining({ path: "a.ts", resolution, basedOn: "f1" }), expect.objectContaining({ path: "a.ts", resolution, basedOn: "f2" })]);
+    });
+
   it.each([
     ["both sides of every conflict, in either order", "both", [ConflictChoice.BothOursFirst, ConflictChoice.BothTheirsFirst]],
     ["both sides of one conflict and theirs of the other", "edited", [ConflictChoice.BothOursFirst, ConflictChoice.Theirs]]
@@ -669,7 +695,7 @@ describe("GitConflictsComponent", () => {
     });
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".note-line")));
 
-    expect(screen.texts(".note-line")).toEqual(["This file is binary: keep one side's whole file."]);
+    expect(screen.texts(".note-line")).toEqual(["This file can't be shown as text: keep one side's whole file."]);
     expect([screen.element.querySelector(".code"), !Object.isNull(screen.element.querySelector(".take-ours")), screen.element.querySelector(".delete")]).toEqual([null, true, null]);
   });
 

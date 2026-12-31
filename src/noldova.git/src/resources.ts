@@ -1034,6 +1034,15 @@ export class Resources {
   public static readonly oursFileName: string = "ours";
   public static readonly theirsFileName: string = "theirs";
   public static readonly conflictBaseLabel: string = "base";
+  public static readonly oursMarker: string = "<<<<<<<";
+  public static readonly baseMarker: string = "|||||||";
+  public static readonly theirsMarker: string = "=======";
+  public static readonly endMarker: string = ">>>>>>>";
+  // The markers that may follow each one, the end's being the next conflict's first.
+  public static readonly markersAfter: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.oursMarker, [Resources.baseMarker, Resources.theirsMarker]], [Resources.baseMarker, [Resources.theirsMarker]],
+    [Resources.theirsMarker, [Resources.endMarker]], [Resources.endMarker, [Resources.oursMarker]]
+  ]);
   public static readonly conflictMarkerPattern: RegExp = /^(?:<{7}|\|{7}|>{7})(?: |$)|^={7}$/mu;
   public static readonly rebaseHeadFile: string = "REBASE_HEAD";
   public static readonly ontoFile: string = "onto";

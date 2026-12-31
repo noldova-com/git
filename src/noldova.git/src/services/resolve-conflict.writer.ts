@@ -12,8 +12,10 @@ import { ConflictKind, ConflictResolution, GitNames, type GitStatus, UndoMode, U
 
 import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../exceptions/resolution-not-offered.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { ConflictMarkers } from "../models/conflict-markers.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -27,7 +29,9 @@ import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { StatusMarks } from "./status-marks.ts";
 import { WorktreeFile } from "./worktree-file.ts";
+import { WorktreeRoom } from "./worktree-room.ts";
 
 export class ResolveConflictWriter implements IGitWrite {
   public readonly method: string = GitNames.resolveConflictMethod;
@@ -84,7 +88,12 @@ export class ResolveConflictWriter implements IGitWrite {
       ResolveConflictWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+  // Checks right before the first write that the file is as the status listed it, and that nothing else stands in its place.
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    for (const [file, blocker] of await new WorktreeRoom(folders.top, new Set()).blockedAsync([this.file]))
+      throw new NoRoomException(file, blocker);
+    if (await StatusMarks.of(status).hasChangedFileAsync(folders.top, this.file))
+      throw new StatusMovedException();
     switch (this.resolution) {
       case ConflictResolution.Text:
         await WorktreeFile.writeTextAsync(folders, this.databases, this.file, this.text ?? "");

@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdir, readFile, symlink } from "node:fs/promises";
+import { access, mkdir, readFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -18,8 +18,10 @@ import { ConflictResolution } from "@noldova/git.protocol";
 import { ConflictGoneException } from "../../src/exceptions/conflict-gone.exception.ts";
 import { FileOutsideRepositoryException } from "../../src/exceptions/file-outside-repository.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../../src/exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../../src/exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../../src/exceptions/resolution-not-offered.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -117,6 +119,22 @@ describe("ResolveConflictWriter", () => {
 
     assert.deepEqual([await worktreeAsync("a.txt"), await worktreeAsync("c.txt"), await worktreeAsync("b.txt")], ["one\nside\nthree\n", "main c\n", "b main\n"]);
     assert.equal(await repository.runGitAsync(["ls-files", "--unmerged"]), "");
+  });
+
+  test.each([
+    ["a.txt", ConflictResolution.Text, "resolved\n"], ["a.txt", ConflictResolution.Ours, null], ["a.txt", ConflictResolution.Theirs, null], ["b.txt", ConflictResolution.Delete, null]
+  ] as const)("writes nothing over %s with %s once the file changed after the status, or a folder with work took its place", async (file, resolution, text) => {
+    const { folders, status } = await readAsync();
+    await repository.writeAsync(file, "changed on disk\n");
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+    const kept = [await worktreeAsync(file), await unmergedAsync(file) !== ""];
+    await rm(path.join(repository.folder, file));
+    await mkdir(path.join(repository.folder, file));
+    await repository.writeAsync(`${file}/new.txt`, "work\n");
+
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), NoRoomException);
+
+    assert.deepEqual([kept, await worktreeAsync(`${file}/new.txt`), await unmergedAsync(file) !== ""], [["changed on disk\n", true], "work\n", true]);
   });
 
   test("deletes a file one side deleted and stages the removal", async () => {

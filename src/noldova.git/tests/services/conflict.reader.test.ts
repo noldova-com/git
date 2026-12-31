@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { lstat, mkdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
@@ -178,19 +178,45 @@ describe("ConflictReader", () => {
     assert.deepEqual([reused["merged"], reused["reused"]], ["one\nresolved\nthree\n", true]);
   });
 
-  test("merges from the stages when the worktree file is gone, too large, not text or not a file", async () => {
+  test.each([
+    ["solved in one place by hand, with a line added outside the markers", "zero\none\n<<<<<<< HEAD\nmain\n=======\nside\n>>>>>>> side\nthree\n"],
+    ["changed by hand between its markers", "one\n<<<<<<< HEAD\nmain, edited\n=======\nside\n>>>>>>> side\nthree\n"],
+    ["left with a marker that has no pair", "one\n<<<<<<< HEAD\nmain\nthree\n"]
+  ])("takes the file on disk as the merge when it was %s", async (_case, text) => {
+    await conflictAsync(["merge", "--quiet", "side"]);
+    await repository.writeAsync("a.txt", text);
+
+    const conflict = await readAsync("a.txt");
+
+    assert.deepEqual([conflict["merged"], conflict["reused"], conflict["base"], conflict["binary"]], [text, false, "one\ntwo\nthree\n", false]);
+  });
+
+  test.each(["merge", "diff3", "zdiff3"])("keeps the merge with each conflict's base while the file on disk is as git wrote it, in the %s style and with CRLF line ends", async style => {
+    await conflictAsync(["-c", `merge.conflictStyle=${style}`, "merge", "--quiet", "side"]);
+    const merged = "one\n<<<<<<< main\nmain\n||||||| base\ntwo\n=======\nside\n>>>>>>> side\nthree\n";
+    const first = (await readAsync("a.txt"))["merged"];
+    await repository.writeAsync("a.txt", (await readFile(path.join(repository.folder, "a.txt"), "utf8")).replaceAll("\n", "\r\n"));
+
+    assert.deepEqual([first, (await readAsync("a.txt"))["merged"]], [merged, merged]);
+  });
+
+  test("merges from the stages when the worktree file is gone, and offers only whole sides when it is too large, not text or not a file", async () => {
     await conflictAsync(["merge", "--quiet", "side"]);
     const merged = "one\n<<<<<<< main\nmain\n||||||| base\ntwo\n=======\nside\n>>>>>>> side\nthree\n";
     await rm(path.join(repository.folder, "a.txt"));
     assert.deepEqual([(await readAsync("a.txt"))["merged"], (await readAsync("a.txt"))["reused"]], [merged, false]);
-    await repository.writeAsync("a.txt", "x".repeat(4 * 1024 * 1024 + 1));
-    assert.equal((await readAsync("a.txt"))["reused"], false);
+    const wholeOnlyAsync = async (): Promise<void> => {
+      const conflict = await readAsync("a.txt");
+      assert.deepEqual([conflict["binary"], conflict["ours"], conflict["theirs"], conflict["merged"], conflict["reused"]], [true, null, null, null, false]);
+    };
+    await repository.writeAsync("a.txt", "x".repeat(16 * 1024 * 1024 + 1));
+    await wholeOnlyAsync();
     await repository.writeAsync("a.txt", Buffer.from([0, 1, 2]));
-    assert.equal((await readAsync("a.txt"))["reused"], false);
+    await wholeOnlyAsync();
     await rm(path.join(repository.folder, "a.txt"));
     await mkdir(path.join(repository.folder, "a.txt"));
 
-    assert.deepEqual([(await readAsync("a.txt"))["merged"], (await readAsync("a.txt"))["reused"]], [merged, false]);
+    await wholeOnlyAsync();
   });
 
   test("refuses a file that is resolved or never conflicted", async () => {
@@ -307,13 +333,13 @@ describe("ConflictReader", () => {
     assert.equal(String(vi.mocked(lstat).mock.calls.at(-1)?.[0]), path.join(folders.top, "a.txt"));
   });
 
-  test("merges from the stages when the worktree's file is one of the app's databases, without reading it", async () => {
+  test("offers only whole sides when the worktree's file is one of the app's databases, without reading it", async () => {
     await conflictAsync(["merge", "--quiet", "side"]);
     const linked = await LinkedDatabase.createAsync("resolved\n", cleanUps);
     await linked.linkAsync(repository.folder, "a.txt");
 
     const [own, other] = [await readAsync("a.txt", new ConflictReader(runner, linked.databases)), await readAsync("a.txt")];
 
-    assert.deepEqual([own["reused"], other["reused"], other["merged"]], [false, true, "resolved\n"]);
+    assert.deepEqual([own["binary"], own["reused"], own["merged"], other["reused"], other["merged"]], [true, false, null, true, "resolved\n"]);
   });
 });

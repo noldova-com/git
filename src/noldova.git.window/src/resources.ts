@@ -1196,7 +1196,7 @@ export class Resources {
   public static readonly markResolvedLabel: string = "Mark resolved";
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
-  public static readonly binaryNote: string = "This file is binary: keep one side's whole file.";
+  public static readonly binaryNote: string = "This file can't be shown as text: keep one side's whole file.";
   public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict.";
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";

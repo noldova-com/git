@@ -30,6 +30,7 @@ import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitResolvedFile } from "../../models/git-resolved-file.ts";
+import type { GitWriteTarget } from "../../models/git-write-target.ts";
 
 @Component({
   selector: "nol-git-conflicts",
@@ -53,6 +54,8 @@ export class GitConflictsComponent {
   private readonly colors: GitCodeColors = inject(GitCodeColors);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(inject(WindowPartTokens.context));
   private reads = 0;
+  // The repository and its status as the shown conflict's read began.
+  private readUnder: GitWriteTarget | null = null;
   private markerReads = 0;
   private firstConflictsKey: string | null = null;
   private readonly firstConflicts: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
@@ -167,7 +170,7 @@ export class GitConflictsComponent {
 
   protected resolve(conflict: GitConflict, resolution: ConflictResolution, text: string | null = null): void {
     const by: GitResolvedBy = GitConflictsComponent.resolvedBy(resolution, this.conflictStates());
-    void this.state.resolveConflictAsync(conflict.path, resolution, text).then(isResolved => {
+    void this.state.resolveConflictAsync(conflict.path, resolution, text, this.readUnder).then(isResolved => {
       if (isResolved)
         GitResolving.record(this.instance(), conflict.path, by);
     }).catch((error: unknown) => this.errors.handleError(error));
@@ -204,9 +207,12 @@ export class GitConflictsComponent {
       this.conflictStates.set([]);
     }
     try {
-      const conflict: GitConflict = await this.state.conflictAsync(path);
-      if (read === this.reads)
+      const target: GitWriteTarget | null = this.state.target();
+      const conflict: GitConflict = await this.state.conflictAsync(path, target);
+      if (read === this.reads) {
+        this.readUnder = target;
         this.conflict.set(conflict);
+      }
     }
     catch (error) {
       if (read === this.reads)
