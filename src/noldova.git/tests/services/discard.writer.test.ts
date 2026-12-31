@@ -430,11 +430,12 @@ describe("DiscardWriter", () => {
   test("fails with git's output when git can't discard, for a tracked and an untracked path", async () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await git.readAsync();
-    const gone = DiscardRepository.withEntries(status, [new StatusEntry("gone.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
+    await repository.writeAsync("new.txt", "new\n");
+    const added = await DiscardRepository.markedAsync(folders.top, status, [new StatusEntry("new.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
 
     await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, status), DiscardRepository.failed("restore --worktree"));
     await repository.runGitAsync(["config", "core.bare", "true"]);
-    await assert.rejects(new DiscardWriter(runner, ["gone.txt"], none, unlogged).runAsync(folders, gone), DiscardRepository.failed("clean --force"));
+    await assert.rejects(new DiscardWriter(runner, ["new.txt"], none, unlogged).runAsync(folders, added), DiscardRepository.failed("clean --force"));
   });
 
   describe("its step log", () => {

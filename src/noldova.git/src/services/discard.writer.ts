@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
@@ -19,7 +21,7 @@ import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
 import { GitArguments } from "../models/git-arguments.ts";
-import type { GitPath } from "../models/git-path.ts";
+import { GitPath } from "../models/git-path.ts";
 import { LimitedMap } from "../models/limited-map.ts";
 import { PathBatches } from "../models/path-batches.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -31,6 +33,8 @@ import type { StepTimes } from "../models/step-times.ts";
 import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
+import { FilePresence } from "./file-presence.ts";
+import { IndexVersionsReader } from "./index-versions.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { StatusMarks } from "./status-marks.ts";
 import { StoredNamesReader } from "./stored-names.reader.ts";
@@ -46,6 +50,7 @@ export class DiscardWriter implements IGitWrite {
   private readonly all: boolean;
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
+  private readonly versions: IndexVersionsReader;
   private readonly done: Set<string> = new Set();
   private asked: readonly string[] = [];
   private stored: readonly string[] = [];
@@ -60,6 +65,7 @@ export class DiscardWriter implements IGitWrite {
     this.all = all;
     this.checkpoints = checkpoints;
     this.names = new StoredNamesReader(runner);
+    this.versions = new IndexVersionsReader(runner);
     this.count = all ? null : paths.length;
     this.times = log.start(() => Resources.formatDiscardSteps(this.count));
   }
@@ -83,10 +89,10 @@ export class DiscardWriter implements IGitWrite {
     const entries = new Map(status.entries.map(t => [t.path, t]));
     const paths = this.pathsOf(status);
     this.count = paths.length;
-    for (const path of paths) {
-      const entry = entries.get(path);
+    for (const file of paths) {
+      const entry = entries.get(file);
       if (Object.isUndefined(entry) || entry.worktree === FileState.Unmodified || !Object.isNull(entry.submodule))
-        throw new DiscardRefusedException(path);
+        throw new DiscardRefusedException(file);
     }
   }
 
@@ -100,8 +106,8 @@ export class DiscardWriter implements IGitWrite {
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
     const added = paths.filter(t => untracked.has(t));
     const tracked = paths.filter(t => !untracked.has(t));
-    for (const [file, blocker] of await new WorktreeRoom(folders.top, new Set(added)).blockedAsync(tracked))
-      throw new NoRoomException(file, blocker);
+    for (const [file, blocker] of await new WorktreeRoom(folders.top, DiscardWriter.named(added)).blockedAsync(DiscardWriter.named(tracked)))
+      throw new NoRoomException(file.text, blocker);
     if (this.checkpoints.isAvailable) {
       const present = new Set(status.entries.filter(t => t.worktree !== FileState.Deleted).map(t => t.path));
       this.asked = paths;
@@ -110,7 +116,8 @@ export class DiscardWriter implements IGitWrite {
         () => this.checkpoints.captureAsync(folders.top, Resources.formatDiscardLabel(paths.length), this.stored, CapturedChange.Discard, signal));
     }
     const marks = StatusMarks.of(status);
-    const left = [...await this.cleanAsync(added, marks, folders, signal), ...await this.restoreAsync(tracked, marks, folders, signal)];
+    const gone = new Set(status.entries.filter(t => t.worktree === FileState.Deleted).map(t => t.path));
+    const left = [...await this.cleanAsync(added, marks, folders, signal), ...await this.restoreAsync(tracked, gone, marks, folders, signal)];
     if (left.length > 0)
       throw new DiscardChangedException(left, this.done.size);
   }
@@ -128,25 +135,50 @@ export class DiscardWriter implements IGitWrite {
     return entry.index === FileState.Untracked;
   }
 
-  private async cleanAsync(paths: readonly string[], marks: StatusMarks, folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
-    return await this.runStepAsync(Resources.cleanStep, PathBatches.split(paths), t => DiscardWriter.changedAsync(t, file => marks.hasChangedAsync(folders.top, file)),
-      batch => this.checkAsync(DiscardWriter.CLEAN, ProgramRun.writeGit(DiscardWriter.CLEAN.withPaths(batch), folders.top, folders.gitFolder, folders.commonGitFolder,
-        DiscardWriter.LIMITS, signal)));
+  private static named(paths: readonly string[]): readonly GitPath[] {
+    return paths.map(t => new GitPath(t, undefined));
   }
 
-  private async restoreAsync(paths: readonly string[], marks: StatusMarks, folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
+  private async cleanAsync(paths: readonly string[], marks: StatusMarks, folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
+    return await this.runStepAsync(Resources.cleanStep, PathBatches.split(paths), t => DiscardWriter.matchingAsync(t, file => marks.hasChangedAsync(folders.top, file)),
+      async batch => {
+        const kept: Set<string> = new Set(batch);
+        try {
+          await this.checkAsync(DiscardWriter.CLEAN, ProgramRun.writeGit(DiscardWriter.CLEAN.withPaths(batch), folders.top, folders.gitFolder, folders.commonGitFolder,
+            DiscardWriter.LIMITS, signal));
+        } finally {
+          for (const file of await DiscardWriter.matchingAsync(batch, async t => Object.isNull(await FilePresence.entryAsync(path.join(folders.top, t))))) {
+            this.done.add(file);
+            kept.delete(file);
+          }
+        }
+        // Git says nothing of a file it passes over because it was staged or ignored since. It always passes over a repository inside this one, listed as a folder.
+        return [...kept].filter(t => !t.endsWith(Resources.posixSeparator));
+      });
+  }
+
+  private async restoreAsync(paths: readonly string[], gone: ReadonlySet<string>, marks: StatusMarks, folders: RepositoryFolders,
+    signal?: AbortSignal): Promise<readonly string[]> {
     const batches = Array.from({ length: Math.ceil(paths.length / Resources.restoreBatchPaths) },
       (_, i) => paths.slice(i * Resources.restoreBatchPaths, (i + 1) * Resources.restoreBatchPaths));
     return await this.runStepAsync(Resources.restoreStep, batches, async batch => {
-      const blocked = await new WorktreeRoom(folders.top, new Set()).blockedAsync(batch);
-      return new Set([...blocked.keys(), ...await DiscardWriter.changedAsync(batch, file => marks.hasChangedFileAsync(folders.top, file))]);
-    }, batch => this.checkAsync(DiscardWriter.RESTORE,
-      ProgramRun.writeGitPaths(DiscardWriter.RESTORE, batch, folders.top, folders.gitFolder, folders.commonGitFolder, DiscardWriter.LIMITS, signal)));
+      const versions = await this.versions.readAsync(folders.top, batch, signal);
+      const blocked = await new WorktreeRoom(folders.top, []).blockedAsync(DiscardWriter.named(batch));
+      const changed = await DiscardWriter.matchingAsync(batch, async file => marks.hasOtherVersion(file, versions.get(file))
+        || await (gone.has(file) ? StatusMarks.hasComeBackAsync(folders.top, file) : marks.hasChangedAsync(folders.top, file)));
+      return new Set([...[...blocked.keys()].map(t => t.text), ...changed]);
+    }, async batch => {
+      await this.checkAsync(DiscardWriter.RESTORE,
+        ProgramRun.writeGitPaths(DiscardWriter.RESTORE, batch, folders.top, folders.gitFolder, folders.commonGitFolder, DiscardWriter.LIMITS, signal));
+      for (const file of batch)
+        this.done.add(file);
+      return [];
+    });
   }
 
-  // Runs git for each batch without the paths that changed since the status, and returns those.
+  // Runs git for each batch without the paths that changed since the status, and returns those and the ones the run left.
   private async runStepAsync(step: string, batches: readonly (readonly string[])[], changedAsync: (batch: readonly string[]) => Promise<ReadonlySet<string>>,
-    runAsync: (batch: readonly string[]) => Promise<void>): Promise<readonly string[]> {
+    runAsync: (batch: readonly string[]) => Promise<readonly string[]>): Promise<readonly string[]> {
     if (batches.length === 0)
       return [];
     return await this.times.timeAsync(step, async () => {
@@ -155,19 +187,16 @@ export class DiscardWriter implements IGitWrite {
         const changed = await changedAsync(batch);
         const unchanged = batch.filter(t => !changed.has(t));
         left.push(...changed);
-        if (unchanged.length === 0)
-          continue;
-        await runAsync(unchanged);
-        for (const file of unchanged)
-          this.done.add(file);
+        if (unchanged.length > 0)
+          left.push(...await runAsync(unchanged));
       }
       return left;
     });
   }
 
-  private static async changedAsync(paths: readonly string[], hasChangedAsync: (file: string) => Promise<boolean>): Promise<ReadonlySet<string>> {
-    const changed = await LimitedMap.mapAsync(paths, Resources.filesReadAtOnce, async t => await hasChangedAsync(t) ? [t] : []);
-    return new Set(changed.flat());
+  private static async matchingAsync(paths: readonly string[], matchesAsync: (file: string) => Promise<boolean>): Promise<ReadonlySet<string>> {
+    const matching = await LimitedMap.mapAsync(paths, Resources.filesReadAtOnce, async t => await matchesAsync(t) ? [t] : []);
+    return new Set(matching.flat());
   }
 
   private async checkAsync(gitArguments: GitArguments, run: ProgramRun): Promise<void> {

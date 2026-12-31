@@ -52,7 +52,7 @@ export class FilePresence {
     }
   }
 
-  public static async entryAsync(file: string): Promise<Stats | null> {
+  public static async entryAsync(file: string | Buffer): Promise<Stats | null> {
     try {
       return await lstat(file);
     } catch (error) {

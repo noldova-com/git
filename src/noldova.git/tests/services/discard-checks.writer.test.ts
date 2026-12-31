@@ -13,8 +13,9 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { FailureCode, type GitJournalEntry, UndoMode } from "@noldova/git.protocol";
+import { FailureCode, type GitJournalEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { DiscardNameException } from "../../src/exceptions/discard-name.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -86,7 +87,7 @@ class CheckedFolder {
     return await this.repository.runGitAsync(["status", "--porcelain=v1", "--untracked-files=all", "--ignored"]);
   }
 
-  // Discards the paths, or every change without one, and returns the message of its refusal, or null once it is done.
+  // Discards the paths, or every change without one, and returns the message of its refusal, or the name of one for its name, or null once it is done.
   public async discardAsync(paths: readonly string[], captures: boolean = false): Promise<string | null> {
     const store = new CheckpointStore(() => captures ? this.checkpoints : null);
     const write = new DiscardWriter(this.runner, paths, store, new StepLog(() => 0, () => undefined), paths.length === 0);
@@ -94,6 +95,8 @@ class CheckedFolder {
       await this.writes.runAsync(this.folders, (await this.statuses.readAsync(this.folders)).fingerprint, write, null);
       return null;
     } catch (error) {
+      if (error instanceof DiscardNameException)
+        return error.name;
       if (error instanceof GitFailureException && error.code === FailureCode.Refused)
         return error.message;
       throw error;
@@ -323,5 +326,99 @@ describe("DiscardWriter, checking again right before it changes files", () => {
     await assert.rejects(folder.discardAsync(["a.txt", "new.txt"], true), GitFailedException);
 
     assert.deepEqual([folder.read("a.txt"), folder.read("new.txt"), folder.entry?.undo, folder.entry?.paths], ["edited\n", null, UndoMode.Checkpoint, ["new.txt"]]);
+  });
+
+  test.skipIf(process.platform !== "linux")("refuses to put a file back where a folder whose name isn't UTF-8 holds a file, beside an empty one whose name reads the same (on Linux, whose file system takes such names)", async () => {
+    await rm(folder.pathOf("notes"));
+    await mkdir(folder.pathOf("notes/a\ufffdb"), { recursive: true });
+    const odd = Buffer.concat([Buffer.from(`${folder.pathOf("notes")}/a`), Buffer.from([0xff]), Buffer.from("b")]);
+    const work = Buffer.concat([odd, Buffer.from("/work.txt")]);
+    await mkdir(odd);
+    writeFileSync(work, "work\n");
+
+    assert.deepEqual([await folder.discardAsync(["notes"]), await folder.discardAsync([])], [noRoom("notes", "notes/a\ufffdb/work.txt"), "DiscardNameException"]);
+
+    assert.deepEqual([readFileSync(work, "utf8"), folder.read("notes/a\ufffdb/work.txt")], ["work\n", null]);
+  });
+
+  test("leaves files that are gone since the status as they are, and keeps only the others for the undo", async () => {
+    for (const file of ["a.txt", "b.txt", "new.txt", "other.txt"])
+      await folder.writeAsync(file, "edited\n");
+    folder.checkpoints.onCapture = async () => {
+      await rm(folder.pathOf("a.txt"));
+      await rm(folder.pathOf("new.txt"));
+    };
+
+    assert.equal(await folder.discardAsync([], true), "Changed since the discard began, so left as they are: new.txt, a.txt. 2 other files were discarded.");
+
+    assert.deepEqual([["a.txt", "b.txt", "new.txt", "other.txt"].map(t => folder.read(t)), folder.entry?.paths], [[null, "b\n", null, null], ["b.txt", "other.txt"]]);
+  });
+
+  test.each([
+    ["staged", async (): Promise<unknown> => await repository.runGitAsync(["add", "a.txt", "new.txt"]), ["new.txt", "a.txt"]],
+    ["ignored, or taken out of the index,", async (): Promise<unknown> => {
+      await repository.writeAsync(".git/info/exclude", "new.txt\n");
+      return await repository.runGitAsync(["rm", "--quiet", "--cached", "a.txt"]);
+    }, ["new.txt", "a.txt"]],
+    ["made executable in the index", async (): Promise<unknown> =>
+      await repository.runGitAsync(["update-index", "--cacheinfo", `100755,${(await repository.runGitAsync(["rev-parse", ":a.txt"])).trim()},a.txt`]), ["a.txt"]]
+  ])("leaves files %s while the checkpoint is taken, though the files themselves stay the same, and discards the rest", async (_case, changeAsync, left) => {
+    const files = ["a.txt", "b.txt", "new.txt", "other.txt"];
+    for (const file of files)
+      await folder.writeAsync(file, "edited\n");
+    folder.checkpoints.onCapture = async () => {
+      await changeAsync();
+    };
+    const done = files.filter(t => !left.includes(t));
+
+    assert.equal(await folder.discardAsync(files, true), `Changed since the discard began, so left as ${left.length === 1 ? "it is" : "they are"}: ${left.join(", ")}. ${done.length} other files were discarded.`);
+
+    assert.deepEqual([left.map(t => folder.read(t)), folder.read("b.txt"), folder.read("other.txt"), folder.entry?.paths], [left.map(() => "edited\n"), "b\n", null, done]);
+  });
+
+  test("leaves a file that git add -N marked once it is staged, and discards one that still is only marked", async () => {
+    await folder.writeAsync("marked.txt", "new\n");
+    await folder.writeAsync("staged.txt", "new\n");
+    await repository.runGitAsync(["add", "--intent-to-add", "marked.txt", "staged.txt"]);
+    folder.checkpoints.onCapture = async () => {
+      await repository.runGitAsync(["add", "staged.txt"]);
+    };
+
+    assert.equal(await folder.discardAsync(["marked.txt", "staged.txt"], true), "Changed since the discard began, so left as it is: staged.txt. 1 other file was discarded.");
+
+    assert.deepEqual([folder.read("staged.txt"), folder.entry?.paths], ["new\n", ["marked.txt"]]);
+  });
+
+  test("discards every change beside another repository, which git never removes, without naming it", async () => {
+    await repository.runGitAsync(["init", "--quiet", "inner"]);
+    await folder.writeAsync("inner/work.txt", "work\n");
+    await folder.writeAsync("a.txt", "edited\n");
+
+    assert.equal(await folder.discardAsync([]), null);
+
+    assert.deepEqual([folder.read("a.txt"), folder.read("inner/work.txt")], ["a\n", "work\n"]);
+  });
+
+  test("records the new files git removed before it failed, for one undo", async () => {
+    await folder.writeAsync("new.txt", "new\n");
+    folder.runner.finishing = command => {
+      if (command.startsWith("clean"))
+        throw new GitFailedException("clean", { text: "", source: UntrustedSource.Repository });
+    };
+
+    await assert.rejects(folder.discardAsync(["new.txt"], true), GitFailedException);
+
+    assert.deepEqual([folder.read("new.txt"), folder.entry?.undo, folder.entry?.paths], [null, UndoMode.Checkpoint, ["new.txt"]]);
+  });
+
+  test("puts nothing back when the index can't be listed whole", async () => {
+    await folder.writeAsync("a.txt", "edited\n");
+    folder.checkpoints.onCapture = async () => {
+      folder.runner.truncating = "ls-files -z --stage";
+    };
+
+    await assert.rejects(folder.discardAsync(["a.txt"], true), (error: unknown) => error instanceof GitFailedException && error.command === "ls-files");
+
+    assert.deepEqual([folder.read("a.txt"), folder.entry], ["edited\n", undefined]);
   });
 });
