@@ -87,10 +87,10 @@ describe("SaveFileWriter", () => {
     assert.deepEqual(saving.folders, await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder));
   });
 
-  test("writes the text over a line-feed file as it comes, staging nothing", async () => {
+  test("gives pasted lines the file's line feeds without staging the file", async () => {
     await saving.saveAsync("a.txt", "saved\nmixed\r\n", "a\n");
 
-    assert.deepEqual([await saving.textAsync("a.txt"), await repository.runGitAsync(["status", "--porcelain=v1"])], ["saved\nmixed\r\n", " M a.txt\n"]);
+    assert.deepEqual([await saving.textAsync("a.txt"), await repository.runGitAsync(["status", "--porcelain=v1"])], ["saved\nmixed\n", " M a.txt\n"]);
   });
 
   test("keeps a file's byte order mark and its carriage returns, never doubling one the text already has", async () => {
@@ -106,9 +106,41 @@ describe("SaveFileWriter", () => {
     await repository.writeAsync("b.txt", "a\r\nb\nc\nd\n");
 
     await saving.saveAsync("a.txt", "a\r\nb\nc\r\nnew\nd\r\n", "a\nb\nc\nd\n");
-    await saving.saveAsync("b.txt", "a\r\nb\nnew\nc\nd\n", "a\nb\nc\nd\n");
+    await saving.saveAsync("b.txt", "a\r\nb\nnew\r\nc\nd\n", "a\nb\nc\nd\n");
 
     assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("b.txt")], ["a\r\nb\nc\r\nnew\r\nd\r\n", "a\r\nb\nnew\nc\nd\n"]);
+  });
+
+  test("uses the new disk endings for typing and Enter after another editor switches between LF and CRLF", async () => {
+    for (const [opened, disk] of [["\r\n", "\n"], ["\n", "\r\n"]] as const) {
+      const original = ["one", "two", ""];
+      const edited = ["one!", "new", "two", ""];
+      await repository.writeAsync("a.txt", original.join(disk));
+
+      await saving.saveAsync("a.txt", edited.join(opened), original.join(opened));
+
+      assert.equal(await saving.textAsync("a.txt"), edited.join(disk));
+    }
+  });
+
+  test("keeps the current mixed endings on unchanged lines around an insertion", async () => {
+    await repository.writeAsync("a.txt", "same\nmiddle\r\nsame\r\n");
+
+    await saving.saveAsync("a.txt", "same\r\nnew\nmiddle\nsame\n", "same\r\nmiddle\nsame\n");
+
+    assert.equal(await saving.textAsync("a.txt"), "same\nnew\r\nmiddle\r\nsame\r\n");
+  });
+
+  test("allows exactly 4 MiB and refuses one byte more before writing, including UTF-8, the mark and the restored CRLF", async () => {
+    await repository.writeAsync("a.txt", Buffer.concat([FileSaving.bom, Buffer.from("a\r\n")]));
+    const text = "é" + "x".repeat(4 * 1024 * 1024 - 7) + "\n";
+    await saving.saveAsync("a.txt", text, "a\n");
+    const saved = await saving.bytesAsync("a.txt");
+    assert.equal(saved.length, 4 * 1024 * 1024);
+
+    await assert.rejects(saving.saveAsync("a.txt", "x" + text, text), error => error instanceof FileNotSavableException && error.message.includes("4 MiB"));
+
+    assert.equal((await saving.bytesAsync("a.txt")).equals(saved), true);
   });
 
   test("refuses as changed a file whose text isn't the one the editor opened, isn't UTF-8 or is past 4 MiB, writing nothing", async () => {

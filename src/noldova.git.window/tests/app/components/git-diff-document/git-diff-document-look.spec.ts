@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type DebugElement } from "@angular/core";
+import { type DebugElement, ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { TextEdit, TextRange } from "@noldova/code.editor";
@@ -18,7 +18,7 @@ import { FailureCode, FileState, GitCode, GitFileTexts, LineEndChange } from "@n
 import type {} from "@vitest/browser-playwright";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -34,11 +34,11 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
   const modified: string = "export function total(items: readonly number[]): number {\n  return items.reduce((sum, item) => sum + item, 0);\n}\n\nexport const none: number = total([]);\n";
 
   async function renderAsync(staged: boolean, changed: boolean = false, states: readonly [FileState, FileState] = [FileState.Unmodified, FileState.Modified],
-    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false), width: string = "56rem"): Promise<HTMLElement> {
+    texts: GitFileTexts = new GitFileTexts("src/app/total.ts", original, modified, false, false), width: string = "56rem", failure: FailureCode = FailureCode.Stale): Promise<HTMLElement> {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry(texts.path, states[0], states[1])]).toJson(),
-      "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(FailureCode.Stale)
+      "git.fileTexts": texts.toJson(), "git.saveFile": GitFixtures.failure(failure)
     });
     GitFixtures.setUp(context);
     const fixture: ComponentFixture<GitDiffDocumentComponent> = TestBed.createComponent(GitDiffDocumentComponent);
@@ -51,6 +51,7 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
     fixture.autoDetectChanges();
     await Wait.until(() => element.querySelectorAll(".nol-diff-editor-pane").length > 0 && !Object.isNull(element.querySelector(".count")));
     if (changed) {
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
       const editor: DebugElement = fixture.debugElement.query(By.directive(DiffEditorComponent));
       await Wait.until(() => !Object.isNull(fixture.debugElement.injector.get(GitViewStateService).status()));
       editor.injector.get(DiffEditorComponent).diff().modified.apply(new List([new TextEdit(TextRange.of(0, 0, 0, 0), "const x = 1;\n")]));
@@ -246,6 +247,19 @@ describe("GitDiffDocumentComponent in the kit's look", () => {
       .toEqual([0, 0.75, 0.75, 0]);
 
     await page.screenshot({ element, path: `${screenshots}/git-diff-document-changed-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("keeps Try again beside the save failure under the head, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const element: HTMLElement = await renderAsync(false, true, undefined, undefined, "30rem", FailureCode.Refused);
+    const band: DOMRect = Geometry.box(element.querySelector(".changed"));
+    const text: DOMRect = Geometry.box(element.querySelector(".save-failure"));
+    const retry: DOMRect = Geometry.box(element.querySelector(".retry"));
+
+    expect([Geometry.rem(band.top - Geometry.box(element.querySelector(".head")).bottom), Geometry.rem(text.left - band.left), Geometry.rem(band.right - retry.right), Geometry.rem(Geometry.box(element.querySelector(".diff")).top - band.bottom)])
+      .toEqual([0, 0.75, 0.75, 0]);
+
+    await page.screenshot({ element, path: `${screenshots}/git-diff-document-unsaved-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("shows an untracked file in one pane that fills the diff, one number column of its own lines, every line added, with its change's actions and one header naming the working tree with its added count only, in %s mode", async mode => {
