@@ -249,14 +249,12 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     return new FoundEvents(news, EventsEnd.Reached, 0, page, readTo, reopened);
   }
 
-  // The checks of the pull request's newest commit, or null while GitHub doesn't give them in full.
+  // The checks of the pull request's newest commit, or null while a check run waits or runs, or GitHub doesn't give them in full.
   private async commitChecksAsync(requests: EventRequests, number: number, pull: JsonReader): Promise<CommitChecks | null> {
     const commit: string = GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
     const runs: WholeList | null = await this.wholeAsync(requests, Resources.checkRunsField, Resources.eventPages, t => Resources.formatCheckRunsPath(commit, t));
-    if (Object.isNull(runs))
+    if (Object.isNull(runs) || GitHubApi.read(() => runs.rows.map(CheckRunState.of)).some(t => GitHubRepositoryEvents.isWaiting(t)))
       return null;
-    if (GitHubApi.read(() => runs.rows.map(CheckRunState.of)).some(t => GitHubRepositoryEvents.isWaiting(t)))
-      return new CommitChecks(Resources.formatChecksKey(number, commit), null, true);
     const statuses: WholeList | null = await this.wholeAsync(requests, Resources.statusesField, Resources.eventCheckPages - runs.pages,
       t => Resources.formatCommitStatusPath(commit, t));
     return Object.isNull(statuses) ? null : GitHubApi.read(() => GitHubRepositoryEvents.checksOf(number, commit, pull, runs.rows, statuses.rows));
@@ -418,18 +416,16 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     const key: string = Resources.formatChecksKey(number, commit);
     const states: readonly CheckState[] = [...runs.map(CheckRunState.of), ...statuses.map(CommitStatusState.of)];
     const isFailed: boolean = states.includes(CheckState.Failed);
-    const isWaiting: boolean = states.some(t => GitHubRepositoryEvents.isWaiting(t));
-    if (isWaiting || !isFailed && !states.includes(CheckState.Succeeded))
-      return new CommitChecks(key, null, isWaiting);
-    const setAt = (rows: readonly JsonReader[]): readonly number[] => rows.map(t => Date.parse(t.readString(Resources.updatedAtField)));
-    // A service may set a successful status again, or a first one late, without any check having run again.
-    const renewedAt: number = Math.max(0, ...runs.map(t => Date.parse(t.readString(Resources.completedAtField))),
-      ...setAt(statuses.filter(t => CommitStatusState.of(t) === CheckState.Failed)));
-    const finishedAt: number = Math.max(renewedAt, ...setAt(statuses));
+    // A failure is one while a status waits, which one for an approval may do for weeks.
+    if (!isFailed && (states.some(t => GitHubRepositoryEvents.isWaiting(t)) || !states.includes(CheckState.Succeeded)))
+      return new CommitChecks(key, null);
+    const ranAt: number = Math.max(0, ...runs.map(t => Date.parse(t.readString(Resources.completedAtField))));
+    const finishedAt: number = Math.max(ranAt, ...statuses.filter(t => !isFailed || CommitStatusState.of(t) === CheckState.Failed)
+      .map(t => Date.parse(t.readString(Resources.updatedAtField))));
     const opener: EventActor | null = EventActor.userOf(pull);
     return new CommitChecks(key, new FoundEvent(isFailed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed,
       Resources.formatChecksEventId(number, commit, finishedAt), number, true, finishedAt, opener, opener,
-      GitHubRepositoryEvents.headRepositoryOf(pull), key, renewedAt), false);
+      GitHubRepositoryEvents.headRepositoryOf(pull), key, ranAt));
   }
 
   private static isWaiting(state: CheckState): boolean {

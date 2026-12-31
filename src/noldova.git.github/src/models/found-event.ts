@@ -21,7 +21,7 @@ export class FoundEvent {
   // The repository a pull request's branch lies in, null for an issue and while GitHub names none.
   public readonly headRepositoryId: number | null;
   public readonly key: string;
-  // When it last came about anew, which a later `happenedAt` alone doesn't say, as when a commit status only succeeds once more.
+  // When it last came about anew, which a later `happenedAt` alone doesn't say, as when only a commit status was set since.
   public readonly renewedAt: number;
 
   public constructor(kind: RepositoryEventKind, id: string, number: number, isPullRequest: boolean, happenedAt: number, actor: EventActor | null,

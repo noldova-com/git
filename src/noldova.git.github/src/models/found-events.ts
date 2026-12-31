@@ -15,7 +15,7 @@ export class FoundEvents {
   public readonly newestAt: number;
   public readonly page: number;
   public readonly readTo: number;
-  // The keys of the commits whose checks wait or have the other result, so that the result asked for counts as new once it comes back.
+  // The keys of the commits whose earlier result of the kind asked for no longer stands, so that it counts as new once it comes back.
   public readonly reopened: readonly string[];
 
   public constructor(events: readonly FoundEvent[], end: EventsEnd, newestAt: number = 0, page: number = 1, readTo: number = 0,

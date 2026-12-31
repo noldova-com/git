@@ -73,7 +73,7 @@ export class EventMark {
   public afterChecks(events: readonly FoundEvent[], page: number, readTo: number, reopened: readonly string[]): EventMark {
     const answered: ReadonlySet<string> = new Set(events.map(t => t.key));
     return new EventMark(this.repositoryId, this.accountId, this.from, this.seenWith(events), page, readTo,
-      new Set([...this.reopened, ...reopened.filter(t => this.seen.has(t))].filter(t => !answered.has(t))));
+      new Set([...this.reopened, ...reopened].filter(t => !answered.has(t))));
   }
 
   public toText(): string {

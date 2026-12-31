@@ -524,10 +524,10 @@ describe("GitHubRepositoryEvents", () => {
     assert.equal(rig.asked.filter(t => t === "/commits/c2/check-runs").length, 10);
   });
 
-  it("answers a commit once its check runs and its commit statuses have all ended, by whether any failed, for every mix of them", async () => {
+  it("answers a commit as failed once its check runs have ended and anything failed, and as passed once its commit statuses have ended too, for every mix of them", async () => {
     const runs: Readonly<Record<string, readonly Row[]>> = { none: [], passed: [check(1, "success", at(10))], skipped: [check(1, "skipped", at(10))], failed: [check(1, "failure", at(10))], running: [check(1, null, null)] };
     const set: Readonly<Record<string, readonly Row[]>> = { none: [], passed: [ChecksAnswer.status(1, "success", at(20))], failed: [ChecksAnswer.status(1, "success", at(5)), ChecksAnswer.status(2, "failure", at(20))], broken: [ChecksAnswer.status(1, "error", at(20))],
-      pending: [ChecksAnswer.status(1, "failure", at(5)), ChecksAnswer.status(2, "pending", at(20))] };
+      pending: [ChecksAnswer.status(1, "success", at(5)), ChecksAnswer.status(2, "pending", at(20))], mixed: [ChecksAnswer.status(1, "failure", at(5)), ChecksAnswer.status(2, "pending", at(20))] };
     const found: Record<string, string> = {};
     for (const [run, checkRuns] of Object.entries(runs))
       for (const [state, commitStatuses] of Object.entries(set)) {
@@ -536,21 +536,21 @@ describe("GitHubRepositoryEvents", () => {
         for (const kind of [RepositoryEventKind.ChecksPassed, RepositoryEventKind.ChecksFailed]) {
           vi.setSystemTime(Date.parse(at(0)));
           const start = await rig.startAsync(kind);
-          results.push(...(await rig.readAsync(kind, start)).rows.map(t => `${kind} ${t.happenedAt === Date.parse(at(20)) ? 20 : 10}`));
+          results.push(...(await rig.readAsync(kind, start)).rows.map(t => `${kind} ${new Date(t.happenedAt).getUTCMinutes()}`));
         }
         found[`${run}, ${state}`] = results.join();
       }
 
     assert.deepEqual(found, {
-      "none, none": "", "none, passed": "ChecksPassed 20", "none, failed": "ChecksFailed 20", "none, broken": "ChecksFailed 20", "none, pending": "",
-      "passed, none": "ChecksPassed 10", "passed, passed": "ChecksPassed 20", "passed, failed": "ChecksFailed 20", "passed, broken": "ChecksFailed 20", "passed, pending": "",
-      "skipped, none": "", "skipped, passed": "ChecksPassed 20", "skipped, failed": "ChecksFailed 20", "skipped, broken": "ChecksFailed 20", "skipped, pending": "",
-      "failed, none": "ChecksFailed 10", "failed, passed": "ChecksFailed 20", "failed, failed": "ChecksFailed 20", "failed, broken": "ChecksFailed 20", "failed, pending": "",
-      "running, none": "", "running, passed": "", "running, failed": "", "running, broken": "", "running, pending": ""
+      "none, none": "", "none, passed": "ChecksPassed 20", "none, failed": "ChecksFailed 20", "none, broken": "ChecksFailed 20", "none, pending": "", "none, mixed": "ChecksFailed 5",
+      "passed, none": "ChecksPassed 10", "passed, passed": "ChecksPassed 20", "passed, failed": "ChecksFailed 20", "passed, broken": "ChecksFailed 20", "passed, pending": "", "passed, mixed": "ChecksFailed 10",
+      "skipped, none": "", "skipped, passed": "ChecksPassed 20", "skipped, failed": "ChecksFailed 20", "skipped, broken": "ChecksFailed 20", "skipped, pending": "", "skipped, mixed": "ChecksFailed 10",
+      "failed, none": "ChecksFailed 10", "failed, passed": "ChecksFailed 10", "failed, failed": "ChecksFailed 20", "failed, broken": "ChecksFailed 20", "failed, pending": "ChecksFailed 10", "failed, mixed": "ChecksFailed 10",
+      "running, none": "", "running, passed": "", "running, failed": "", "running, broken": "", "running, pending": "", "running, mixed": ""
     });
   });
 
-  it("answers a commit again when a service sets its status anew, and asks for the statuses only once no check run waits", async () => {
+  it("answers a commit once although a service sets its status anew, and asks for the statuses only once no check run waits", async () => {
     const rig = new Rig({ "/pulls": [pull(1)], "/commits/c1/check-runs": checks(check(1, null, null)), "/commits/c1/status": ChecksAnswer.statuses(ChecksAnswer.status(1, "success", at(5))) });
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const answered: (readonly number[])[] = [];
@@ -566,24 +566,27 @@ describe("GitHubRepositoryEvents", () => {
       rig.later();
     }
 
-    assert.deepEqual([answered, asked], [[[], [1], [], [1], []], [0, 1, 1, 1, 1]]);
+    assert.deepEqual([answered, asked], [[[], [1], [], [], []], [0, 1, 1, 1, 1]]);
   });
 
-  it("answers the same result of a commit again only once a check ran again, a status failed anew, or the result no longer stood in between", async () => {
+  it("answers each result of a commit once, and again only once a check run ran again or the result no longer stood in between", async () => {
     const run = (conclusion: string | null, minute: number): Readonly<Record<string, Row>> => ({ "/commits/c1/check-runs": checks(check(1, conclusion, conclusion === null ? null : at(minute))) });
     const set = (state: string, minute: number): Readonly<Record<string, Row>> => ({ "/commits/c1/status": ChecksAnswer.statuses(ChecksAnswer.status(minute, state, at(minute))) });
     const { ChecksPassed, ChecksFailed } = RepositoryEventKind;
     const cases: readonly (readonly [RepositoryEventKind, Readonly<Record<string, Row>>, readonly (readonly [Readonly<Record<string, Row>>, boolean])[]])[] = [
-      ...([[ChecksPassed, run("success", 10)], [ChecksFailed, run("failure", 10)]] as const).flatMap(([kind, first]) => [
-        [kind, first, [[set("success", 20), false], [set("success", 30), false], [set("success", 40), false]]],
-        [kind, first, [[set("pending", 20), false], [{}, false], [set("success", 30), true], [set("success", 40), false]]],
-        [kind, first, [[run(null, 0), false], [run(kind === ChecksPassed ? "success" : "failure", 30), true], [set("success", 40), false]]],
-        [kind, first, [[run(kind === ChecksPassed ? "success" : "failure", 30), true], [{}, false]]],
-        [kind, first, [[run(kind === ChecksPassed ? "failure" : "success", 20), false], [run(kind === ChecksPassed ? "success" : "failure", 30), true]]]
+      ...([[ChecksPassed, "success", "failure"], [ChecksFailed, "failure", "success"]] as const).flatMap(([kind, own, other]) => [
+        [kind, run(own, 10), [[set("success", 20), false], [set("success", 30), false]]],
+        [kind, run(own, 10), [[set("pending", 20), false], [{}, false], [set("success", 30), false]]],
+        [kind, run(own, 10), [[run(null, 0), false], [run(own, 30), true], [set("success", 40), false]]],
+        [kind, run(own, 10), [[run(own, 30), true], [{}, false]]],
+        [kind, run(own, 10), [[run(other, 20), false], [run(own, 30), true]]],
+        [kind, set(own, 10), [[set(own, 20), false], [set(other, 30), false], [{}, false], [set(own, 40), true], [set(own, 50), false]]]
       ] as const),
-      [ChecksPassed, set("success", 10), [[set("success", 20), false], [set("pending", 30), false], [set("success", 40), true]]],
-      [ChecksPassed, run("success", 10), [[set("failure", 20), false], [set("success", 30), true], [set("success", 40), false]]],
-      [ChecksFailed, run("failure", 10), [[set("failure", 20), true], [{}, false], [set("error", 30), true], [set("success", 40), false]]]
+      [ChecksPassed, run("success", 10), [[set("failure", 20), false], [set("pending", 30), false], [set("success", 40), true], [set("success", 50), false]]],
+      [ChecksPassed, set("success", 10), [[set("pending", 20), false], [set("success", 30), false]]],
+      [ChecksFailed, run("failure", 10), [[set("pending", 20), false], [set("failure", 30), false], [set("error", 40), false]]],
+      [ChecksFailed, set("failure", 10), [[set("pending", 20), false], [set("failure", 30), true]]],
+      [ChecksFailed, { ...run("success", 10), ...set("failure", 10) }, [[set("success", 20), false], [set("failure", 30), true]]]
     ];
     for (const [kind, first, steps] of cases) {
       vi.setSystemTime(Date.parse(at(0)));
