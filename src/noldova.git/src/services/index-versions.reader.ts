@@ -32,13 +32,16 @@ export class IndexVersionsReader {
   public async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
     const wanted = new Map(paths.map(t => [new GitPath(t, undefined).raw, t]));
     const versions = new Map<string, string | null>();
+    let hasEmpty = false;
     for (const record of await this.listAsync(IndexVersionsReader.ARGUMENTS, Resources.lsFilesCommand, top, signal)) {
       const end = record.indexOf(Resources.tab);
       const file = wanted.get(record.slice(end + 1));
-      if (!Object.isUndefined(file))
+      if (!Object.isUndefined(file)) {
         versions.set(file, record.slice(0, end));
+        hasEmpty ||= Resources.emptyFileIds.some(t => record.includes(t));
+      }
     }
-    if ([...versions.values()].some(t => Resources.emptyFileIds.some(id => t?.includes(id) === true)))
+    if (hasEmpty)
       for (const name of await this.listAsync(IndexVersionsReader.MARKED, Resources.diffFilesCommand, top, signal)) {
         const file = wanted.get(name);
         if (!Object.isUndefined(file))
