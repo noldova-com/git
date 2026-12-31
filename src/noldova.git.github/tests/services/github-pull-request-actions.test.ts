@@ -139,6 +139,18 @@ describe("GitHubPullRequestActions", () => {
     assert.deepEqual(asked, [[false, false, true], [true, true, true]]);
   });
 
+  it("asks github.com and an Enterprise server for the account in each page's question, and names that server's account", async () => {
+    const server: HostReference = new HostReference("git-github", "octocat", "hello-world", 7, undefined, "github.example.com");
+    const rig = Rig.of(...[octocat, { databaseId: 3, login: "hubot" }].flatMap(t => [answerOf({ reviewThreads: connection([], "t1") }, {}, t), answerOf({}, {}, t)]));
+    rig.signIn.servers.set("github.example.com", [new SignedInAccount(3, "hubot", "gho_server")]);
+
+    const named = [await rig.readAsync(), await rig.readAsync(server)].map(t => [t?.accountId, t?.accountLogin]);
+
+    assert.deepEqual(named, [["583231", "octocat"], ["3", "hubot"]]);
+    assert.deepEqual(rig.github.requests.map(t => [new URL(t.url).host, /\{ viewer \{ databaseId login \} repository\(/.test(JSON.parse(String(t.init.body)).query)]),
+      [["api.github.com", true], ["api.github.com", true], ["github.example.com", true], ["github.example.com", true]]);
+  });
+
   it("reads no required reviewers as none", async () => {
     assert.deepEqual(await rulesAsync(blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([pullRule(false, null, { requiredReviewers: null })]))), ["MissingReview"]);
   });
@@ -312,6 +324,50 @@ describe("GitHubPullRequestActions", () => {
 
     assert.deepEqual([seen?.accountLogin, answer?.outcome, rig.sent], ["octocat", "Changed", []]);
     assert.deepEqual(rig.github.requests.map(t => new Headers(t.init.headers).get("Authorization")?.split(" ")[1]), ["gho_token", "gho_other"]);
+  });
+
+  it("sends nothing, whatever the action, when the repository's account changes during the last read before it, and never uses the other one's token", async () => {
+    const unmet = blocked({ reviewDecision: "REVIEW_REQUIRED" }, base([rulesetRule(41)]));
+    const reads: Readonly<Record<string, readonly [readonly (() => Response)[], () => Response]>> = {
+      "the pull request": [[], () => answerOf()],
+      "another page": [[() => answerOf({ reviewThreads: connection([], "t1") })], () => answerOf()],
+      "a ruleset": [[() => answerOf(unmet)], () => bypass("always")]
+    };
+    const requests = ([[PullRequestAction.Approve, null, null], [PullRequestAction.RequestChanges, "Please add a test.", null], [PullRequestAction.Merge, null, MergeMethod.Merge], [PullRequestAction.Close, null, null]] as const)
+      .map(([action, comment, method]) => (accountId: string | null): PullRequestActionRequest => new PullRequestActionRequest(reference, head, "main", action, comment, method,
+        action === PullRequestAction.Merge ? [new MergeRule(MergeRuleKind.MissingReview)] : [], undefined, accountId));
+    for (const [read, [before, last]] of Object.entries(reads))
+      for (const requestOf of requests)
+        for (const [accountId, change, expected] of [["583231", "none", ["Accepted", 1]], ["583231", "chosen", ["Changed", 0]], ["583231", "signed out", [undefined, 0]], [null, "chosen", ["Accepted", 1]]] as const) {
+          const rig = Rig.of(...before.map(t => t()));
+          const release = rig.github.hold();
+          rig.github.answer(FakeGitHub.json({}));
+          const request = requestOf(accountId);
+          const sending = rig.sendAsync(request);
+          await rig.github.askedAsync(before.length + 1);
+          if (change !== "none")
+            rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_other"));
+          if (change === "signed out")
+            rig.signIn.signOut("gho_token");
+          release(last());
+
+          const name = `${read}, ${request.action}, ${accountId}, ${change}`;
+          assert.deepEqual([(await sending)?.outcome, rig.sent.length], expected, name);
+          assert.ok(rig.github.requests.every(t => new Headers(t.init.headers).get("Authorization")?.split(" ")[1] === "gho_token"), name);
+        }
+  });
+
+  it("answers null and sends nothing when the account signs out while the repository's choice is asked again", async () => {
+    const rig = Rig.of(answerOf());
+    const chooseAsync = rig.signIn.tokenForAsync.bind(rig.signIn);
+    rig.signIn.tokenForAsync = async (...args) => {
+      if (rig.github.requests.length > 0)
+        rig.signIn.signOut("gho_token");
+      return await chooseAsync(...args);
+    };
+
+    assert.equal(await rig.sendAsync(new PullRequestActionRequest(reference, head, "main", PullRequestAction.Approve, null, null, [], undefined, "583231")), null);
+    assert.deepEqual([rig.signIn.asked.length, rig.sent], [2, []]);
   });
 
   it("merges past an unmet rule only when the person agreed to each and the account may, also when GitHub would let it through", async () => {

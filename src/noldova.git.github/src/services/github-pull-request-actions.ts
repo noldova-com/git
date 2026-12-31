@@ -39,12 +39,18 @@ export class GitHubPullRequestActions {
   public sendAsync(request: PullRequestActionRequest, signal: AbortSignal): Promise<PullRequestActionAnswer | null> {
     return this.runAsync(request.pullRequest, signal, async (repository, token, actions) => {
       const hindrance: PullRequestActionOutcome | null = GitHubPullRequestActions.hindranceOf(request, actions);
-      return Object.isNull(hindrance) ? await this.postAsync(repository, request, token, signal) : new PullRequestActionAnswer(hindrance);
+      if (!Object.isNull(hindrance))
+        return new PullRequestActionAnswer(hindrance);
+      // The person can choose another account while the pull request is read, which leaves this one signed in. The choice is only compared, never sent with.
+      const chosen: string | null = Object.isNull(request.accountId) ? token : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
+      if (!this.tokens.holds(token))
+        return null;
+      return chosen === token ? await this.postAsync(repository, request, token, signal) : new PullRequestActionAnswer(PullRequestActionOutcome.Changed);
     });
   }
 
   private async runAsync<T>(reference: HostReference, signal: AbortSignal,
-    run: (repository: GitHubRepository, token: string, actions: PullRequestActions) => Promise<T>): Promise<T | null> {
+    run: (repository: GitHubRepository, token: string, actions: PullRequestActions) => Promise<T | null>): Promise<T | null> {
     const repository: GitHubRepository | null = GitHubRepository.ofReference(reference);
     const token: string | null = Object.isNull(repository) ? null : await this.tokens.tokenForAsync(repository.host, repository.repositoryPath, signal);
     if (Object.isNull(repository) || Object.isNull(token))
