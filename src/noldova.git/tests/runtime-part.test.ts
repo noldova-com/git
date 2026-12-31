@@ -905,7 +905,7 @@ describe("RuntimePart", () => {
         const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only"]);
         const call = { folder, paths: ["dir/b\ufffd", "dir/b\ufffd"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+"] };
 
-        await assert.rejects(writeAsync(method, { folder, paths: call.paths, basedOn: await basedOnAsync() }), failure(DesktopCode.Refused, FailureCode.Refused));
+        await assert.rejects(writeAsync(method, { folder, paths: call.paths, basedOn: await basedOnAsync() }), failure(DesktopCode.InvalidParams, FailureCode.Refused));
         await assert.rejects(writeAsync(method, { ...call, pathBytes: ["ZGlyL2L/", ""], basedOn: await basedOnAsync() }), failure(DesktopCode.Conflict, FailureCode.Stale));
         const before = await stagedAsync();
         await writeAsync(method, { ...call, basedOn: await basedOnAsync() });
