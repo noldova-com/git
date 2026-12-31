@@ -381,7 +381,7 @@ describe("GitConflictsComponent", () => {
   });
 
   it.each([["Mark resolved", ".mark-resolved", ConflictResolution.Text], ["Take all ours", ".take-ours", ConflictResolution.Ours]] as const)(
-    "bases %s on the status the shown file was read under, while a newer status's read of it is still coming, and on the newer one once that is shown", async (_, button, resolution) => {
+    "bases %s on the status the shown file was read under, while a newer status's read of it is still coming, reads it again once refused, and then bases it on the newer one", async (_, button, resolution) => {
       let fingerprint: string = "f1";
       const screen: Screen = Screen.render({ "git.status": () => statusOf([conflictEntry("a.ts")], fingerprint).toJson(), "git.resolveConflict": GitFixtures.failure(FailureCode.Stale) },
         GitFixtures.folder, ["git.conflict"]);
@@ -398,7 +398,10 @@ describe("GitConflictsComponent", () => {
       await screen.state.refreshAsync();
       await Wait.until(() => screen.requested("git.conflict").length === 2);
       await pressAsync(1);
-      await screen.held.answerAsync("git.conflict", new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours\n", "theirs\n", twice, "main", "feature", null, null, false, false).toJson());
+      await Wait.until(() => screen.requested("git.conflict").length === 3);
+      const newer: GitConflict = new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours\n", "theirs\n", twice, "main", "feature", null, null, false, false);
+      await screen.held.answerAsync("git.conflict", newer.toJson());
+      await screen.held.answerAsync("git.conflict", newer.toJson());
       await Wait.until(() => screen.editor()?.unresolvedCount() === 2);
       await pressAsync(2);
 
