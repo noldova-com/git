@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import path from "node:path";
 import { TextDecoder } from "node:util";
 
 import { describe, onTestFinished, test, vi } from "vitest";
@@ -57,6 +58,13 @@ describe("GitPath", () => {
 
     assert.deepEqual(paths.map(t => t.raw), ["a\xffb", "\xc3\x86/c", "sub/"]);
     assert.deepEqual([GitPath.toInput(paths), GitPath.toInput([])], [Buffer.from("a\xffb\0\xc3\x86/c\0sub\0", "latin1"), Buffer.alloc(0)]);
+  });
+
+  test("reads the bytes it gives back, and places a file in a folder by its text, or by its bytes when they aren't UTF-8", () => {
+    const paths = [new GitPath("a\ufffdb", "Yf9i"), new GitPath("Æ/c", undefined)];
+
+    assert.deepEqual(paths.map(t => GitPath.fromRaw(t.raw)), paths);
+    assert.deepEqual(paths.map(t => t.fileIn("top")), [Buffer.concat([Buffer.from(`top${path.sep}`), Buffer.from([0x61, 0xff, 0x62])]), path.join("top", "Æ", "c")]);
   });
 
   test("carries the text and bytes it is given", () => {

@@ -85,7 +85,7 @@ export class StatusReader {
     // The marks stat every changed file as git listed it, so they are read while the LFS check reads the pointers.
     const [checked, marks, heads] = await Promise.all([
       this.pointers.cleanAsync(folders.top, parsed.entries, signal),
-      StatusMarks.readAsync(folders.top, parsed.entries),
+      StatusMarks.readAsync(folders.top, parsed.entries, parsed.versions),
       this.readSubmoduleHeadsAsync(folders, parsed, signal)
     ]);
     const fingerprint = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, heads);

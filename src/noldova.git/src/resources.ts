@@ -88,6 +88,7 @@ export class Resources {
   public static readonly pullDetached: string = "HEAD isn't on a branch, so there's nothing to pull into.";
   public static readonly pullNoUpstream: string = "This branch has no upstream to pull from, or its upstream is gone. Publish it first.";
   public static readonly fetchNoUpstream: string = "This branch has no upstream to fetch, or its upstream is gone. Publish it first.";
+  public static readonly stashUnlisted: string = "There are more changes than Git can list here, so it can't tell whether each file has room to be put back. Nothing was stashed. Commit or discard some of them first.";
   public static readonly nothingToStash: string = "There are no changes to stash.";
   public static readonly cloneUrlRefused: string = "This address can't be cloned: use an https, http or ssh address, user@host:path, or a local folder.";
   public static readonly cloneFolderNotEmpty: string = "The folder to clone into already exists and isn't empty. Choose a new folder, or an empty one.";
@@ -318,6 +319,9 @@ export class Resources {
   // Where a changed entry has its mode in HEAD; the index's and the worktree's follow it.
   public static readonly headModeField: number = 3;
   public static readonly indexModeField: number = 4;
+  public static readonly indexIdField: number = 7;
+  // The empty file's id, SHA-1 and SHA-256, which the index holds for a file `git add -N` marked.
+  public static readonly emptyFileIds: readonly string[] = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
   public static readonly lineOutputBytes: number = 64 * 1024;
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
@@ -1403,6 +1407,11 @@ export class Resources {
 
   public static formatChangeMissing(path: string): string {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
+  }
+
+  // A file's version in the index as `git ls-files --stage` lists it, for a file that isn't in conflict.
+  public static formatIndexVersion(mode: string, id: string): string {
+    return `${mode} ${id} 0`;
   }
 
   public static formatNoRoom(path: string, blocker: string): string {
