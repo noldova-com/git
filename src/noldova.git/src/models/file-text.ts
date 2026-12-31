@@ -40,8 +40,8 @@ export class FileText {
   }
 
   public static withEndingsOf(text: string, current: string): string {
-    if (!current.includes(Resources.carriageReturnLineFeed) && !text.includes(Resources.carriageReturnLineFeed))
-      return text;
+    if (!current.includes(Resources.carriageReturnLineFeed))
+      return FileText.withLineFeeds(text);
     const old = FileText.lines(current);
     const lines = FileText.lines(text);
     const kept = LineMatches.of(old.map(FileText.withLineFeeds), lines.map(FileText.withLineFeeds));
@@ -51,7 +51,7 @@ export class FileText {
       const position = kept.get(index);
       if (!Object.isUndefined(position))
         return old[position];
-      return useReturns ? line.replace(Resources.loneLineFeedEnd, Resources.carriageReturnLineFeed) : line;
+      return useReturns ? line.replace(Resources.loneLineFeedEnd, Resources.carriageReturnLineFeed) : FileText.withLineFeeds(line);
     }).join("");
   }
 

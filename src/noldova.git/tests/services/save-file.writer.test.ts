@@ -87,10 +87,10 @@ describe("SaveFileWriter", () => {
     assert.deepEqual(saving.folders, await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder));
   });
 
-  test("writes the text over a line-feed file as it comes, staging nothing", async () => {
+  test("gives pasted lines the file's line feeds without staging the file", async () => {
     await saving.saveAsync("a.txt", "saved\nmixed\r\n", "a\n");
 
-    assert.deepEqual([await saving.textAsync("a.txt"), await repository.runGitAsync(["status", "--porcelain=v1"])], ["saved\nmixed\r\n", " M a.txt\n"]);
+    assert.deepEqual([await saving.textAsync("a.txt"), await repository.runGitAsync(["status", "--porcelain=v1"])], ["saved\nmixed\n", " M a.txt\n"]);
   });
 
   test("keeps a file's byte order mark and its carriage returns, never doubling one the text already has", async () => {
@@ -106,19 +106,21 @@ describe("SaveFileWriter", () => {
     await repository.writeAsync("b.txt", "a\r\nb\nc\nd\n");
 
     await saving.saveAsync("a.txt", "a\r\nb\nc\r\nnew\nd\r\n", "a\nb\nc\nd\n");
-    await saving.saveAsync("b.txt", "a\r\nb\nnew\nc\nd\n", "a\nb\nc\nd\n");
+    await saving.saveAsync("b.txt", "a\r\nb\nnew\r\nc\nd\n", "a\nb\nc\nd\n");
 
     assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("b.txt")], ["a\r\nb\nc\r\nnew\r\nd\r\n", "a\r\nb\nnew\nc\nd\n"]);
   });
 
-  test("keeps the line endings now on disk when another editor switched between LF and CRLF", async () => {
-    await repository.writeAsync("a.txt", "one\ntwo\n");
-    await repository.writeAsync("b.txt", "one\r\ntwo\r\n");
+  test("uses the new disk endings for typing and Enter after another editor switches between LF and CRLF", async () => {
+    for (const [opened, disk] of [["\r\n", "\n"], ["\n", "\r\n"]] as const) {
+      const original = ["one", "two", ""];
+      const edited = ["one!", "new", "two", ""];
+      await repository.writeAsync("a.txt", original.join(disk));
 
-    await saving.saveAsync("a.txt", "one\r\nnew\ntwo\r\n", "one\r\ntwo\r\n");
-    await saving.saveAsync("b.txt", "one\nnew\ntwo\n", "one\ntwo\n");
+      await saving.saveAsync("a.txt", edited.join(opened), original.join(opened));
 
-    assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("b.txt")], ["one\nnew\ntwo\n", "one\r\nnew\r\ntwo\r\n"]);
+      assert.equal(await saving.textAsync("a.txt"), edited.join(disk));
+    }
   });
 
   test("keeps the current mixed endings on unchanged lines around an insertion", async () => {
