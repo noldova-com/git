@@ -1386,7 +1386,7 @@ export class Resources {
   }
 
   public static formatChangeMissing(path: string): string {
-    return `${path} names no change the status lists. Nothing was changed. Read the status again.`;
+    return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
   }
 
   public static formatDiscardRefused(path: string): string {

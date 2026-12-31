@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, FileState, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, type GitStatus, UntrustedSource } from "@noldova/git.protocol";
 
 import { ChangeMissingException } from "../../src/exceptions/change-missing.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -270,8 +270,30 @@ describe("StageWriter", () => {
 
     for (const missing of ["x.log", "missing.txt"])
       assert.throws(() => new StageWriter(runner, hooks, filters, [".gitignore", missing]).refuse(status),
-        (error: unknown) => error instanceof ChangeMissingException && error.message.startsWith(`${missing} names no change`));
+        (error: unknown) => error instanceof ChangeMissingException && error.message.includes(` nothing at ${missing} that`));
     assert.doesNotThrow(() => new StageWriter(runner, hooks, filters, ["."]).refuse(status));
+  });
+
+  test("refuses an ignored file at a path whose file the index lost or a staged rename left, and stages a new one there", async () => {
+    await repository.runGitAsync(["mv", "a.txt", "b.txt"]);
+    await repository.writeAsync("c.log", "kept\n");
+    await repository.runGitAsync(["add", "--force", "c.log"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "Kept", "--", "c.log"]);
+    await repository.runGitAsync(["rm", "--cached", "--quiet", "c.log"]);
+    await repository.writeAsync("a.txt", "in the old place\n");
+    const refusedIn = (status: GitStatus): readonly string[] => ["a.txt", "b.txt", "c.log"].filter(t => {
+      try {
+        new StageWriter(runner, hooks, filters, [t]).refuse(status);
+        return false;
+      } catch (error) {
+        assert.ok(error instanceof ChangeMissingException);
+        return true;
+      }
+    });
+    const before = refusedIn((await readAsync()).status);
+    await repository.writeAsync(".gitignore", "a.txt\n*.log\n");
+
+    assert.deepEqual([before, refusedIn((await readAsync()).status)], [[], ["a.txt", "c.log"]]);
   });
 
   test("stages a conflicted file as it stands, and a repository inside this one", async () => {

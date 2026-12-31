@@ -152,16 +152,33 @@ describe("StatusPaths", () => {
     }
   });
 
-  test("refuses a path the status doesn't list, by its bytes, and takes one it lists and a rename's old path", () => {
+  test("takes a path for a change on the write's side or an entry the index holds, a rename's old file on the rename's side alone, and refuses any other by its bytes", () => {
+    const { Added, Deleted, Modified, Renamed, Unmodified, Untracked } = FileState;
+    const odd = "old\ufffd";
     const listed = new GitStatus("main", null, null, [
-      new StatusEntry("new", undefined, "old\ufffd", "b2xk/w==", FileState.Renamed, FileState.Unmodified, null, null, null, null),
-      StatusEntries.of("a.txt", FileState.Unmodified, FileState.Modified)
+      new StatusEntry("new", undefined, odd, "b2xk/w==", Renamed, Unmodified, null, null, null, null),
+      new StatusEntry("moved", undefined, "from", undefined, Unmodified, Renamed, null, null, null, null),
+      StatusEntries.of("changed", Unmodified, Modified), StatusEntries.of("staged", Modified, Unmodified), StatusEntries.of("marked", Unmodified, Added),
+      StatusEntries.of("both", Unmodified, Unmodified, ConflictKind.BothModified), StatusEntries.of("lost", Deleted, Unmodified),
+      StatusEntries.of("again", Deleted, Unmodified), StatusEntries.of("again", Untracked, Untracked), StatusEntries.of("fresh", Untracked, Untracked)
     ], false, "f1", null, null);
-    const old = new GitPath("old\ufffd", "b2xk/w==");
+    const all = [
+      ...["new", "moved", "from", "changed", "staged", "marked", "both", "lost", "again", "fresh", "none", odd].map(t => new GitPath(t, undefined)), new GitPath(odd, "b2xk/w==")
+    ];
+    const refusedBy = (requireOf: (status: GitStatus, paths: readonly GitPath[]) => void): readonly GitPath[] => all.filter(t => {
+      try {
+        requireOf(listed, [new GitPath("new", undefined), t]);
+        return false;
+      } catch (error) {
+        assert.ok(error instanceof ChangeMissingException && error.message.includes(` nothing at ${t.text} that`));
+        return true;
+      }
+    });
 
-    assert.doesNotThrow(() => StatusPaths.requireListed(listed, [new GitPath("new", undefined), old, new GitPath("a.txt", undefined)]));
-    for (const missing of [new GitPath("old\ufffd", undefined), new GitPath("b.txt", undefined)])
-      assert.throws(() => StatusPaths.requireListed(listed, [old, missing]), (error: unknown) => error instanceof ChangeMissingException && error.message.startsWith(`${missing.text} names`));
+    assert.deepEqual(refusedBy((status, paths) => StatusPaths.requireStageable(status, paths)).map(t => [t.text, t.bytes]),
+      [["lost", undefined], ["none", undefined], [odd, undefined], [odd, "b2xk/w=="]]);
+    assert.deepEqual(refusedBy((status, paths) => StatusPaths.requireUnstageable(status, paths)).map(t => [t.text, t.bytes]),
+      [["from", undefined], ["fresh", undefined], ["none", undefined], [odd, undefined]]);
   });
 
   test("tells the files gone from the worktree by their bytes, and none that is only staged as deleted", () => {

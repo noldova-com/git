@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, FileState, type GitStatus, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitStatus, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { ChangeMissingException } from "../../src/exceptions/change-missing.exception.ts";
 import { FolderTakenException } from "../../src/exceptions/folder-taken.exception.ts";
@@ -211,13 +211,16 @@ describe("UnstageWriter", () => {
     assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status", "--ita-visible-in-index"]), "");
   });
 
-  test("keeps a file staged in the place of the one it puts back after the status was read, and changes nothing", async () => {
+  test("keeps a file staged in the place of the one it puts back that the status lacks, staged after it was read or cut off with its end, and changes nothing", async () => {
     await repository.runGitAsync(["rm", "--cached", "--quiet", "a.txt"]);
     const read = await readAsync();
     await repository.stageQuotedAsync("a.txt/late", "late\n");
+    const [folders, whole] = await readAsync();
+    const cut = new GitStatus(whole.branch, whole.head, whole.upstream, whole.entries.filter(t => t.path === "a.txt"), true, whole.fingerprint, null, null);
     const before = await repository.runGitAsync(["ls-files", "--stage"]);
 
-    await assert.rejects(new UnstageWriter(runner, hooks, ["a.txt"]).runAsync(...read), (error: unknown) => error instanceof FolderTakenException && error.message.includes(" named a.txt, "));
+    for (const [at, status] of [read, [folders, cut]] as const)
+      await assert.rejects(new UnstageWriter(runner, hooks, ["a.txt"]).runAsync(at, status), (error: unknown) => error instanceof FolderTakenException && error.message.includes(" named a.txt, "));
 
     assert.equal(await repository.runGitAsync(["ls-files", "--stage"]), before);
   });
@@ -269,7 +272,7 @@ describe("UnstageWriter", () => {
     const [, status] = await readAsync();
 
     assert.throws(() => new UnstageWriter(runner, hooks, ["moved.txt", "missing.txt"]).refuse(status),
-      (error: unknown) => error instanceof ChangeMissingException && error.message.startsWith("missing.txt names no change"));
+      (error: unknown) => error instanceof ChangeMissingException && error.message.includes(" nothing at missing.txt that"));
     for (const listed of ["moved.txt", "a.txt", "."])
       assert.doesNotThrow(() => new UnstageWriter(runner, hooks, [listed]).refuse(status));
   });

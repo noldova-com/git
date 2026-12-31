@@ -20,7 +20,7 @@ describe("ChangeMissingException", () => {
     const error = new ChangeMissingException("docs");
 
     assert.equal(error.name, "ChangeMissingException");
-    assert.equal(error.message, "docs names no change the status lists. Nothing was changed. Read the status again.");
+    assert.equal(error.message, "The status lists nothing at docs that this can take. Nothing was changed. Read the status again.");
     assert.equal(error.code, FailureCode.Refused);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);

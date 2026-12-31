@@ -64,14 +64,14 @@ export class StatusPaths {
       throw new FolderTakenException(shared);
   }
 
-  // Refuses a path the status doesn't list, such as an ignored file, which git would stage by its exact path.
-  public static requireListed(status: GitStatus, paths: readonly GitPath[]): void {
-    const listed = new Set(status.entries.flatMap(t => [
-      GitPath.keyOf(t.path, t.pathBytes), ...Object.isNull(t.originalPath) ? [] : [GitPath.keyOf(t.originalPath, t.originalPathBytes)]
-    ]));
-    const missing = paths.find(t => !listed.has(GitPath.keyOf(t.text, t.bytes)));
-    if (!Object.isUndefined(missing))
-      throw new ChangeMissingException(missing.text);
+  // Refuses a path Stage can take nothing from, such as an ignored file, which git would stage by its exact path, also where the index lost a file of that path.
+  public static requireStageable(status: GitStatus, paths: readonly GitPath[]): void {
+    StatusPaths.requireOneOf(status, paths, StatusPaths.isChanged, t => t.worktree);
+  }
+
+  // Refuses a path Unstage can take nothing from, such as a new file.
+  public static requireUnstageable(status: GitStatus, paths: readonly GitPath[]): void {
+    StatusPaths.requireOneOf(status, paths, StatusPaths.isStaged, t => t.index);
   }
 
   // The paths of the files that are gone from the worktree, by their bytes, the old file of a rename git sees there among them.
@@ -104,6 +104,17 @@ export class StatusPaths {
       }
       return [new GitPath(path, undefined)];
     });
+  }
+
+  // A path is taken for its change of the kind, or changes nothing because the index holds it already; a conflicted one is held too. The old file of a rename counts on
+  // the rename's side alone.
+  private static requireOneOf(status: GitStatus, paths: readonly GitPath[], belongs: (entry: StatusEntry) => boolean, stateOf: (entry: StatusEntry) => FileState): void {
+    const taken = new Set(status.entries.flatMap(t => [
+      ...belongs(t) || !StatusPaths.ABSENT.includes(t.index) ? [StatusPaths.pathOf(t)] : [], ...StatusPaths.originalIn(t, stateOf(t))
+    ]).map(t => t.raw));
+    const missing = paths.find(t => !taken.has(t.raw));
+    if (!Object.isUndefined(missing))
+      throw new ChangeMissingException(missing.text);
   }
 
   // The paths, which take the place of nothing that stays in the index. Every one is written by itself, so the only others a write could change are above or below one it
