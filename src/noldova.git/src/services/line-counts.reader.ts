@@ -55,11 +55,12 @@ export class LineCountsReader {
     ]);
     const counted: StatusEntry[] = [];
     for (const entry of entries) {
+      const key = GitPath.keyOf(entry.path, entry.pathBytes);
       const isUntracked = entry.worktree === FileState.Untracked;
       const worktreeCounts = isUntracked
         ? untracked.get(entry) ?? null
-        : LineCountsReader.isCounted(entry.worktree) ? worktree.get(entry.path) ?? null : null;
-      const indexCounts = !isUntracked && LineCountsReader.isCounted(entry.index) ? index.get(entry.path) ?? null : null;
+        : LineCountsReader.isCounted(entry.worktree) ? worktree.get(key) ?? null : null;
+      const indexCounts = !isUntracked && LineCountsReader.isCounted(entry.index) ? index.get(key) ?? null : null;
       counted.push(new StatusEntry(entry.path, entry.pathBytes, entry.originalPath, entry.originalPathBytes, entry.index, entry.worktree, entry.conflict,
         entry.submodule, indexCounts, worktreeCounts, undefined, entry.indexExecutable, entry.worktreeExecutable));
     }
@@ -67,6 +68,7 @@ export class LineCountsReader {
     return counted;
   }
 
+  // Each file's counts by its path's key, so a path that isn't UTF-8 never takes the counts of another that reads the same.
   public static parse(output: Buffer): Map<string, LineCounts | null> {
     const counts = new Map<string, LineCounts | null>();
     const records = LineCountsReader.split(output);
@@ -82,7 +84,8 @@ export class LineCountsReader {
         throw LineCountsReader.unreadable();
       if (isMoved)
         index += 2;
-      counts.set(GitPath.fromBytes(target).text, LineCountsReader.toCounts(record.toString(Resources.latin1Encoding, 0, first), record.toString(Resources.latin1Encoding, first + 1, second)));
+      const file = GitPath.fromBytes(target);
+      counts.set(GitPath.keyOf(file.text, file.bytes), LineCountsReader.toCounts(record.toString(Resources.latin1Encoding, 0, first), record.toString(Resources.latin1Encoding, first + 1, second)));
     }
     return counts;
   }

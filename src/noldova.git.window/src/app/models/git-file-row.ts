@@ -29,8 +29,10 @@ export class GitFileRow {
   public readonly kind: string | null;
   public readonly scope: DiffScopeKind;
   public readonly isSubmodule: boolean;
+  // Whether the path names this file and no other: one that isn't UTF-8 only reads like its file's name, which another file can really have.
+  public readonly isExact: boolean;
 
-  public constructor(group: GitFileGroupKind, entry: StatusEntry) {
+  public constructor(group: GitFileGroupKind, entry: StatusEntry, isExact: boolean = true) {
     const slash: number = entry.path.lastIndexOf(Resources.slash);
     const state: FileState = group === GitFileGroupKind.Staged ? entry.index : entry.worktree;
 
@@ -46,6 +48,7 @@ export class GitFileRow {
     this.kind = Object.isNull(entry.conflict) ? null : Resources.conflictKinds[entry.conflict];
     this.scope = group === GitFileGroupKind.Staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree;
     this.isSubmodule = !Object.isNull(entry.submodule);
+    this.isExact = isExact;
   }
 
   public get key(): string {

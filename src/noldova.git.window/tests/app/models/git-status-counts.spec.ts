@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { describe, expect, it } from "vitest";
 
-import { FileState, type GitStatus, LineCounts, type StatusEntry } from "@noldova/git.protocol";
+import { FileState, type GitStatus, LineCounts, StatusEntry } from "@noldova/git.protocol";
 
 import { GitStatusCounts } from "../../../src/app/models/git-status-counts.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
@@ -39,6 +39,16 @@ describe("GitStatusCounts", () => {
       ["new.ts", null, null]]);
     expect([carried.branch, carried.head, carried.fingerprint, carried.entries.map(t => [t.index, t.worktree])])
       .toEqual(["work", null, "f2", entries.map(t => [t.index, t.worktree])]);
+  });
+
+  it("gives no entry the counts of another whose path only reads the same", () => {
+    const odd = (bytes: string | undefined, worktreeCounts: LineCounts | null): StatusEntry =>
+      new StatusEntry("a\ufffd", bytes, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, worktreeCounts);
+    const shown: GitStatus = GitFixtures.status([odd(undefined, new LineCounts(1, 0)), odd("Yf8=", new LineCounts(2, 0)), odd("Yf4=", new LineCounts(3, 0))]);
+
+    const carried: GitStatus = GitStatusCounts.carried(GitFixtures.status(["Yf4=", undefined, "Yf0=", "Yf8="].map(t => odd(t, null))), shown);
+
+    expect(carried.entries.map(t => t.worktreeCounts?.added ?? null)).toEqual([3, 1, null, 2]);
   });
 
   it("answers the uncounted status itself when nothing is shown, or the shown status has no counts", () => {

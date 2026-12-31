@@ -105,6 +105,12 @@ describe("LineCountsReader", () => {
       ["unended.txt", "a", `${mark}a`, { added: 0, removed: 0, byteOrderMark: true }],
       ["unended-return.txt", "a\r", `${mark}a`, { added: 1, removed: 1 }],
       ["unended-returned.txt", "a", `${mark}a\r`, { added: 1, removed: 1 }],
+      ["return-more.txt", "a\r\n", "a\r\r\n", { added: 1, removed: 1 }],
+      ["return-more-mark.txt", "a\r\n", `${mark}a\r\r\n`, { added: 1, removed: 1 }],
+      ["return-less-mark.txt", "a\r\r\n", `${mark}a\r\n`, { added: 1, removed: 1 }],
+      ["return-more-no-mark.txt", `${mark}a\r\n`, "a\r\r\n", { added: 1, removed: 1 }],
+      ["return-less-no-mark.txt", `${mark}a\r\r\n`, "a\r\n", { added: 1, removed: 1 }],
+      ["returns-kept-mark.txt", "a\r\r\n", `${mark}a\r\r\n`, { added: 0, removed: 0, byteOrderMark: true }],
       ["empty-mark.txt", "", mark, { added: 0, removed: 0, byteOrderMark: true }],
       ["empty-no-mark.txt", mark, "", { added: 0, removed: 0, byteOrderMark: true }],
       ["empty-more.txt", "", `${mark}a`, { added: 1, removed: 0 }],
@@ -234,6 +240,19 @@ describe("LineCountsReader", () => {
       runner.throwing = ["--unified=0", failure];
       await assert.rejects(reader.countAsync(folders(), changed, []), failure);
     });
+  });
+
+  test("counts files whose names read the same because they aren't UTF-8 each on its own", async () => {
+    const blobAsync = async (text: string): Promise<string> => (await repository.runGitAsync(["hash-object", "-w", "--stdin"], text)).trim();
+    const names = [["a\ufffdb.txt", "a\ufffdb.txt", undefined, "1\n"], ["a\\377b.txt", "a\ufffdb.txt", "Yf9iLnR4dA==", "1\n2\n"], ["a\\376b.txt", "a\ufffdb.txt", "Yf5iLnR4dA==", "1\n2\n3\n"]] as const;
+    const records: string[] = [];
+    for (const [quoted, , , text] of names)
+      records.push(`100644 ${await blobAsync(text)}\t"${quoted}"\n`);
+    await repository.runGitAsync(["update-index", "--index-info"], records.join(""));
+
+    const entries = await reader.countAsync(folders(), names.map(([, file, bytes]) => entry(file, FileState.Added, FileState.Unmodified, bytes)), []);
+
+    assert.deepEqual(entries.map(t => [t.pathBytes, t.indexCounts?.added]), [[undefined, 1], ["Yf9iLnR4dA==", 2], ["Yf5iLnR4dA==", 3]]);
   });
 
   test("reads a last record that ends without its NUL", async () => {

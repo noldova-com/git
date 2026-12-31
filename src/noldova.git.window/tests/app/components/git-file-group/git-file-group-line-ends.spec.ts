@@ -123,6 +123,43 @@ describe("GitFileGroupComponent with changed line endings", () => {
     expect([view.requested("git.discard"), view.requested("git.stage")].map(t => t.map(u => Object(u).paths.toSorted()))).toEqual([[paths.toSorted()], [paths.toSorted()]]);
   });
 
+  it("leaves out every file whose path may be another's too, from the summary and both actions, also once a refresh brings one", async () => {
+    const odd = (path: string, bytes: string, counts: LineCounts, isExecutable?: boolean): StatusEntry =>
+      new StatusEntry(path, bytes, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, counts, undefined, null, isExecutable);
+    const zero: LineCounts = new LineCounts(0, 0);
+    const files: readonly StatusEntry[] = [...five, ended("f\ufffd.ts"),
+      odd("new\ufffd.sh", "bmV3/y5zaA==", zero, true), GitFixtures.entry("new\ufffd.sh", FileState.Unmodified, FileState.Untracked, new LineCounts(4, 0)),
+      odd("edited\ufffd.ts", "ZWRpdGVk/y50cw==", only), GitFixtures.entry("edited\ufffd.ts", FileState.Unmodified, FileState.Modified, new LineCounts(3, 1)),
+      odd("two\ufffd.ts", "dHdv/y50cw==", new LineCounts(3, 1)), ended("two\ufffd.ts"), odd("alone\ufffd.ts", "YWxvbmX/LnRz", only)];
+    let shown: readonly StatusEntry[] = files;
+    let fingerprint: string = "f1";
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson(), "git.stage": null, "git.status": () => GitFixtures.status(shown, null, { fingerprint }).toJson(),
+      "git.discard": () => JSON.stringify(view.requested("git.discard").at(-1)).includes(`"basedOn":"${fingerprint}"`) ? null : GitFixtures.failure(FailureCode.Stale)
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const writes = [vi.spyOn(view.state, "discardAsync")];
+    const stages = vi.spyOn(view.state, "stageAsync");
+    const note: readonly string[] = view.texts(".format-note-text");
+    await pressAsync(view, ".stage-formats");
+    await GitFileRows.settleAsync([stages]);
+    await pressAsync(view, ".restore-formats");
+    await view.untilAsync(() => dialogText() !== "||");
+    shown = [...files, odd("f\ufffd.ts", "Zv8udHM=", zero, true)];
+    fingerprint = "f2";
+    await view.state.refreshAsync();
+    await rows.answerDiscardAsync(".discard", writes);
+    await view.untilAsync(() => dialogText() !== "||");
+    const question: string = dialogText();
+    await rows.answerDiscardAsync(".discard", writes);
+
+    const exact: readonly string[] = five.map(t => t.path);
+    expect([note, view.texts(".format-note-text")]).toEqual([["Only the line endings changed in six files."], ["Only the line endings changed in five files."]]);
+    expect(question).toContain("Restore five files?|Five files in the working folder go back");
+    expect([view.requested("git.stage").map(t => Object(t).paths), writesOf(view).filter((_, index) => index < 2)])
+      .toEqual([[[...exact, "f\ufffd.ts"]], [["f1", [...exact, "f\ufffd.ts"]], ["f2", exact]]]);
+  });
+
   it("says nothing above staged files, however many of them changed only their line endings", async () => {
     const staged: readonly StatusEntry[] = five.map(t => GitFixtures.entry(t.path, FileState.Modified, FileState.Unmodified, only));
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status([...staged, ...others]).toJson() });

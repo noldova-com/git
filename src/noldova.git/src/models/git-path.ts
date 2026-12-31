@@ -24,6 +24,11 @@ export class GitPath {
     this.bytes = bytes;
   }
 
+  // Tells every two paths apart, also ones whose texts are the same because their bytes aren't UTF-8; no path holds a NUL.
+  public static keyOf(text: string, bytes: string | undefined): string {
+    return Object.isUndefined(bytes) ? text : `${Resources.nulCharacter}${bytes}`;
+  }
+
   public static toBytes(text: string, bytes: string | undefined): Buffer {
     return Object.isUndefined(bytes) ? Buffer.from(text) : Buffer.from(bytes, Resources.base64Encoding);
   }

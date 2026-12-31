@@ -43,6 +43,16 @@ describe("ByteOrderMarkChange", () => {
       assert.equal(lineEndsOf([hunk([removed(before), unended, added(after), unended])]), null, JSON.stringify([before, after]));
   });
 
+  test("takes one carriage return at most for a line's ending, on each side by itself, so any other is text", () => {
+    const rows = ["a", "a\r", "a\r\r", "a\r\r\r"].map(before => ["a", "a\r", "a\r\r", "a\r\r\r"].map(after =>
+      [[before, `${mark}${after}`], [`${mark}${before}`, after]].map(([old, now]) => lineEndsOf([hunk([removed(old ?? ""), added(now ?? "")])]))));
+    const same = [false, false];
+    const ended = [true, true];
+    const none = [null, null];
+
+    assert.deepEqual(rows, [[same, ended, none, none], [ended, same, none, none], [none, none, same, none], [none, none, none, same]]);
+  });
+
   test("finds none beside any other change: the line's text, its missing end, more lines, more hunks, a later line, or a diff that was cut", () => {
     const marked = [removed("a"), added(`${mark}a`)];
     for (const [hunks, name] of [[[hunk([removed("a"), added(`${mark}b`)])], "text"], [[hunk([removed("a"), added("b")])], "no mark"], [[hunk([removed("a"), unended, added(`${mark}a`)])], "end"],

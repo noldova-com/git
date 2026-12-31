@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ConflictKind, DiffScopeKind, FileState, LineCounts } from "@noldova/git.protocol";
+import { ConflictKind, DiffScopeKind, FileState, LineCounts, StatusEntry } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitFileGroupKind } from "../../../src/app/enums/git-file-group-kind.ts";
@@ -41,6 +41,20 @@ describe("GitFileGroup", () => {
     expect([row?.directory, row?.fileName, row?.scope, row?.counts, row?.kind, row?.key]).toEqual(["a/b/", "c.ts", DiffScopeKind.Staged, new LineCounts(3, 4), null, "Staged:a/b/c.ts"]);
     expect(changes?.rows[0]?.scope).toBe(DiffScopeKind.Worktree);
     expect([conflicts?.rows[0]?.directory, conflicts?.rows[0]?.kind, conflicts?.rows[0]?.counts]).toEqual(["", "Deleted by them", null]);
+  });
+
+  it("tells the rows whose path is one file's alone from those that another file's bytes read like, in every group", () => {
+    const odd = (path: string, bytes: string, index: FileState, worktree: FileState): StatusEntry => new StatusEntry(path, bytes, null, undefined, index, worktree, null, null, null, null);
+    const groups: readonly GitFileGroup[] = GitFileGroup.groupsOf([
+      odd("a\ufffd", "Yf8=", FileState.Modified, FileState.Modified), GitFixtures.entry("a\ufffd", FileState.Untracked, FileState.Untracked),
+      odd("b\ufffd", "Yv8=", FileState.Unmodified, FileState.Modified), GitFixtures.entry("c\ufffd", FileState.Modified, FileState.Modified),
+      odd("d\ufffd", "ZP8=", FileState.Unmodified, FileState.Modified), GitFixtures.entry("d\ufffd", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)
+    ]);
+
+    expect(groups.map(t => t.rows.map(u => [u.path, u.isExact]))).toEqual([
+      [["d\ufffd", false]], [["a\ufffd", false], ["c\ufffd", true]],
+      [["a\ufffd", false], ["a\ufffd", false], ["b\ufffd", false], ["c\ufffd", true], ["d\ufffd", false]]
+    ]);
   });
 
   it("lists no group for a clean folder", () => {

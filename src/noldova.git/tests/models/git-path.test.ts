@@ -39,6 +39,11 @@ describe("GitPath", () => {
     assert.deepEqual(GitPath.toBytes("Æ.txt", undefined), Buffer.from("Æ.txt"));
   });
 
+  test("gives paths whose texts are the same a key each, and a UTF-8 path its text", () => {
+    assert.deepEqual([GitPath.keyOf("a\ufffdb", undefined), GitPath.keyOf("a\ufffdb", "Yf9i"), GitPath.keyOf("a\ufffdb", "Yf5i"), GitPath.keyOf("Yf9i", undefined)],
+      ["a\ufffdb", "\0Yf9i", "\0Yf5i", "Yf9i"]);
+  });
+
   test("carries the text and bytes it is given", () => {
     assert.deepEqual({ ...new GitPath("a", "YQ==") }, { text: "a", bytes: "YQ==" });
   });

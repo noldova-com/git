@@ -46,8 +46,12 @@ export class ByteOrderMarkChange {
     if (before === after)
       return new ByteOrderMarkChange(false);
 
-    // Without a line feed after it, a carriage return is the line's own text.
-    return isEnded && (`${before}${Resources.carriageReturn}` === after || before === `${after}${Resources.carriageReturn}`) ? new ByteOrderMarkChange(true) : null;
+    // Without a line feed after it, a carriage return is the line's own text, and before one only the last is its ending.
+    return isEnded && ByteOrderMarkChange.withoutReturn(before) === ByteOrderMarkChange.withoutReturn(after) ? new ByteOrderMarkChange(true) : null;
+  }
+
+  private static withoutReturn(text: string): string {
+    return text.endsWith(Resources.carriageReturn) ? text.slice(0, -Resources.carriageReturn.length) : text;
   }
 
   // Whether an empty file got nothing but the mark, or a file with nothing but the mark became empty: a first line with no end is the whole file.

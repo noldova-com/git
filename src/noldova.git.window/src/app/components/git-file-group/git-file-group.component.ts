@@ -323,9 +323,9 @@ export class GitFileGroupComponent {
     this.chosen.update(t => new Map([...t].filter(([key]) => key !== row.key)));
   }
 
-  // The rows of files whose lines all read the same, each of which names what else changed.
+  // The rows of files whose lines all read the same, each of which names what else changed. A write goes by path, so a path that may be another file's too is left out.
   private static formatRowsOf(rows: readonly GitFileRow[]): readonly GitFileRow[] {
-    return rows.filter(t => t.group === GitFileGroupKind.Changes && t.formats.length > 0);
+    return rows.filter(t => t.group === GitFileGroupKind.Changes && t.isExact && t.formats.length > 0);
   }
 
   private static formatsOf(rows: readonly GitFileRow[]): readonly GitFormatKind[] {
