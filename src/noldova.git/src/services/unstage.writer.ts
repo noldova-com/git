@@ -39,6 +39,7 @@ export class UnstageWriter implements IGitWrite {
   private readonly hooks: HooksReader;
   private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
+  private input: Buffer | null = null;
 
   public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false) {
     this.runner = runner;
@@ -74,15 +75,24 @@ export class UnstageWriter implements IGitWrite {
       UnstageWriter.OPTIONS);
   }
 
+  // Checks the choice against the index as it is right before the write, so a refusal comes before anything is sent.
+  public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    this.input = await this.inputAsync(folders, status, signal);
+  }
+
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const paths = this.pathsOf(status);
-    if (paths.length === 0)
+    const input = this.input ?? await this.inputAsync(folders, status, signal);
+    if (input.length === 0)
       return;
-    const isFirst = Object.isNull(status.head);
-    const input = isFirst ? GitPath.toInput(paths) : await this.entriesAsync(folders, paths, signal);
-    const run = ProgramRun.writeGit(isFirst ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
-      UnstageWriter.LIMITS.forPaths(paths.length), signal).withInput(input);
+    const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input);
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
+  }
+
+  private async inputAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<Buffer> {
+    const paths = this.pathsOf(status);
+
+    return paths.length === 0 || Object.isNull(status.head) ? GitPath.toInput(paths) : await this.entriesAsync(folders, paths, signal);
   }
 
   // What HEAD has at each of the paths that is staged, as git's --index-info reads it: a mode of zeros takes the path out of the index.

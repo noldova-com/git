@@ -69,6 +69,7 @@ export class WriteRunner {
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
+        await write.prepareAsync?.(folders, status, stoppable);
         call?.markSending();
         this.onWriting(folders.top);
         try {

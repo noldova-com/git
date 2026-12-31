@@ -80,7 +80,7 @@ export class StatusPaths {
   }
 
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
-  // folder, however it is spelled, and is refused when the status holds more than one that reads so. The old files a rename left count too where the caller takes them.
+  // folder, however it is spelled, and is refused when the status holds more than one that reads so, or was cut and so may. The old files a rename left count too where the caller takes them.
   public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean,
     originals: readonly GitPath[] = []): readonly GitPath[] {
     if (all)
@@ -97,7 +97,7 @@ export class StatusPaths {
         return [path];
       }
       for (const name of new Set([path, StatusPaths.plainOf(path), StatusPaths.plainOf(path.replaceAll(Resources.backslash, Resources.posixSeparator))])) {
-        if (shared.has(name))
+        if (shared.has(name) || (status.truncated && name.includes(Resources.replacementCharacter)))
           throw new NameSharedException(path);
         const known = texts.get(name);
         const found = Object.isUndefined(known) ? StatusPaths.under(status, name, belongs) : [known];

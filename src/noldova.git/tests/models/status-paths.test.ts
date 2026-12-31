@@ -270,6 +270,21 @@ describe("StatusPaths", () => {
       }
     });
 
+    test("refuses every text with the character for invalid bytes while the status is cut, since a file beyond the cut may be shown the same, and takes the bytes and other texts", () => {
+      for (const [file, folder] of [["Yf8=", "Yv8vYw=="], [undefined, undefined]] as const) {
+        const cut = new GitStatus("main", null, null, [
+          odd("a\ufffd", file, FileState.Modified, FileState.Modified), odd("b\ufffd/c", folder, FileState.Modified, FileState.Modified),
+          odd("d", undefined, FileState.Modified, FileState.Modified)
+        ], true, "f1", null, null);
+
+        for (const take of [(paths: readonly (string | GitPath)[]) => StatusPaths.toStage(cut, paths, false), (paths: readonly (string | GitPath)[]) => StatusPaths.toUnstage(cut, paths, false)]) {
+          for (const unsure of ["a\ufffd", "./a\ufffd", "b\ufffd", "b\ufffd/c", "gone\ufffd"])
+            assert.throws(() => take([unsure]), (error: unknown) => error instanceof NameSharedException && error.message.includes(unsure), unsure);
+          assert.deepEqual(take([new GitPath("a\ufffd", file), "d"]), [new GitPath("a\ufffd", file), new GitPath("d", undefined)]);
+        }
+      }
+    });
+
     test("unstages a rename's destination by its bytes with its source, also beside a file that has the name the source is shown with", () => {
       const moved = new GitStatus("main", null, null, [
         new StatusEntry("n\ufffd", "bv8=", "o\ufffd", "b/8=", FileState.Renamed, FileState.Unmodified, null, null, null, null),

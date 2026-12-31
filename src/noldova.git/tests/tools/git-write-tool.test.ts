@@ -138,6 +138,34 @@ describe("GitWriteTool", () => {
     assert.equal(before.length, 4);
   });
 
+  for (const [moment, isLate] of [["came after the status", true], ["is missing in the status", false]] as const)
+    it(`refuses with git_unstage, before anything is sent, a file whose place one takes that ${moment}, and changes no index entry`, async () => {
+      await mkdir(path.join(repository.folder, "g"));
+      await repository.writeAsync("g/a", "one\n");
+      await repository.runGitAsync(["add", "g/a"]);
+      await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);
+      await repository.runGitAsync(["rm", "--quiet", "g/a"]);
+      const placeAsync = async (): Promise<void> => await repository.stageQuotedAsync("g", "another\n");
+      if (!isLate)
+        await placeAsync();
+      const processes = supervisor.createContext();
+      const seen: string[] = [];
+      supervisor.context.answer("startProcessAsync", async request => {
+        const command = ["status", "diff-index", "update-index"].find(t => request.arguments.includes(t));
+        if (isLate && command === "diff-index")
+          await placeAsync();
+        seen.push(command ?? "");
+        return await processes.startProcessAsync(command === "status" && !isLate ? { ...request, arguments: [...request.arguments, "--", "g/a"] } : request);
+      });
+
+      const refused = await callAsync("git_unstage", { paths: ["g/a"] });
+
+      assert.ok(refused instanceof ToolFailure, "a ToolFailure");
+      assert.equal(refused.code, ToolFailureCode.Refused);
+      assert.deepEqual([seen.includes("diff-index"), seen.includes("update-index")], [true, false]);
+      assert.deepEqual((await repository.readIndexAsync()).map(t => t.split("\t")[1]), ["a.txt", "g"]);
+    });
+
   it("answers a write that ran as done, telling the agent to read the status, when the status after it can't be read", async () => {
     await repository.writeAsync("c.txt", "new\n");
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");

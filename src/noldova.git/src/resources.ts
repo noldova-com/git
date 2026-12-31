@@ -1378,7 +1378,7 @@ export class Resources {
   }
 
   public static formatNameShared(path: string): string {
-    return `More than one changed file or folder is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
+    return `More than one changed file or folder may be shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
   }
 
   public static formatFolderTaken(path: string): string {
