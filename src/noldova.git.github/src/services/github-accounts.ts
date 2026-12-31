@@ -385,6 +385,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
     this.dropping.delete(id);
     this.logins.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
+    this.move();
   }
 
   private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], mayAsk?: MayAsk): Promise<number | null> {

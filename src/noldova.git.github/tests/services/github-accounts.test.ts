@@ -244,6 +244,26 @@ describe("GitHubAccounts", () => {
     assert.deepEqual([unconnected, rig.accounts.list.accounts.map(t => t.signIn.state)], [false, [SignInState.SignedIn, SignInState.SignedIn]]);
   });
 
+  it("settles once the only account still being read is signed out", async () => {
+    const rig = new Rig();
+    rig.keep(["octocat", "hubot"]);
+    rig.secrets.answer("readAsync", name => name === "git-github.account2" ? new Promise(() => undefined) : Promise.resolve(rig.store.values.get(name) ?? null));
+    rig.github.answer(userOf("octocat"));
+    let isSettled: boolean = false;
+
+    rig.accounts.restore();
+    const settled = rig.accounts.settledAsync(new AbortController().signal).then(() => {
+      isSettled = true;
+    });
+    await rig.savedAsync();
+    const whileRead = [isSettled, rig.accounts.list.accounts.map(t => t.signIn.state)];
+    await rig.accounts.signOutAsync(2);
+    await settled;
+
+    assert.deepEqual(whileRead, [false, [SignInState.SignedIn, SignInState.Restoring]]);
+    assert.deepEqual(rig.accounts.list.accounts.map(t => t.id), [1]);
+  });
+
   it("ends the wait for the kept sign-ins with the signal's reason, before and during it, and when the module stops", async () => {
     const rig = new Rig();
     rig.keep(["octocat"]);
