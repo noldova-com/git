@@ -1362,6 +1362,14 @@ describe("GitHubRepositoryEvents", () => {
     const [read, check] = await answers;
     assert.deepEqual([read.accountId, check.writerIds], ["1", ["2"]]);
 
+    const late = Promise.withResolvers<void>();
+    const waiting = new Rig();
+    await waiting.useKeptAsync(() => null, [], () => late.promise);
+    const waited = waiting.events.waitForSignInsAsync(signal).then(() => waiting.readAsync(RepositoryEventKind.IssueOpened, null));
+    await assert.rejects(waiting.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
+    late.resolve();
+    assert.equal((await waited).accountId, "1");
+
     const unlisted = new Rig();
     await unlisted.useKeptAsync(() => null, [], t => t === "git-github.accounts" ? new Promise(() => undefined) : null);
     await assert.rejects(unlisted.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);

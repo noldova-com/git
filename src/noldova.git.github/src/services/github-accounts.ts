@@ -58,6 +58,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
   private reading: Promise<KeptAccounts | null> = Promise.resolve(null);
   private readonly indexAnswered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private restoring: Promise<void> = Promise.resolve();
+  private moved: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private saving: Promise<void> = Promise.resolve();
   private unfollowWindows: (() => void) | null = null;
   private stopped: boolean = false;
@@ -114,6 +115,23 @@ export class GitHubAccounts implements IGitHubEventTokens {
 
   public get restored(): Promise<void> {
     return this.restoring;
+  }
+
+  // `restored` also ends when the app's main process, which reads the secrets, isn't connected yet; this waits on until every kept sign-in was read or failed.
+  public async settledAsync(signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    const left: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const leave = (): void => left.resolve();
+    signal.addEventListener("abort", leave, { once: true });
+    try {
+      while (!this.stopped && (this.isIndexPending || this.isRestoring)) {
+        await Promise.race([this.moved.promise, left.promise]);
+        signal.throwIfAborted();
+      }
+    }
+    finally {
+      signal.removeEventListener("abort", leave);
+    }
   }
 
   public restore(): void {
@@ -296,6 +314,12 @@ export class GitHubAccounts implements IGitHubEventTokens {
     this.unfollowWindows = null;
     for (const signIn of this.entries.values())
       signIn.dispose();
+    this.move();
+  }
+
+  private move(): void {
+    this.moved.resolve();
+    this.moved = Promise.withResolvers<void>();
   }
 
   private make(id: number, host: string = Resources.host): GitHubSignIn {
@@ -320,6 +344,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
   }
 
   private onChanged(id: number, signIn: HostSignIn): void {
+    this.move();
     const twin: number | undefined = this.twinOf(id, signIn);
     if (!Object.isUndefined(twin)) {
       this.drop(twin);
@@ -360,6 +385,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
     this.dropping.delete(id);
     this.logins.delete(id);
     this.picks = this.picks.filter(t => t.account !== id);
+    this.move();
   }
 
   private async probeAsync(key: string, host: string, path: string, signedIn: readonly SignedInAccount[], mayAsk?: MayAsk): Promise<number | null> {
@@ -406,6 +432,7 @@ export class GitHubAccounts implements IGitHubEventTokens {
       if (Object.isNull(this.unfollowWindows)) {
         this.isIndexPending = false;
         this.indexAnswered.resolve();
+        this.move();
       }
     }
     await restored;

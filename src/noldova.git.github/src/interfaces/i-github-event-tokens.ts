@@ -12,5 +12,6 @@ import type { IGitHubTokens } from "./i-github-tokens.ts";
 
 export interface IGitHubEventTokens extends IGitHubTokens {
   readonly restored: Promise<void>;
+  settledAsync(signal: AbortSignal): Promise<void>;
   chooseAsync(host: string, path: string, signal: AbortSignal, mayAsk?: MayAsk): Promise<AccountChoice>;
 }

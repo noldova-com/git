@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.94
+
+- `git-github.repositoryEvents` now counts commit statuses too, which some services set on a commit in place of a check run. A pull request has passed only once all its check runs and all its commit statuses have ended well. It has failed as soon as all its check runs have ended and one of them or a status failed, also while another status is pending, such as one that waits for an approval (#1108).
+- Each result of a commit now comes once, and again only when a check run ran again or when the result no longer stood in between, such as a pass after a failure. What had ended before the first read isn't answered, also when a service sets its status again later. In two rare cases an old result can still come once: when 500 results are already kept, and when the status is set again before the read that first looks at that commit (#1108).
+- With many open pull requests, each read of checks gets through fewer of them than before, about half as many, since it asks for two lists a commit; the next read goes on with the others (#1108).
+- What a person may do with a pull request now names the GitHub account it is for, and an action can name the account it was shown for. When the repository uses another account by then, nothing is sent and the action is answered as changed. A request that names no account works as before (#1106).
+- `@noldova/git.hosting.protocol` has the new optional `accountId` and `accountLogin` in `PullRequestActions`, and `accountId` in `PullRequestActionRequest`, each last in its constructor (#1106).
+
 ## 0.0.93
 
 - On Linux, where a file's name can be any bytes, Discard on a file whose name isn't UTF-8 could delete another file that has the shown name. Discard now refuses such a file, on its own, in a folder and in Discard all, and changes nothing. Stage and Unstage take it by its real name, where they failed before (#1097).
