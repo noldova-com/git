@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.92
+
+- A file of which only the line endings, the byte order mark or the executable bit changed now says which in its row, in place of its line counts, and in its diff. From five such files on, one line above the changed files says how many there are, with Restore, which asks first, and Stage (#1085).
+- Lines that differ only in their line ending aren't counted as changed anymore, and a diff in which no line changed shows no counts in its headers (#1085, #1095).
+- `@noldova/git.protocol` has the new `LineEndChange`. `LineCounts` and `GitFileTexts` have `lineEnds` and `byteOrderMark`, and `StatusEntry` has `indexExecutable` and `worktreeExecutable`. The new parameters are optional and come last (#1085).
+- `IGitHubRepositoryEvents` has the new method `checkActorsAsync`, which says who of up to 40 people can still write to a repository right now, for the same repository and the same account as before. A module that implements the interface itself needs it too (#1083).
+- A read of a repository's events now says why it started over, in `restart`, which repository and account it is about, in `repositoryId` and `accountId`, and for each event who caused it, in `actorId`, and whether its branch lies in a fork, in `isFromFork`. `@noldova/git.hosting.protocol` has the new `RepositoryEventsRestart`, `ActorsCheckState` and `HostActorsCheck` for this (#1083).
+- While a kept GitHub sign-in can't be read, a read of events and `checkActorsAsync` answer only when that sign-in couldn't change which account is used; otherwise they fail with a reason that names it (#1083).
+- The window parts use `@noldova/ui.components.angular` 0.0.145 and the code editor's packages 0.0.24 (#1090, #1095).
+
 ## 0.0.91
 
 - Discard of a file could change the same file of another repository, and New branch in the Git view could create its branch there, when the view changed to that repository while the question was open. Discard now changes nothing then and says so, and New branch creates the branch in the repository its dialog named (#1078).
