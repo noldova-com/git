@@ -138,7 +138,7 @@ describe("StatusParser", () => {
     ), false);
 
     assert.deepEqual([...status.versions], [
-      ["both files.txt", `100644 ${HEAD} 1\0100644 ${ID} 2\0100755 ${other} 3`], ["deleted.txt", `100644 ${HEAD} 1\0100644 ${other} 3`]
+      ["both files.txt", `100644 ${HEAD} 1\x00100644 ${ID} 2\x00100755 ${other} 3`], ["deleted.txt", `100644 ${HEAD} 1\x00100644 ${other} 3`]
     ]);
   });
 
