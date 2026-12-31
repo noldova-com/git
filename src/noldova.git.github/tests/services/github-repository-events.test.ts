@@ -89,10 +89,11 @@ class Rig {
   }
 
   // The real accounts, restored from kept sign-ins of which `failureOf` makes some unreadable.
-  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null, patience: number = 20): Promise<GitHubAccounts> {
+  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null, patience: number = 20,
+    others: readonly (readonly [number, string])[] = [[2, "hubot"]]): Promise<GitHubAccounts> {
     const github = new FakeGitHub();
     const secrets = new FakeModuleSecrets();
-    const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ["git-github.account2", "hubot"]]);
+    const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ...others.map(([id, login]) => [`git-github.account${id}`, login] as const)]);
     secrets.answer("saveAsync", () => Promise.resolve());
     secrets.answer("removeAsync", () => Promise.resolve());
     secrets.answer("readAsync", async name => {
@@ -101,7 +102,7 @@ class Rig {
       if (failure !== null)
         throw failure;
       const login = logins.get(name);
-      return login === undefined ? JSON.stringify({ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: picks.map(account => ({ host: "github.com", path: "octocat/hello-world", account })) })
+      return login === undefined ? JSON.stringify({ accounts: others.map(([id, name]) => ({ id, host: "github.com", login: name })), picks: picks.map(account => ({ host: "github.com", path: "octocat/hello-world", account })) })
         : JSON.stringify({ token: `gho_${login}`, account: new HostAccount(login, null, null, ["repo"]).toJson() });
     });
     for (const [name, login] of logins)
@@ -139,8 +140,8 @@ class Rig {
     return accounts;
   }
 
-  public async readAsync(kind: RepositoryEventKind, since: string | null): Promise<HostRepositoryEvents> {
-    return await this.events.readAsync("github.com", "octocat/hello-world", kind, since, signal);
+  public async readAsync(kind: RepositoryEventKind, since: string | null, path: string = "octocat/hello-world"): Promise<HostRepositoryEvents> {
+    return await this.events.readAsync("github.com", path, kind, since, signal);
   }
 
   public async checkAsync(actorIds: readonly string[], repositoryId: string = "42", accountId: string = "1", stopped: AbortSignal = signal): Promise<HostActorsCheck> {
@@ -1022,6 +1023,7 @@ describe("GitHubRepositoryEvents", () => {
     await hidden.useKeptAsync(t => t === "git-github.account2" ? lost : null);
     await assert.rejects(hidden.readAsync(RepositoryEventKind.IssueOpened, null), t => isUnread(t));
     await assert.rejects(hidden.checkAsync(["2"]), t => isUnread(t));
+    await assert.rejects(hidden.events.checkActorsAsync("github.com", "octocat", "42", "1", ["2"], signal), t => isUnread(t));
     // The unread one may have been the account that the caller names, so another account isn't what a check may say.
     await assert.rejects(hidden.checkAsync(["2"], "42", String(user("hubot")["id"])), t => isUnread(t));
     const vanished = new Rig();
@@ -1132,6 +1134,50 @@ describe("GitHubRepositoryEvents", () => {
                 for (const [call, askAsync] of calls)
                   await runAsync(unread, name, pick, seeing, isLate, asker, call, askAsync);
     assert.deepEqual(seen, { unread: 1054, changed: 20, answered: 542 });
+  });
+
+  it("rejects with the reason, not the request limit, when the limit keeps it from asking which of several accounts sees the repository and one that can't be read is picked or named", async () => {
+    const reason = "The sign-in of the GitHub account monalisa couldn't be read; sign in to it again in Settings, GitHub.";
+    const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const rigOf = async (isUnread: boolean, picks: readonly number[], name: string | null): Promise<readonly [Rig, GitHubAccounts]> => {
+      const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+      const accounts = await rig.useKeptAsync(t => isUnread && t === "git-github.account3" ? lost : null, picks, undefined, 20, [[2, "hubot"], [3, "monalisa"]]);
+      accounts.useUser("github.com", "octocat/hello-world", name);
+      rig.resetAt = Date.now() / 1000 + 30;
+      return [rig, accounts];
+    };
+    // The first account's limit gets low on another repository, so this one's is never asked for.
+    const lowAsync = async (rig: Rig): Promise<void> => {
+      rig.remaining = 50;
+      await rig.readAsync(RepositoryEventKind.IssueOpened, null, "octocat/other").catch(() => undefined);
+      rig.asked.length = 0;
+    };
+    const calls: readonly ((rig: Rig) => Promise<unknown>)[] = [rig => rig.checkAsync(["2"]), rig => rig.readAsync(RepositoryEventKind.IssueOpened, null),
+      rig => rig.readAsync(RepositoryEventKind.IssueOpened, place)];
+    for (const [index, ask] of calls.entries()) {
+      for (const [picks, name] of [[[3], null], [[], "monalisa"]] as const) {
+        const [rig] = await rigOf(true, picks, name);
+        await lowAsync(rig);
+        await assert.rejects(ask(rig), t => t instanceof MethodFailureException && t.failure.message === reason, `${index} ${name}`);
+        assert.deepEqual(rig.asked, []);
+      }
+      for (const [isUnread, picks] of [[false, []], [true, []]] as const) {
+        const [sure] = await rigOf(isUnread, picks, null);
+        await lowAsync(sure);
+        if (index === 2)
+          assert.deepEqual(await ask(sure), kept(place));
+        else
+          await assert.rejects(ask(sure), t => t instanceof GitHubRateLimitedException);
+      }
+    }
+    const [late, accounts] = await rigOf(true, [], "octocat");
+    late.answers.set("/collaborators/monalisa/permission", () => {
+      late.remaining = 50;
+      accounts.useUser("github.com", "octocat/hello-world", "monalisa");
+      return { permission: "write" };
+    });
+    await assert.rejects(late.checkAsync(["2"]), t => t instanceof MethodFailureException && t.failure.message === reason);
   });
 
   it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {

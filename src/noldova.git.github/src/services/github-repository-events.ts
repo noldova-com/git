@@ -66,14 +66,16 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
     const budget: EventBudget = new EventBudget(this.api);
     const chooseAsync = (): Promise<AccountChoice> => this.turns.takeAsync(false, signal, () => this.tokens.chooseAsync(host, path, signal, t => budget.mayAsk(t)));
-    const { token, doubt }: AccountChoice = await chooseAsync();
+    const { token, doubt, unread }: AccountChoice = await chooseAsync();
     signal.throwIfAborted();
     GitHubRepositoryEvents.refuseUnread(doubt);
     if (Object.isNull(token))
       return budget.isCut ? later(budget) : signedOut;
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
-    if (!this.tokens.serves(host) || Object.isNull(repository))
+    if (!this.tokens.serves(host) || Object.isNull(repository)) {
+      GitHubRepositoryEvents.refuseUnread(unread);
       return unseen;
+    }
     try {
       const requests: EventRequests = new EventRequests(this.api, this.turns, budget, repository, token, signal);
       const answer: T | null = await ask(requests);

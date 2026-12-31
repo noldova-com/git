@@ -216,24 +216,24 @@ export class GitHubAccounts implements IGitHubEventTokens {
 
   private async chooseForAsync(host: string, path: string, signal: AbortSignal, user: RemoteUser | null, mayAsk?: MayAsk): Promise<AccountChoice> {
     const key: string = GitHubAccounts.keyOf(host, path);
-    let choice: AccountChoice | null = this.choiceOf(host, path, user);
-    while (Object.isNull(choice)) {
+    let choice: AccountChoice = this.choiceOf(host, path, user);
+    while (choice.isOpen) {
       const running: Promise<number | null> | undefined = this.found.get(key);
       const found: Promise<number | null> = running ?? this.probeAsync(key, host, path, this.signedInOn(host), mayAsk);
       this.found.set(key, found);
       const seen: number | null = await found;
       signal.throwIfAborted();
-      if (Object.isNull(seen) && Object.isUndefined(running))
-        return AccountChoice.none;
       choice = this.choiceOf(host, path, user, seen);
+      if (Object.isNull(seen) && Object.isUndefined(running))
+        return choice;
     }
     return choice;
   }
 
   // Walks the steps that choose the account: the one the remote's user name names, or else the person's pick, or else the first in the list that sees the
-  // repository, null until `seen` says what GitHub answered. An unread sign-in leaves a doubt when it could have decided at that step or an earlier one: it may
+  // repository, open until `seen` says what GitHub answered. An unread sign-in leaves a doubt when it could have decided at that step or an earlier one: it may
   // be the named account whatever login was kept for it, since a login can change.
-  private choiceOf(host: string, path: string, user: RemoteUser | null, seen: number | null = null): AccountChoice | null {
+  private choiceOf(host: string, path: string, user: RemoteUser | null, seen: number | null = null): AccountChoice {
     const signedIn: readonly SignedInAccount[] = this.signedInOn(host);
     const unread: readonly UnreadSignIn[] = this.unreadOn(host);
     const list: string | null = this.isIndexPending ? Resources.accessRestoringReason : this.isIndexRead ? null : Resources.accountsUnreadReason;
@@ -250,12 +250,12 @@ export class GitHubAccounts implements IGitHubEventTokens {
     const picked: SignedInAccount | undefined = signedIn.find(t => t.id === pick);
     if (!Object.isUndefined(picked))
       return new AccountChoice(picked.id, picked.token, doubt, doubt);
-    if (signedIn.length > 1 && Object.isNull(seen))
-      return null;
     const chosen: SignedInAccount = signedIn.find(t => t.id === seen) ?? first;
     const ids: readonly number[] = [...this.entries.keys()];
-    return new AccountChoice(chosen.id, chosen.token,
-      doubt ?? GitHubAccounts.reasonOf(host, unread.filter(t => ids.indexOf(t.account) < ids.indexOf(chosen.id))), any);
+    const left: string | null = doubt ?? GitHubAccounts.reasonOf(host, unread.filter(t => ids.indexOf(t.account) < ids.indexOf(chosen.id)));
+    if (signedIn.length > 1 && Object.isNull(seen))
+      return new AccountChoice(null, null, left, any, true);
+    return new AccountChoice(chosen.id, chosen.token, left, any);
   }
 
   private unreadOn(host: string): readonly UnreadSignIn[] {
