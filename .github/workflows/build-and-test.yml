@@ -34,5 +34,5 @@ jobs:
       test-times: true
       separate-test: timing-root
       timeout-minutes: 17
-      shards: ${{ github.event_name != 'pull_request' && 'windows-x64=2 windows-arm64=3 macos-x64=3' || 'windows-x64=2' }}
+      shards: ${{ github.event_name != 'pull_request' && 'linux-x64=2 windows-x64=2 windows-arm64=3 macos-x64=3' || 'linux-x64=2 windows-x64=2' }}
       shard-outputs: _build/vitest-blob
