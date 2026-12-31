@@ -25,7 +25,7 @@ import { GitDiffRow } from "../../models/git-diff-row.ts";
 import type { GitFileItem } from "../../models/git-file-item.ts";
 import { GitFileSegment } from "../../models/git-file-segment.ts";
 import type { GitFileGroup } from "../../models/git-file-group.ts";
-import type { GitFileRow } from "../../models/git-file-row.ts";
+import { GitFileRow } from "../../models/git-file-row.ts";
 import { GitFormatChange } from "../../models/git-format-change.ts";
 import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { Resources } from "../../../resources.ts";

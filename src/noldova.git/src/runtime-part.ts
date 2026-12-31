@@ -73,6 +73,7 @@ import type { IGitWrite } from "./interfaces/i-git-write.ts";
 import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts";
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
+import { GitPath } from "./models/git-path.ts";
 import { HomeFolder } from "./models/home-folder.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
 import { StatusPages } from "./models/status-pages.ts";
