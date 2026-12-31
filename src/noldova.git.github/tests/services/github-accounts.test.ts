@@ -16,6 +16,7 @@ import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/deskt
 import { AccountPick, HostAccount, HostSignIn, SignInFailure, SignInState } from "@noldova/git.hosting.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
+import { AccountChoice } from "../../src/models/account-choice.ts";
 import { TokenConnect } from "../../src/models/token-connect.ts";
 import { GitHubAccounts } from "../../src/services/github-accounts.ts";
 import { GitHubApi } from "../../src/services/github-api.ts";
@@ -208,7 +209,22 @@ describe("GitHubAccounts", () => {
     assert.deepEqual([rig.accounts.list.accounts.map(t => [t.id, t.signIn.state]), rig.accounts.signInOf(2).keptUnreadable],
       [[[1, SignInState.SignedIn], [2, SignInState.SignedOut]], true]);
     assert.deepEqual([index, rig.index()], [{ accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [] },
-      { accounts: [{ id: 2, host: "github.com", login: null }], picks: [{ host: "github.com", path: REPOSITORY, account: 1 }] }]);
+      { accounts: [{ id: 2, host: "github.com", login: "hubot" }], picks: [{ host: "github.com", path: REPOSITORY, account: 1 }] }]);
+  });
+
+  it("names the sign-ins it can't read by their logins, or by their places in the list, with a server that isn't github.com", async () => {
+    const rig = new Rig();
+    rig.store.values.set("git-github.accounts", JSON.stringify({ accounts: [{ id: 2, host: SERVER, login: null }, { id: 3, host: SERVER, login: "monalisa" }], picks: [] }));
+    rig.secrets.answer("readAsync", name => name.startsWith("git-github.account") && name !== "git-github.accounts"
+      ? Promise.reject(KeptSecrets.failure(SecretFailureReason.Unprotected)) : Promise.resolve(rig.store.values.get(name) ?? null));
+    await rig.accounts.restoreAsync();
+
+    const { account, token, doubt, unread } = await rig.accounts.chooseAsync(SERVER, REPOSITORY, new AbortController().signal);
+
+    const reason = "The sign-ins of GitHub account 2 in the list on ghe.example.com and the GitHub account monalisa on ghe.example.com couldn't be read; "
+      + "sign in to them again in Settings, GitHub.";
+    assert.deepEqual([account, token, doubt, unread], [null, null, reason, reason]);
+    assert.deepEqual(await rig.accounts.chooseAsync("github.com", REPOSITORY, new AbortController().signal), new AccountChoice(null, null, null, null));
   });
 
   it("writes no index while an account it names is still being read, and all of it once that is read", async () => {

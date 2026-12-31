@@ -8,13 +8,18 @@
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
 import type { IGitHubRepositoryEvents } from "@noldova/git.github.protocol";
-import { CheckState, HostRepositoryEvent, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import {
+  ActorsCheckState, CheckState, HostActorsCheck, HostRepositoryEvent, HostRepositoryEvents, RepositoryEventKind, RepositoryEventsRestart
+} from "@noldova/git.hosting.protocol";
 
 import { EventsEnd } from "../enums/events-end.ts";
 import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.exception.ts";
-import type { IGitHubTokens } from "../interfaces/i-github-tokens.ts";
+import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
+import type { AccountChoice } from "../models/account-choice.ts";
 import { CheckRunState } from "../models/check-run-state.ts";
+import { EventActor } from "../models/event-actor.ts";
 import { EventMark } from "../models/event-mark.ts";
 import { FoundEvent } from "../models/found-event.ts";
 import { FoundEvents } from "../models/found-events.ts";
@@ -23,34 +28,67 @@ import { Resources } from "../resources.ts";
 import { EventBudget } from "./event-budget.ts";
 import { EventRequests } from "./event-requests.ts";
 import { GitHubApi } from "./github-api.ts";
+import { KeyringWait } from "./keyring-wait.ts";
 import { ReadTurns } from "./read-turns.ts";
 
 export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   private readonly api: GitHubApi;
-  private readonly tokens: IGitHubTokens;
+  private readonly tokens: IGitHubEventTokens;
+  private readonly patience: number;
   private readonly turns: ReadTurns = new ReadTurns(Resources.listTurns);
 
-  public constructor(api: GitHubApi, tokens: IGitHubTokens) {
+  public constructor(api: GitHubApi, tokens: IGitHubEventTokens, patience: number = Resources.keyringPatience) {
     this.api = api;
     this.tokens = tokens;
+    this.patience = patience;
   }
 
-  public async readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents> {
-    signal.throwIfAborted();
+  public readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents> {
+    return this.askAsync(host, path, signal, HostRepositoryEvents.signedOut(), HostRepositoryEvents.unseen(), t => this.readSinceAsync(t, kind, since),
+      t => GitHubRepositoryEvents.later(t, since), t => !t.isVisible);
+  }
+
+  public async checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[],
+    signal: AbortSignal): Promise<HostActorsCheck> {
+    const ids: readonly string[] = [...actorIds];
+    if (ids.length === 0 || ids.length > HostActorsCheck.maximumActors || new Set(ids).size !== ids.length || !ids.every(t => Resources.actorIdPattern.test(t)))
+      throw GitHubApi.failure(FailureCode.InvalidParams, Resources.actorIdsMessage);
+    return await this.askAsync(host, path, signal, new HostActorsCheck(ActorsCheckState.SignedOut), new HostActorsCheck(ActorsCheckState.NotVisible),
+      t => this.checkAsync(t, repositoryId, accountId, ids), t => GitHubRepositoryEvents.refuseNow(t),
+      t => t.state === ActorsCheckState.NotVisible);
+  }
+
+  // Asks with the repository's account and one budget of requests; `later` answers for an ask that a low limit, an answer GitHub didn't give in full, or a
+  // change of the repository or its account meanwhile ended. It answers only when the account would be the same with every kept sign-in read, and rejects with
+  // the reason otherwise: when the choice has a doubt, at its start or its end, and, while one isn't read, when its account doesn't see the repository, whatever the answer says of it, and another could.
+  private async askAsync<T>(host: string, path: string, signal: AbortSignal, signedOut: T, unseen: T, ask: (requests: EventRequests) => Promise<T | null>,
+    later: (budget: EventBudget) => T, isUnseen: (answer: T) => boolean): Promise<T> {
+    await KeyringWait.untilAsync(this.tokens.restored, this.patience, signal);
     const budget: EventBudget = new EventBudget(this.api);
-    const token: string | null = await this.turns.takeAsync(false, signal, () => this.tokens.tokenForAsync(host, path, signal, null, t => budget.mayAsk(t)));
+    const chooseAsync = (): Promise<AccountChoice> => this.turns.takeAsync(false, signal, () => this.tokens.chooseAsync(host, path, signal, t => budget.mayAsk(t)));
+    const { token, doubt, unread }: AccountChoice = await chooseAsync();
     signal.throwIfAborted();
+    GitHubRepositoryEvents.refuseUnread(doubt);
     if (Object.isNull(token))
-      return budget.isCut ? GitHubRepositoryEvents.later(budget, since) : HostRepositoryEvents.signedOut();
+      return budget.isCut ? later(budget) : signedOut;
     const repository: GitHubRepository | null = GitHubRepository.parse(host, path);
-    if (!this.tokens.serves(host) || Object.isNull(repository))
-      return HostRepositoryEvents.unseen();
+    if (!this.tokens.serves(host) || Object.isNull(repository)) {
+      GitHubRepositoryEvents.refuseUnread(unread);
+      return unseen;
+    }
     try {
-      const own: string | null = this.tokens.signedInOn(repository.host).find(t => t.token === token)?.login.toLowerCase() ?? null;
-      const events: HostRepositoryEvents = await this.readSinceAsync(new EventRequests(this.api, this.turns, budget, repository, token, signal), kind, since, own)
-        ?? GitHubRepositoryEvents.later(budget, since);
+      const requests: EventRequests = new EventRequests(this.api, this.turns, budget, repository, token, signal);
+      const answer: T | null = await ask(requests);
+      const last: AccountChoice = await chooseAsync();
       signal.throwIfAborted();
-      return this.tokens.holds(token) ? events : HostRepositoryEvents.signedOut();
+      GitHubRepositoryEvents.refuseUnread(last.doubt);
+      if (!this.tokens.holds(token))
+        return signedOut;
+      if (last.token !== token || Object.isNull(answer))
+        return later(budget);
+      if (requests.isHidden || isUnseen(answer))
+        GitHubRepositoryEvents.refuseUnread(last.unread);
+      return answer;
     }
     catch (error) {
       if (GitHubApi.isUnauthorized(error))
@@ -59,18 +97,34 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     }
   }
 
-  private async readSinceAsync(requests: EventRequests, kind: RepositoryEventKind, since: string | null, own: string | null): Promise<HostRepositoryEvents | null> {
+  private async readSinceAsync(requests: EventRequests, kind: RepositoryEventKind, since: string | null): Promise<HostRepositoryEvents | null> {
     const shown: JsonReader | null = await requests.readRepositoryAsync();
     if (Object.isNull(shown))
       return requests.isCut ? null : HostRepositoryEvents.unseen();
+    const events: HostRepositoryEvents | null = await this.eventsAsync(requests, kind, since, shown);
+    return events?.isVisible === true && !await GitHubRepositoryEvents.isStillAsync(requests, shown) ? null : events;
+  }
+
+  private async eventsAsync(requests: EventRequests, kind: RepositoryEventKind, since: string | null, shown: JsonReader): Promise<HostRepositoryEvents | null> {
+    const accountId: number | null = await GitHubRepositoryEvents.accountIdAsync(requests);
+    if (Object.isNull(accountId))
+      return null;
     const repositoryId: number = GitHubRepositoryEvents.idOf(shown);
-    const mark: EventMark | null = Object.isNull(since) ? null : EventMark.parse(since);
-    if (Object.isNull(mark) || mark.repositoryId !== repositoryId)
-      return await this.startAsync(requests, kind, repositoryId, since);
+    const startAsync = (restart: RepositoryEventsRestart | null): Promise<HostRepositoryEvents | null> => this.startAsync(requests, kind, repositoryId, accountId, restart);
+    if (Object.isNull(since))
+      return await startAsync(null);
+    const kept: EventMark | null = EventMark.parse(since);
+    if (Object.isNull(kept))
+      return await startAsync(RepositoryEventsRestart.UnknownPlace);
+    if (kept.repositoryId !== repositoryId)
+      return await startAsync(RepositoryEventsRestart.OtherRepository);
+    if ((kept.accountId ?? accountId) !== accountId)
+      return await startAsync(RepositoryEventsRestart.OtherAccount);
+    const mark: EventMark = kept.withAccount(accountId);
     const isAboutChecks: boolean = GitHubRepositoryEvents.isAboutChecks(kind);
     const found: FoundEvents = isAboutChecks ? await this.checksAsync(requests, kind, mark) : await this.listedAsync(requests, kind, mark.from);
     if (found.end === EventsEnd.TooMany)
-      return await this.startAsync(requests, kind, repositoryId, since);
+      return await startAsync(RepositoryEventsRestart.TooManyEvents);
     if (found.end === EventsEnd.Missing)
       return null;
     const news: readonly FoundEvent[] = [...new Map(found.events.filter(t => mark.isNew(t)).map(t => [t.key, t])).values()].toSorted((a, b) => a.happenedAt - b.happenedAt);
@@ -78,21 +132,50 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     const next: EventMark = isAboutChecks ? mark.afterChecks(batch, found.page, found.readTo) : mark.afterItems(batch, news[batch.length]?.happenedAt ?? null);
     const until: string = next.toText();
     if (until.length > HostRepositoryEvents.maximumUntilLength)
-      return await this.startAsync(requests, kind, repositoryId, since);
-    const rows: readonly HostRepositoryEvent[] | null = batch.length === 0 ? [] : await this.rowsAsync(requests, batch, repositoryId, own);
-    return Object.isNull(rows) ? null : new HostRepositoryEvents(rows, until);
+      return await startAsync(RepositoryEventsRestart.PlaceTooLong);
+    const rows: readonly HostRepositoryEvent[] | null = batch.length === 0 ? [] : await this.rowsAsync(requests, batch, shown, accountId);
+    return Object.isNull(rows) ? null : GitHubRepositoryEvents.answerOf(rows, until, null, repositoryId, accountId);
   }
 
-  private async startAsync(requests: EventRequests, kind: RepositoryEventKind, repositoryId: number, since: string | null): Promise<HostRepositoryEvents | null> {
-    const isRestarted: boolean = !Object.isNull(since);
+  private async startAsync(requests: EventRequests, kind: RepositoryEventKind, repositoryId: number, accountId: number,
+    restart: RepositoryEventsRestart | null): Promise<HostRepositoryEvents | null> {
+    const startAt = (from: number, events: readonly FoundEvent[]): string => EventMark.startAt(repositoryId, accountId, from, events).toText();
     if (GitHubRepositoryEvents.isAboutChecks(kind))
-      return new HostRepositoryEvents([], EventMark.startAt(repositoryId, Date.now(), []).toText(), isRestarted);
+      return GitHubRepositoryEvents.answerOf([], startAt(Date.now(), []), restart, repositoryId, accountId);
     const newest: FoundEvents = await this.listedAsync(requests, kind, null);
     if (newest.end === EventsEnd.Missing)
-      return isRestarted || requests.isCut ? null : HostRepositoryEvents.unseen();
-    const until: string = EventMark.startAt(repositoryId, newest.newestAt, newest.events).toText();
+      return !Object.isNull(restart) || requests.isCut ? null : HostRepositoryEvents.unseen();
+    const until: string = startAt(newest.newestAt, newest.events);
     const isWhole: boolean = newest.end === EventsEnd.Reached && until.length <= HostRepositoryEvents.maximumUntilLength;
-    return new HostRepositoryEvents([], isWhole ? until : EventMark.startAt(repositoryId, newest.newestAt + 1, []).toText(), isRestarted);
+    return GitHubRepositoryEvents.answerOf([], isWhole ? until : startAt(newest.newestAt + 1, []), restart, repositoryId, accountId);
+  }
+
+  private async checkAsync(requests: EventRequests, repositoryId: string, accountId: string, actorIds: readonly string[]): Promise<HostActorsCheck | null> {
+    const shown: JsonReader | null = await requests.readRepositoryAsync();
+    const readerId: number | null = await GitHubRepositoryEvents.accountIdAsync(requests);
+    if (Object.isNull(readerId))
+      return null;
+    if (String(readerId) !== accountId)
+      return new HostActorsCheck(ActorsCheckState.OtherAccount);
+    if (Object.isNull(shown))
+      return new HostActorsCheck(ActorsCheckState.NotVisible);
+    if (String(GitHubRepositoryEvents.idOf(shown)) !== repositoryId)
+      return new HostActorsCheck(ActorsCheckState.OtherRepository);
+    const writes: readonly boolean[] = GitHubRepositoryEvents.canPush(shown) ? await Promise.all(actorIds.map(t => this.isWriterAsync(requests, Number(t)))) : [];
+    return requests.isCut || !await GitHubRepositoryEvents.isStillAsync(requests, shown) ? null
+      : new HostActorsCheck(ActorsCheckState.Checked, actorIds.filter((_, index) => writes[index]));
+  }
+
+  // Asks for the person's login first, since GitHub answers what a person may do only by login, and one can change hands.
+  private async isWriterAsync(requests: EventRequests, id: number): Promise<boolean> {
+    const user: JsonReader | null = await requests.readUserAsync(id);
+    if (Object.isNull(user))
+      return false;
+    const actor: EventActor = GitHubApi.read(() => EventActor.of(user));
+    const canWrite: boolean | null = actor.id === id ? await this.canWriteAsync(requests, actor) : null;
+    if (Object.isNull(canWrite))
+      throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
+    return canWrite;
   }
 
   private async listedAsync(requests: EventRequests, kind: RepositoryEventKind, from: number | null): Promise<FoundEvents> {
@@ -179,37 +262,87 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     return runs.size === total ? GitHubApi.read(() => GitHubRepositoryEvents.endedOf(number, commit, pull, [...runs.values()])) : null;
   }
 
-  private async rowsAsync(requests: EventRequests, batch: readonly FoundEvent[], repositoryId: number, own: string | null): Promise<readonly HostRepositoryEvent[] | null> {
-    const parents: readonly number[] = GitHubRepositoryEvents.parentsOf(batch);
-    const openers: ReadonlyMap<number, string | null> = new Map(await Promise.all(parents.map(async t => [t, await this.openerAsync(requests, t)] as const)));
-    const writers: ReadonlySet<string> | null = await this.writersAsync(requests, GitHubRepositoryEvents.actorsOf(batch), repositoryId);
-    return Object.isNull(writers) || requests.isCut ? null : batch.map(t => new HostRepositoryEvent(t.id, t.number, t.isPullRequest, t.happenedAt,
-      !Object.isNull(t.actor) && writers.has(t.actor), GitHubRepositoryEvents.isBy(t.actor, own),
-      GitHubRepositoryEvents.isBy(openers.get(t.number) ?? t.opener, own)));
-  }
-
-  private async openerAsync(requests: EventRequests, number: number): Promise<string | null> {
-    const item: JsonReader | null = await requests.readAsync(Resources.formatIssueReadPath(number));
-    return Object.isNull(item) ? null : GitHubApi.read(() => GitHubRepositoryEvents.loginOf(item));
-  }
-
-  private async writersAsync(requests: EventRequests, logins: readonly string[], repositoryId: number): Promise<ReadonlySet<string> | null> {
-    const shown: JsonReader | null = await requests.readRepositoryAsync();
-    if (Object.isNull(shown) || GitHubRepositoryEvents.idOf(shown) !== repositoryId)
+  private async rowsAsync(requests: EventRequests, batch: readonly FoundEvent[], shown: JsonReader, accountId: number): Promise<readonly HostRepositoryEvent[] | null> {
+    const repositoryId: number = GitHubRepositoryEvents.idOf(shown);
+    const parents: ReadonlyMap<number, FoundEvent | null> = new Map(await Promise.all(GitHubRepositoryEvents.parentsOf(batch)
+      .map(async t => [t.number, await this.parentAsync(requests, t)] as const)));
+    const writers: ReadonlySet<number> = GitHubRepositoryEvents.canPush(shown) ? await this.writersAsync(requests, GitHubRepositoryEvents.peopleOf(batch)) : new Set<number>();
+    if (requests.isCut)
       return null;
-    if (!GitHubApi.read(() => shown.readNullableObject(Resources.permissionsField)?.readBoolean(Resources.pushField) ?? false))
-      return new Set();
-    const writers: readonly (string | null)[] = await Promise.all(logins.map(async login => {
-      const answer: JsonReader | null = await requests.readAsync(Resources.formatPermissionPath(login));
-      return !Object.isNull(answer) && GitHubApi.read(() => Resources.writingPermissions.includes(answer.readString(Resources.permissionField))) ? login : null;
-    }));
-    return new Set(writers.filter(t => !Object.isNull(t)));
+    return batch.map(t => {
+      const item: FoundEvent | null = t.kind === RepositoryEventKind.Commented ? parents.get(t.number) ?? null : t;
+      return new HostRepositoryEvent(t.id, t.number, t.isPullRequest, t.happenedAt, t.actor?.isPerson === true && writers.has(t.actor.id), t.actor?.id === accountId,
+        item?.opener?.id === accountId, undefined, Object.isNull(t.actor) ? null : String(t.actor.id), t.isPullRequest && item?.headRepositoryId !== repositoryId);
+    });
   }
 
+  // The issue or pull request a comment was made on, which only a pull request's own path says the branch of.
+  private async parentAsync(requests: EventRequests, comment: FoundEvent): Promise<FoundEvent | null> {
+    const item: JsonReader | null = await requests.readAsync(comment.isPullRequest ? Resources.formatPullReadPath(comment.number) : Resources.formatIssueReadPath(comment.number));
+    return Object.isNull(item) ? null : GitHubApi.read(() => GitHubRepositoryEvents.openedOf(item, comment.isPullRequest));
+  }
+
+  private async writersAsync(requests: EventRequests, actors: readonly EventActor[]): Promise<ReadonlySet<number>> {
+    const writes: readonly (boolean | null)[] = await Promise.all(actors.map(t => this.canWriteAsync(requests, t)));
+    return new Set(actors.filter((_, index) => writes[index] === true).map(t => t.id));
+  }
+
+  // Whether the actor is a person who can write, or null when GitHub doesn't say what it is or doesn't confirm that person, as when somebody else has the login
+  // by now. A bot, an app or an organization is no person, so it isn't asked about.
+  private async canWriteAsync(requests: EventRequests, actor: EventActor): Promise<boolean | null> {
+    if (!actor.isPerson)
+      return Object.isNull(actor.type) ? null : false;
+    const answer: JsonReader | null = await requests.readAsync(Resources.formatPermissionPath(actor.login));
+    if (Object.isNull(answer))
+      return false;
+    return GitHubApi.read(() => {
+      const user: EventActor | null = EventActor.userOf(answer);
+      return user?.id === actor.id && user.isPerson ? Resources.writingPermissions.includes(answer.readString(Resources.permissionField)) : null;
+    });
+  }
+
+  // The id of the account that reads, or null once a low limit ended the ask; GitHub knows every account it takes a token of, so no other answer lacks it.
+  private static async accountIdAsync(requests: EventRequests): Promise<number | null> {
+    const account: JsonReader | null = await requests.readAccountAsync();
+    if (!Object.isNull(account))
+      return GitHubRepositoryEvents.idOf(account);
+    if (requests.isCut)
+      return null;
+    throw GitHubApi.failure(FailureCode.Unavailable, Resources.unreadableAnswerMessage);
+  }
+
+  // Whether the address still leads to the repository read before every other request, with the same right to push. The other answers don't name the repository
+  // they are about, so none of them holds unless this comes after them.
+  private static async isStillAsync(requests: EventRequests, shown: JsonReader): Promise<boolean> {
+    const now: JsonReader | null = await requests.readRepositoryAsync();
+    return !Object.isNull(now) && GitHubRepositoryEvents.idOf(now) === GitHubRepositoryEvents.idOf(shown)
+      && GitHubRepositoryEvents.canPush(now) === GitHubRepositoryEvents.canPush(shown);
+  }
+
+  private static canPush(repository: JsonReader): boolean {
+    return GitHubApi.read(() => repository.readNullableObject(Resources.permissionsField)?.readBoolean(Resources.pushField) ?? false);
+  }
+
+  private static answerOf(rows: readonly HostRepositoryEvent[], until: string, restart: RepositoryEventsRestart | null, repositoryId: number,
+    accountId: number): HostRepositoryEvents {
+    return new HostRepositoryEvents(rows, until, !Object.isNull(restart), true, true, undefined, restart, String(repositoryId), String(accountId));
+  }
+
+  // The same place without events, for the repository and account the place names; without them, as for a first read, there is nothing to answer yet.
   private static later(budget: EventBudget, since: string | null): HostRepositoryEvents {
-    if (Object.isNull(since))
-      throw new GitHubRateLimitedException(budget.waitsUntil, false);
-    return new HostRepositoryEvents([], since);
+    const mark: EventMark | null = Object.isNull(since) ? null : EventMark.parse(since);
+    if (Object.isNull(since) || Object.isNull(mark) || Object.isNull(mark.accountId))
+      return GitHubRepositoryEvents.refuseNow(budget);
+    return GitHubRepositoryEvents.answerOf([], since, null, mark.repositoryId, mark.accountId);
+  }
+
+  private static refuseUnread(reason: string | null): void {
+    if (!Object.isNull(reason))
+      throw GitHubApi.failure(FailureCode.Unavailable, reason);
+  }
+
+  private static refuseNow(budget: EventBudget): never {
+    throw budget.isCut ? new GitHubRateLimitedException(budget.waitsUntil, false) : GitHubApi.failure(FailureCode.Unavailable, Resources.changedMeanwhileMessage);
   }
 
   private static isAboutChecks(kind: RepositoryEventKind): boolean {
@@ -229,19 +362,16 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   }
 
   private static readsOf(batch: readonly FoundEvent[]): number {
-    return batch.length === 0 ? 0 : 1 + GitHubRepositoryEvents.parentsOf(batch).length + GitHubRepositoryEvents.actorsOf(batch).length;
+    return batch.length === 0 ? 0 : 1 + GitHubRepositoryEvents.parentsOf(batch).length + GitHubRepositoryEvents.peopleOf(batch).length;
   }
 
-  private static parentsOf(batch: readonly FoundEvent[]): readonly number[] {
-    return [...new Set(batch.filter(t => t.kind === RepositoryEventKind.Commented).map(t => t.number))];
+  private static parentsOf(batch: readonly FoundEvent[]): readonly FoundEvent[] {
+    return [...new Map(batch.filter(t => t.kind === RepositoryEventKind.Commented).map(t => [t.number, t])).values()];
   }
 
-  private static actorsOf(batch: readonly FoundEvent[]): readonly string[] {
-    return [...new Set(batch.flatMap(t => Object.isNull(t.actor) ? [] : [t.actor]))];
-  }
-
-  private static isBy(login: string | null, own: string | null): boolean {
-    return !Object.isNull(login) && login.toLowerCase() === own;
+  // The people the rows name, one with both logins when a rename fell between two rows, so no row's result hangs on their order.
+  private static peopleOf(batch: readonly FoundEvent[]): readonly EventActor[] {
+    return [...new Map(batch.flatMap(t => t.actor?.isPerson === true ? [[`${t.actor.id}${Resources.repositoryPathSeparator}${t.actor.login}`, t.actor] as const] : [])).values()];
   }
 
   private static idOf(row: JsonReader): number {
@@ -250,16 +380,17 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   private static openedOf(item: JsonReader, isPullRequest: boolean): FoundEvent {
     const number: number = item.readInteger(Resources.numberField);
-    const opener: string | null = GitHubRepositoryEvents.loginOf(item);
+    const opener: EventActor | null = EventActor.userOf(item);
     return new FoundEvent(isPullRequest ? RepositoryEventKind.PullRequestOpened : RepositoryEventKind.IssueOpened, Resources.formatItemEventId(number), number,
-      isPullRequest, Date.parse(item.readString(Resources.createdAtField)), opener, opener);
+      isPullRequest, Date.parse(item.readString(Resources.createdAtField)), opener, opener,
+      isPullRequest ? GitHubRepositoryEvents.headRepositoryOf(item) : null);
   }
 
   private static commentOf(path: string, comment: JsonReader): FoundEvent | null {
     const url: string = comment.readString(Resources.htmlUrlField);
     const number: number = Number(Resources.itemUrlPattern.exec(url)?.[1] ?? 0);
     return number === 0 ? null : new FoundEvent(RepositoryEventKind.Commented, Resources.formatCommentEventId(path, comment.readInteger(Resources.idField)), number,
-      Resources.pullUrlPattern.test(url), Date.parse(comment.readString(Resources.createdAtField)), GitHubRepositoryEvents.loginOf(comment), null);
+      Resources.pullUrlPattern.test(url), Date.parse(comment.readString(Resources.createdAtField)), EventActor.userOf(comment), null, null);
   }
 
   private static endedOf(number: number, commit: string, pull: JsonReader, runs: readonly JsonReader[]): FoundEvent | null {
@@ -268,12 +399,13 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     if (states.some(t => t === CheckState.Queued || t === CheckState.Running) || !isFailed && !states.includes(CheckState.Succeeded))
       return null;
     const finishedAt: number = Math.max(...runs.map(t => Date.parse(t.readString(Resources.completedAtField))));
-    const opener: string | null = GitHubRepositoryEvents.loginOf(pull);
+    const opener: EventActor | null = EventActor.userOf(pull);
     return new FoundEvent(isFailed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed,
-      Resources.formatChecksEventId(number, commit, finishedAt), number, true, finishedAt, opener, opener, Resources.formatChecksKey(number, commit));
+      Resources.formatChecksEventId(number, commit, finishedAt), number, true, finishedAt, opener, opener,
+      GitHubRepositoryEvents.headRepositoryOf(pull), Resources.formatChecksKey(number, commit));
   }
 
-  private static loginOf(item: JsonReader): string | null {
-    return item.readNullableObject(Resources.userField)?.readNonBlankString(Resources.loginField) ?? null;
+  private static headRepositoryOf(pull: JsonReader): number | null {
+    return pull.readObject(Resources.headField).readNullableObject(Resources.repoField)?.readInteger(Resources.idField) ?? null;
   }
 }

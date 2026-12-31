@@ -30,7 +30,9 @@ export class Resources {
   public static readonly accessSignedOutReason: string = "Sign in to GitHub in Settings, GitHub.";
   public static readonly referenceServerSignedOutReason: string = "Nobody is signed in to that GitHub Enterprise server; sign in to it in Settings, GitHub.";
   public static readonly referencePathMessage: string = "Name the repository by its owner and name.";
+  public static readonly accountsUnreadReason: string = "The GitHub accounts kept on this computer couldn't be read, so it isn't known which one this repository uses.";
   public static readonly accessUnreadableReason: string = "The GitHub sign-in kept on this computer couldn't be read; sign in again in Settings, GitHub.";
+  private static readonly unreadAccountNames: Intl.ListFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
   public static readonly accessRestoringReason: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
   public static readonly keyringPatience: number = 3_000;
   public static readonly accessWaitingReason: string = "The sign-in to GitHub isn't finished yet: enter its code at GitHub, or sign in again in Settings, GitHub.";
@@ -198,6 +200,12 @@ export class Resources {
   public static readonly checksKeyLength: number = 12;
   public static readonly seenEvents: number = 150;
   public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly accountIdField: string = "accountId";
+  public static readonly signedInUserPath: string = "/user";
+  public static readonly actorIdPattern: RegExp = /^[1-9][0-9]{0,14}$/;
+  public static readonly changedMeanwhileMessage: string = "The repository, its account or the right to push changed while GitHub was asked, or a list was incomplete. Ask again.";
+  public static readonly personType: string = "User";
+  public static readonly actorIdsMessage: string = "A check takes 1 to 40 different people, each as an event names them.";
   public static readonly fromField: string = "from";
   public static readonly pageField: string = "page";
   public static readonly readToField: string = "readTo";
@@ -553,6 +561,17 @@ export class Resources {
   public static readonly signInAnswerUnreadableMessage: string = "GitHub's answer to the sign-in couldn't be read.";
   public static readonly signInTokenRefusedMessage: string = "GitHub didn't accept the token it had just granted.";
 
+  public static formatUnreadAccount(login: string | null, place: number, host: string): string {
+    const name: string = Object.isNull(login) ? `GitHub account ${place} in the list` : `the GitHub account ${login}`;
+    return host.toLowerCase() === Resources.host ? name : `${name} on ${host}`;
+  }
+
+  public static formatSignInsUnreadable(accounts: readonly string[]): string {
+    const names: string = Resources.unreadAccountNames.format(accounts);
+    return accounts.length === 1 ? `The sign-in of ${names} couldn't be read; sign in to it again in Settings, GitHub.`
+      : `The sign-ins of ${names} couldn't be read; sign in to them again in Settings, GitHub.`;
+  }
+
   public static formatOpenPullHeadsPath(page: number): string {
     return `pulls?state=open&sort=updated&direction=desc&per_page=100${page === 1 ? "" : `&page=${page}`}`;
   }
@@ -816,6 +835,14 @@ export class Resources {
 
   public static formatIssueReadPath(number: number): string {
     return `${Resources.issuesPath}/${number}`;
+  }
+
+  public static formatPullReadPath(number: number): string {
+    return `${Resources.pullsPath}/${number}`;
+  }
+
+  public static formatUserPath(id: number): string {
+    return `${Resources.signedInUserPath}/${id}`;
   }
 
   public static formatPermissionPath(login: string): string {

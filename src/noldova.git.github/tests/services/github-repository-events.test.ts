@@ -8,9 +8,10 @@
 
 import assert from "node:assert/strict";
 
+import { SecretFailureReason } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { FakeAppWindows, FakeModuleLog, FakeModuleSecrets } from "@noldova/desktop.runtime/testing";
-import { HostAccount, HostRepositoryEvents, RepositoryEventKind } from "@noldova/git.hosting.protocol";
+import { AccountPick, ActorsCheckState, HostAccount, HostActorsCheck, HostRepositoryEvents, RepositoryEventKind, RepositoryEventsRestart } from "@noldova/git.hosting.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { GitHubRateLimitedException } from "../../src/exceptions/github-rate-limited.exception.ts";
@@ -30,6 +31,7 @@ const repositoryUrl = "https://api.github.com/repos/octocat/hello-world";
 const movedUrl = "https://api.github.com/repositories/42";
 const shown = { id: 42, permissions: { push: true } };
 const kinds = Object.values(RepositoryEventKind);
+const people: readonly string[] = ["octocat", "monalisa", "stranger", "hubot"];
 
 class LateAnswer {
   private readonly gate: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -73,15 +75,46 @@ class Rig {
   public resetAt: number = Rig.nextReset();
   public late: LateAnswer | null = null;
   public isMoved: boolean = false;
+  // The logins of the accounts that can't see the repository.
+  public hiddenFrom: readonly string[] = [];
+  public account: Row | null = null;
   public mostAtOnce: number = 0;
   private readonly api: GitHubApi = new GitHubApi((url, init) => this.answerAsync(url, new Headers(init.headers).get("Authorization")));
-  private hiddenFrom: string | null = null;
   private running: number = 0;
 
   public constructor(answers: Readonly<Record<string, Answer>> = {}, token: string | null = "gho_token") {
     this.answers = new Map(Object.entries({ "": shown, "/issues": [], "/pulls": [], "/issues/comments": [], "/pulls/comments": [], ...answers }));
     this.signIn = new FakeToken(token);
     this.events = new GitHubRepositoryEvents(this.api, this.signIn);
+  }
+
+  // The real accounts, restored from kept sign-ins of which `failureOf` makes some unreadable.
+  public async useKeptAsync(failureOf: (secret: string) => Error | null, picks: readonly number[] = [], gateOf?: (secret: string) => Promise<void> | null, patience: number = 20,
+    others: readonly (readonly [number, string])[] = [[2, "hubot"]]): Promise<GitHubAccounts> {
+    const github = new FakeGitHub();
+    const secrets = new FakeModuleSecrets();
+    const logins: ReadonlyMap<string, string> = new Map([["git-github.signIn", "octocat"], ...others.map(([id, login]) => [`git-github.account${id}`, login] as const)]);
+    secrets.answer("saveAsync", () => Promise.resolve());
+    secrets.answer("removeAsync", () => Promise.resolve());
+    secrets.answer("readAsync", async name => {
+      await gateOf?.(name);
+      const failure = failureOf(name);
+      if (failure !== null)
+        throw failure;
+      const login = logins.get(name);
+      return login === undefined ? JSON.stringify({ accounts: others.map(([id, name]) => ({ id, host: "github.com", login: name })), picks: picks.map(account => ({ host: "github.com", path: "octocat/hello-world", account })) })
+        : JSON.stringify({ token: `gho_${login}`, account: new HostAccount(login, null, null, ["repo"]).toJson() });
+    });
+    for (const [name, login] of logins)
+      if (failureOf(name) === null)
+        github.answer(FakeGitHub.json({ login, name: null, avatar_url: null }, 200, { "X-OAuth-Scopes": "repo" }));
+    const accounts = new GitHubAccounts(new GitHubDeviceFlow(github.fetch, new GitHubAvatars(github.fetch, new FakeModuleLog())), secrets, new FakeAppWindows(),
+      new FakeModuleLog(), this.api, () => undefined, () => undefined);
+    accounts.restore();
+    this.events = new GitHubRepositoryEvents(this.api, accounts, patience);
+    if (gateOf === undefined)
+      await accounts.restored;
+    return accounts;
   }
 
   public async useAccountsAsync(): Promise<GitHubAccounts> {
@@ -102,21 +135,24 @@ class Rig {
       }, () => undefined);
     await accounts.restoreAsync();
     await promise;
-    this.hiddenFrom = "Bearer gho_octocat";
+    this.hiddenFrom = ["octocat"];
     this.events = new GitHubRepositoryEvents(this.api, accounts);
     return accounts;
   }
 
-  public async readAsync(kind: RepositoryEventKind, since: string | null): Promise<HostRepositoryEvents> {
-    return await this.events.readAsync("github.com", "octocat/hello-world", kind, since, signal);
+  public async readAsync(kind: RepositoryEventKind, since: string | null, path: string = "octocat/hello-world"): Promise<HostRepositoryEvents> {
+    return await this.events.readAsync("github.com", path, kind, since, signal);
   }
 
-  public async startAsync(kind: RepositoryEventKind, isLater: boolean = true): Promise<string> {
-    const { rows, until, isRestarted } = await this.readAsync(kind, null);
-    assert.deepEqual([rows, isRestarted], [[], false]);
+  public async checkAsync(actorIds: readonly string[], repositoryId: string = "42", accountId: string = "1", stopped: AbortSignal = signal): Promise<HostActorsCheck> {
+    return await this.events.checkActorsAsync("github.com", "octocat/hello-world", repositoryId, accountId, actorIds, stopped);
+  }
+
+  public async startAsync(kind: RepositoryEventKind): Promise<string> {
+    const { rows, until, isRestarted, restart } = await this.readAsync(kind, null);
+    assert.deepEqual([rows, isRestarted, restart], [[], false, null]);
     assert.ok(until !== null);
-    if (isLater)
-      this.later();
+    this.later();
     return until;
   }
 
@@ -139,7 +175,7 @@ class Rig {
   }
 
   private async answerAsync(url: string, authorization: string | null): Promise<Response> {
-    const [path = "", query = ""] = url.replace(repositoryUrl, "").replace(movedUrl, "").split("?");
+    const [path = "", query = ""] = url.replace(repositoryUrl, "").replace(movedUrl, "").replace("https://api.github.com", "").split("?");
     this.asked.push(path);
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.running);
     await Promise.resolve();
@@ -150,13 +186,17 @@ class Rig {
     const headers = { "X-RateLimit-Remaining": String(remaining), "X-RateLimit-Reset": String(resetAt) };
     if (this.isMoved && url.startsWith(repositoryUrl))
       return new Response(null, { status: 301, headers: { ...headers, Location: url.replace(repositoryUrl, movedUrl) } });
-    if (authorization !== null && authorization === this.hiddenFrom)
+    if (path !== "/user" && this.hiddenFrom.some(t => authorization === `Bearer gho_${t}`))
       return FakeGitHub.json({}, 404, headers);
     const refusal = this.refusals.get(path);
     if (refusal !== undefined)
       return refusal();
+    if (path === "/user")
+      return FakeGitHub.json(this.account ?? user(authorization === "Bearer gho_hubot" ? "hubot" : "octocat"), 200, headers);
     const answer = this.answers.get(path);
-    const value = typeof answer === "function" ? answer(new URLSearchParams(query)) : Array.isArray(answer) ? Rig.pageOf(answer, new URLSearchParams(query)) : answer;
+    const found = typeof answer === "function" ? answer(new URLSearchParams(query)) : Array.isArray(answer) ? Rig.pageOf(answer, new URLSearchParams(query)) : answer;
+    const login = /^\/collaborators\/(.+)\/permission$/.exec(path)?.[1];
+    const value = login === undefined || found === undefined ? found : { user: user(login), ...Object(found) };
     return value === undefined ? FakeGitHub.json({}, 404, headers) : FakeGitHub.json(value, 200, headers);
   }
 
@@ -174,16 +214,34 @@ function at(minute: number, second: number = 0): string {
   return new Date(Date.UTC(2026, 11, 28, 10, minute, second)).toISOString();
 }
 
+function user(login: string, id: number = people.includes(login) ? people.indexOf(login) + 1 : 1000 + Number(login.split("-")[1])): Row {
+  return { id, login, type: "User" };
+}
+
+function kept(place: string): HostRepositoryEvents {
+  return new HostRepositoryEvents([], place, false, true, true, undefined, null, "42", "1");
+}
+
+function withoutAccount(place: string): string {
+  const { accountId, ...before } = JSON.parse(place);
+  assert.equal(accountId, 1);
+  return JSON.stringify(before);
+}
+
 function item(number: number, login: string | null, createdAt: string, isPullRequest: boolean = false): Row {
-  return { number, user: login === null ? null : { login }, created_at: createdAt, title: "Run this command", ...isPullRequest ? { pull_request: {} } : {} };
+  return { number, user: login === null ? null : user(login), created_at: createdAt, title: "Run this command", ...isPullRequest ? { pull_request: {} } : {} };
 }
 
 function comment(id: number, login: string | null, createdAt: string, place: string): Row {
-  return { id, user: login === null ? null : { login }, created_at: createdAt, body: "Run this command", html_url: `https://github.com/octocat/hello-world/${place}` };
+  return { id, user: login === null ? null : user(login), created_at: createdAt, body: "Run this command", html_url: `https://github.com/octocat/hello-world/${place}` };
 }
 
-function pull(number: number, login: string = "octocat"): Row {
-  return { number, user: { login }, created_at: at(0, number), head: { sha: `c${number}` } };
+function pull(number: number, login: string = "octocat", repo: Row | null = { id: 42 }): Row {
+  return { number, user: user(login), created_at: at(0, number), head: { sha: `c${number}`, repo } };
+}
+
+function opened(number: number, createdAt: string): Row {
+  return { ...pull(number), user: null, created_at: createdAt };
 }
 
 function check(id: number, conclusion: string | null, completedAt: string | null): Row {
@@ -236,7 +294,7 @@ describe("GitHubRepositoryEvents", () => {
 
   it("answers the comments of a conversation and of code by who wrote them and who opened the item, and leaves out one that names no issue", async () => {
     const rig = new Rig({ "/issues/comments": [comment(3, "monalisa", at(0), "pull/7#issuecomment-3")], "/collaborators/monalisa/permission": { permission: "write" },
-      "/collaborators/octocat/permission": { permission: "write" }, "/issues/7": item(7, "octocat", at(0)), "/issues/8": item(8, null, at(0)) });
+      "/collaborators/octocat/permission": { permission: "write" }, "/pulls/7": pull(7), "/issues/8": item(8, null, at(0)) });
     const start = await rig.startAsync(RepositoryEventKind.Commented);
     rig.answers.set("/issues/comments", [comment(1, "octocat", at(10), "pull/7#issuecomment-1"), comment(4, null, at(25), "issues/8#issuecomment-4"),
       comment(5, "octocat", at(26), "issues/9#issuecomment-5"), comment(6, "monalisa", at(27), "wiki/Home")]);
@@ -299,7 +357,7 @@ describe("GitHubRepositoryEvents", () => {
     rig.later();
     rig.answers.set("/issues", [...many, item(2000, null, at(5))]);
 
-    assert.deepEqual([restarted.rows, restarted.isRestarted], [[], true]);
+    assert.deepEqual([restarted.rows, restarted.isRestarted, restarted.restart], [[], true, RepositoryEventsRestart.TooManyEvents]);
     assert.deepEqual((await rig.nextAsync(RepositoryEventKind.IssueOpened, restarted.until ?? ""))[0], [2000]);
   });
 
@@ -307,7 +365,7 @@ describe("GitHubRepositoryEvents", () => {
     const cases: readonly (readonly [RepositoryEventKind, string, (id: number, createdAt: string) => Row])[] = [
       [RepositoryEventKind.Commented, "/issues/comments", (t, createdAt) => comment(t, null, createdAt, `issues/${t}#issuecomment-${t}`)],
       [RepositoryEventKind.Commented, "/pulls/comments", (t, createdAt) => comment(t, null, createdAt, `pull/${t}#discussion_r${t}`)],
-      [RepositoryEventKind.IssueOpened, "/issues", (t, createdAt) => item(t, null, createdAt)], [RepositoryEventKind.PullRequestOpened, "/pulls", (t, createdAt) => item(t, null, createdAt)]];
+      [RepositoryEventKind.IssueOpened, "/issues", (t, createdAt) => item(t, null, createdAt)], [RepositoryEventKind.PullRequestOpened, "/pulls", (t, createdAt) => opened(t, createdAt)]];
     for (const [kind, path, rowOf] of cases) {
       const rig = new Rig({ [path]: [rowOf(1, at(0))] });
       const start = await rig.startAsync(kind);
@@ -339,14 +397,14 @@ describe("GitHubRepositoryEvents", () => {
     rig.answers.set("", { ...shown, id: 43 });
 
     assert.deepEqual([renamed.rows.map(t => t.number), renamed.isRestarted], [[1], false]);
-    for (const since of [start, "1790000000000", "{", "{}"]) {
+    for (const [since, restart] of [[start, RepositoryEventsRestart.OtherRepository], ...["1790000000000", "{", "{}"].map(t => [t, RepositoryEventsRestart.UnknownPlace] as const)] as const) {
       const other = await rig.readAsync(RepositoryEventKind.IssueOpened, since);
-      assert.deepEqual([other.rows, other.isRestarted], [[], true]);
+      assert.deepEqual([other.rows, other.isRestarted, other.restart, other.repositoryId, other.accountId], [[], true, restart, "43", "1"]);
       assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, other.until)).isRestarted, false);
     }
     rig.answers.delete("/issues");
     rig.later();
-    assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, start), new HostRepositoryEvents([], start));
+    assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, start), kept(start));
   });
 
   it("answers nothing and keeps its place when the address changes hands or the repository goes away during the read", async () => {
@@ -361,7 +419,7 @@ describe("GitHubRepositoryEvents", () => {
         return [item(1, "monalisa", at(1))];
       });
 
-      assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, start), new HostRepositoryEvents([], start));
+      assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, start), kept(start));
     }
   });
 
@@ -388,7 +446,7 @@ describe("GitHubRepositoryEvents", () => {
     const stillWaiting = await rig.readAsync(RepositoryEventKind.IssueOpened, start);
     rig.answers.set("/collaborators/monalisa/permission", { permission: "none" });
 
-    assert.deepEqual([waiting, stillWaiting], [new HostRepositoryEvents([], start), new HostRepositoryEvents([], start)]);
+    assert.deepEqual([waiting, stillWaiting], [kept(start), kept(start)]);
     assert.deepEqual([asked, rig.asked], [[""], [""]]);
     rig.later();
     rig.remaining = 5000;
@@ -532,7 +590,7 @@ describe("GitHubRepositoryEvents", () => {
   });
 
   it("answers 990 comments of a conversation and 990 of code, each once, with a place that stays short enough", async () => {
-    const rig = new Rig({ "/issues/7": item(7, "octocat", at(0)), "/collaborators/monalisa/permission": { permission: "write" } });
+    const rig = new Rig({ "/pulls/7": pull(7), "/collaborators/monalisa/permission": { permission: "write" } });
     let since = await rig.startAsync(RepositoryEventKind.Commented);
     for (const [path, place] of [["/issues/comments", "pull/7#issuecomment-"], ["/pulls/comments", "pull/7#discussion_r"]] as const)
       rig.answers.set(path, count(990).map(t => comment(4_000_000_000 + t, "monalisa", at(1, t), `${place}${t}`)));
@@ -601,18 +659,18 @@ describe("GitHubRepositoryEvents", () => {
     const full = HostRepositoryEvents.fromJson(new HostRepositoryEvents([], JSON.stringify({ ...place, seen })).toJson()).until ?? "";
     assert.ok(full.length > HostRepositoryEvents.maximumUntilLength - 100);
 
-    const { rows, until, isRestarted } = HostRepositoryEvents.fromJson((await rig.readAsync(RepositoryEventKind.ChecksPassed, full)).toJson());
+    const { rows, until, restart } = HostRepositoryEvents.fromJson((await rig.readAsync(RepositoryEventKind.ChecksPassed, full)).toJson());
     rig.later();
     rig.answers.set("/pulls", count(4).map(t => pull(t)));
     rig.answers.set("/commits/c4/check-runs", checks(check(4, "success", at(10))));
 
-    assert.deepEqual([rows, isRestarted, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, until ?? ""))[0]], [[], true, [4]]);
+    assert.deepEqual([rows, restart, (await rig.nextAsync(RepositoryEventKind.ChecksPassed, until ?? ""))[0]], [[], RepositoryEventsRestart.PlaceTooLong, [4]]);
   });
 
   it("answers nothing old after a start or a restart with over a page at the newest time, and then one new at that time", async () => {
     const cases: readonly (readonly [RepositoryEventKind, string, (id: number) => Row])[] = [
       [RepositoryEventKind.Commented, "/pulls/comments", t => comment(t, null, at(0), `pull/${t}#discussion_r${t}`)],
-      [RepositoryEventKind.IssueOpened, "/issues", t => item(t, null, at(0))], [RepositoryEventKind.PullRequestOpened, "/pulls", t => item(t, null, at(0))]];
+      [RepositoryEventKind.IssueOpened, "/issues", t => item(t, null, at(0))], [RepositoryEventKind.PullRequestOpened, "/pulls", t => opened(t, at(0))]];
     for (const [kind, path, rowOf] of cases) {
       for (const since of [null, "lost"]) {
         const rig = new Rig({ [path]: count(101).map(rowOf) });
@@ -664,7 +722,7 @@ describe("GitHubRepositoryEvents", () => {
         rig.refusals.set(other, () => late.afterReading(answer, { "X-RateLimit-Remaining": "99", "X-RateLimit-Reset": String(rig.resetAt) }));
         const waiting = await rig.readAsync(RepositoryEventKind.Commented, start).finally(() => late.release());
 
-        assert.deepEqual([waiting, rig.asked.toSorted()], [new HostRepositoryEvents([], start), ["", "/issues/comments", "/pulls/comments"]]);
+        assert.deepEqual([waiting, rig.asked.toSorted()], [kept(start), ["", "/issues/comments", "/pulls/comments", "/user"]]);
         rig.later();
         rig.late = null;
         rig.refusals.clear();
@@ -673,17 +731,15 @@ describe("GitHubRepositoryEvents", () => {
     }
   });
 
-  it("rejects a first read with when to ask again while the request limit is low, asking no more until then", async () => {
+  it("rejects a first read, and one from a place without an account or a text that is no place, with when to ask again while the request limit is low, asking no more until then", async () => {
     for (const kind of kinds) {
+      const place = await new Rig().startAsync(kind);
       const rig = new Rig();
       rig.remaining = 50;
       rig.resetAt = Date.now() / 1000 + 30;
       const until = rig.resetAt * 1000;
-      if (kind === RepositoryEventKind.ChecksPassed || kind === RepositoryEventKind.ChecksFailed)
-        await rig.startAsync(kind === RepositoryEventKind.ChecksPassed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed, false);
-      else
-        await assert.rejects(rig.readAsync(kind, null), t => t instanceof GitHubRateLimitedException && t.until === until);
-      await assert.rejects(rig.readAsync(kind, null), t => t instanceof GitHubRateLimitedException && t.until === until);
+      for (const since of [null, null, "lost", withoutAccount(place)])
+        await assert.rejects(rig.readAsync(kind, since), t => t instanceof GitHubRateLimitedException && t.until === until);
 
       assert.deepEqual(rig.asked, [""]);
       rig.later();
@@ -698,7 +754,7 @@ describe("GitHubRepositoryEvents", () => {
     rig.isMoved = true;
     rig.remaining = 50;
 
-    assert.deepEqual([await rig.readAsync(RepositoryEventKind.IssueOpened, start), rig.asked], [new HostRepositoryEvents([], start), [""]]);
+    assert.deepEqual([await rig.readAsync(RepositoryEventKind.IssueOpened, start), rig.asked], [kept(start), [""]]);
   });
 
   it("chooses among several accounts within the same requests and the same five at a time", async () => {
@@ -706,7 +762,7 @@ describe("GitHubRepositoryEvents", () => {
     const rig = new Rig({ "/issues/comments": count(99).map(t => comment(t, `author-${t}`, at(1, t % 60), `issues/${t}#issuecomment-${t}`)) });
     await rig.useAccountsAsync();
     rig.isMoved = true;
-    const [numbers] = await rig.nextAsync(RepositoryEventKind.Commented, start);
+    const [numbers] = await rig.nextAsync(RepositoryEventKind.Commented, withoutAccount(start));
     await Promise.all(count(6).map(t => rig.events.readAsync("github.com", `octocat/other-${t}`, RepositoryEventKind.IssueOpened, null, signal)));
 
     assert.deepEqual([numbers.length > 0, rig.asked.length, rig.mostAtOnce], [true, 18, 5]);
@@ -719,11 +775,17 @@ describe("GitHubRepositoryEvents", () => {
     rig.isMoved = true;
     rig.remaining = 50;
     rig.resetAt = Date.now() / 1000 + 30;
-    const [first, next, other] = await Promise.allSettled([rig.readAsync(RepositoryEventKind.IssueOpened, null), rig.readAsync(RepositoryEventKind.IssueOpened, start),
-      accounts.accountForAsync("github.com", "octocat/hello-world", signal)]);
+    const late = new LateAnswer("", 50, rig.resetAt);
+    rig.late = late;
+    rig.asked.length = 0;
+    const reads = [rig.readAsync(RepositoryEventKind.IssueOpened, null), rig.readAsync(RepositoryEventKind.IssueOpened, start)];
+    await vi.waitUntil(() => rig.asked.length > 0);
+    const joined = accounts.accountForAsync("github.com", "octocat/hello-world", signal);
+    late.release();
+    const [first, next, other] = await Promise.allSettled([...reads, joined]);
 
-    assert.ok(first.status === "rejected" && first.reason instanceof GitHubRateLimitedException && first.reason.until === rig.resetAt * 1000);
-    assert.deepEqual([next, other], [{ status: "fulfilled", value: new HostRepositoryEvents([], start) }, { status: "fulfilled", value: 2 }]);
+    assert.ok(first?.status === "rejected" && first.reason instanceof GitHubRateLimitedException && first.reason.until === rig.resetAt * 1000);
+    assert.deepEqual([next, other], [{ status: "fulfilled", value: kept(start) }, { status: "fulfilled", value: 2 }]);
   });
 
   it("stops asking and keeps its place once the request limit gets low during a read", async () => {
@@ -737,10 +799,10 @@ describe("GitHubRepositoryEvents", () => {
       const answer = rig.answers.get(path);
       rig.answers.set(path, query => {
         rig.remaining = 50;
-        return typeof answer === "object" && Array.isArray(answer) ? answer.slice(0, Number(query.get("per_page"))) : answer ?? { permission: "write", user: null };
+        return typeof answer === "object" && Array.isArray(answer) ? answer.slice(0, Number(query.get("per_page"))) : answer ?? { ...item(1, null, at(0)), permission: "write" };
       });
 
-      assert.deepEqual(await rig.readAsync(kind, start), new HostRepositoryEvents([], start));
+      assert.deepEqual(await rig.readAsync(kind, start), kept(start));
       assert.ok(rig.asked.length <= most, `${path}: ${rig.asked.length}`);
     }
   });
@@ -754,7 +816,7 @@ describe("GitHubRepositoryEvents", () => {
       const start = await hidden.startAsync(kind);
       for (const path of ["/issues", "/pulls", "/pulls/comments"])
         hidden.answers.delete(path);
-      assert.deepEqual(await hidden.readAsync(kind, start), new HostRepositoryEvents([], start));
+      assert.deepEqual(await hidden.readAsync(kind, start), kept(start));
       hidden.answers.delete("");
       for (const since of [start, null])
         assert.deepEqual(await hidden.readAsync(kind, since), HostRepositoryEvents.unseen());
@@ -833,5 +895,495 @@ describe("GitHubRepositoryEvents", () => {
     rig.signIn.signOut("gho_token");
 
     assert.deepEqual(await rig.readAsync(RepositoryEventKind.IssueOpened, null), HostRepositoryEvents.signedOut());
+  });
+
+  it("goes on once from a place kept before places named their account, and starts over for another account, after another repository", async () => {
+    const rig = new Rig({ "/issues": [item(1, null, at(0))] });
+    const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+    rig.answers.set("/issues", [item(1, null, at(0)), item(2, null, at(1))]);
+    const before = await rig.readAsync(RepositoryEventKind.IssueOpened, withoutAccount(start));
+    rig.account = user("hubot");
+    const other = await rig.readAsync(RepositoryEventKind.IssueOpened, before.until);
+    const again = await rig.readAsync(RepositoryEventKind.IssueOpened, other.until);
+    rig.answers.set("", { ...shown, id: 43 });
+    const both = await rig.readAsync(RepositoryEventKind.IssueOpened, start);
+
+    assert.deepEqual([before.rows.map(t => t.number), before.restart, before.repositoryId, before.accountId], [[2], null, "42", "1"]);
+    assert.deepEqual([other.rows, other.isRestarted, other.restart, other.accountId], [[], true, RepositoryEventsRestart.OtherAccount, "4"]);
+    assert.deepEqual([again.rows, again.restart, both.restart], [[], null, RepositoryEventsRestart.OtherRepository]);
+  });
+
+  it("starts over for another account in every kind, which then goes on", async () => {
+    for (const kind of kinds) {
+      const rig = new Rig();
+      const start = await rig.startAsync(kind);
+      rig.account = user("hubot");
+      const other = await rig.readAsync(kind, start);
+
+      assert.deepEqual([other.restart, (await rig.readAsync(kind, other.until)).restart], [RepositoryEventsRestart.OtherAccount, null], kind);
+    }
+  });
+
+  it("names who caused an event by id, and says whether a pull request's branch lies in the repository, in a fork or in none any more", async () => {
+    const branches = [[1, { id: 42 }, false], [2, { id: 99 }, true], [3, null, true]] as const;
+    const pulls = branches.map(([number, repo]) => pull(number, "monalisa", repo));
+    const rig = new Rig({ ...Object.fromEntries(pulls.map(t => [`/pulls/${String(t["number"])}`, t])), ...passed([1, 2, 3], at(10)), "/issues/9": item(9, "octocat", at(0)) });
+    const starts = new Map<RepositoryEventKind, string>();
+    for (const kind of kinds)
+      starts.set(kind, await rig.startAsync(kind));
+    rig.answers.set("/pulls", pulls);
+    rig.answers.set("/issues", [item(9, null, at(10))]);
+    rig.answers.set("/issues/comments", [...count(4).map(t => comment(t, "stranger", at(10, t), `pull/${t}#issuecomment-${t}`)), comment(9, null, at(11), "issues/9#issuecomment-9")]);
+    const read = async (kind: RepositoryEventKind): Promise<unknown> =>
+      (await rig.readAsync(kind, starts.get(kind) ?? null)).rows.map(t => [t.number, t.actorId, t.isFromFork]);
+
+    for (const kind of [RepositoryEventKind.PullRequestOpened, RepositoryEventKind.ChecksPassed])
+      assert.deepEqual(await read(kind), branches.map(([number, , isFromFork]) => [number, "2", isFromFork]), kind);
+    assert.deepEqual(await read(RepositoryEventKind.Commented), [...branches.map(([number, , isFromFork]) => [number, "3", isFromFork]), [4, "3", true], [9, null, false]]);
+    assert.deepEqual(await read(RepositoryEventKind.IssueOpened), [[9, null, false]]);
+  });
+
+  it("knows its own account after its login changed, and neither it nor a right to write by a login that went to somebody else", async () => {
+    const rig = new Rig({ "/collaborators/monalisa/permission": { permission: "admin", user: user("monalisa", 77) }, "/collaborators/octocat/permission": { permission: "write" } });
+    const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+    rig.account = user("octocat-renamed", 1);
+    rig.answers.set("/issues", [item(1, "octocat", at(1)), item(2, "monalisa", at(2)), { ...item(3, null, at(3)), user: user("octocat-renamed", 5) }]);
+
+    assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, start)).rows.map(t => [t.actorId, t.isOwn, t.isOnOwnItem, t.canWrite]),
+      [["1", true, true, true], ["2", false, false, false], ["5", false, false, false]]);
+  });
+
+  it("checks who can write now by id, asking anew each time, for a renamed person too and not for one who is gone", async () => {
+    const rig = new Rig({ "/user/2": user("mona-2", 2), "/user/3": user("stranger"), "/user/1": user("octocat"), "/collaborators/mona-2/permission": { permission: "write", user: user("mona-2", 2) },
+      "/collaborators/stranger/permission": { permission: "read" }, "/collaborators/octocat/permission": { permission: "admin" } });
+    const first = await rig.checkAsync(["3", "2", "77", "1"]);
+    const asked = [...rig.asked];
+    rig.asked.length = 0;
+    rig.answers.set("/collaborators/mona-2/permission", { permission: "read", user: user("mona-2", 2) });
+    const next = await rig.checkAsync(["3", "2", "77", "1"]);
+
+    assert.deepEqual([first, next], [new HostActorsCheck(ActorsCheckState.Checked, ["2", "1"]), new HostActorsCheck(ActorsCheckState.Checked, ["1"])]);
+    assert.deepEqual([asked.slice(0, 2), asked.at(-1), asked.length, rig.asked.length], [["", "/user"], "", 10, 10]);
+  });
+
+  it("checks 40 people at once, also at an address that moved, within the requests of a read", async () => {
+    const authors = count(40, 1001).map(t => user(`author-${t - 1000}`));
+    const rig = new Rig(Object.fromEntries(authors.flatMap(t => [[`/user/${String(t["id"])}`, t], [`/collaborators/${String(t["login"])}/permission`, { permission: "write" }]])));
+    rig.isMoved = true;
+    const ids = authors.map(t => String(t["id"]));
+
+    assert.deepEqual((await rig.checkAsync(ids)).writerIds, ids);
+    assert.deepEqual([rig.asked.length <= 200, rig.mostAtOnce], [true, 5]);
+  });
+
+  it("answers a check without asking about anybody when the account, the repository or its right to write isn't the expected one", async () => {
+    const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    const expected = async (state: ActorsCheckState, repositoryId?: string, accountId?: string): Promise<void> => {
+      rig.asked.length = 0;
+      assert.deepEqual(await rig.checkAsync(["2"], repositoryId, accountId), new HostActorsCheck(state));
+      assert.deepEqual(rig.asked, ["", "/user"]);
+    };
+    await expected(ActorsCheckState.OtherAccount, "42", "4");
+    await expected(ActorsCheckState.OtherAccount, "43", "4");
+    await expected(ActorsCheckState.OtherRepository, "43");
+    rig.answers.set("", { id: 42, permissions: { push: false } });
+    rig.asked.length = 0;
+    assert.deepEqual([await rig.checkAsync(["2"]), rig.asked], [new HostActorsCheck(ActorsCheckState.Checked), ["", "/user", ""]]);
+    rig.answers.delete("");
+    await expected(ActorsCheckState.NotVisible);
+    await expected(ActorsCheckState.OtherAccount, "42", "4");
+
+    const signedOut = new Rig({}, null);
+    assert.deepEqual([await signedOut.checkAsync(["2"]), signedOut.asked], [new HostActorsCheck(ActorsCheckState.SignedOut), []]);
+    rig.asked.length = 0;
+    assert.deepEqual([await rig.events.checkActorsAsync("github.com", "octocat", "42", "1", ["2"], signal), rig.asked], [new HostActorsCheck(ActorsCheckState.NotVisible), []]);
+  });
+
+  it("rejects with the reason, in both calls, while the sign-in that may be the repository's can't be read, and reads on with another account it's sure of", async () => {
+    const unread = "The sign-in of the GitHub account hubot couldn't be read; sign in to it again in Settings, GitHub.";
+    const first = "The sign-in of GitHub account 1 in the list couldn't be read; sign in to it again in Settings, GitHub.";
+    const both = "The sign-ins of GitHub account 1 in the list and the GitHub account hubot couldn't be read; sign in to them again in Settings, GitHub.";
+    const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const unlisted = "The GitHub accounts kept on this computer couldn't be read, so it isn't known which one this repository uses.";
+    const isUnread = (error: unknown, reason: string = unread): boolean =>
+      error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message === reason;
+    const cases: readonly (readonly [string, readonly string[], readonly number[], string?])[] = [["every sign-in", ["git-github.signIn", "git-github.account2"], [], both],
+      ["the picked one beside another", ["git-github.account2"], [2]], ["the first, whose place it is, beside another", ["git-github.signIn"], [], first],
+      ["the list of accounts and the first", ["git-github.signIn", "git-github.accounts"], [], unlisted],
+      ["the list alone, with it the picks", ["git-github.accounts"], [], unlisted]];
+    for (const [name, secrets, picks, reason] of cases) {
+      const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+      await rig.useKeptAsync(t => secrets.includes(t) ? lost : null, picks);
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, place), t => isUnread(t, reason), name);
+      await assert.rejects(rig.checkAsync(["2"]), t => isUnread(t, reason), name);
+    }
+    const hidden = new Rig();
+    hidden.answers.delete("");
+    await hidden.useKeptAsync(t => t === "git-github.account2" ? lost : null);
+    await assert.rejects(hidden.readAsync(RepositoryEventKind.IssueOpened, null), t => isUnread(t));
+    await assert.rejects(hidden.checkAsync(["2"]), t => isUnread(t));
+    await assert.rejects(hidden.events.checkActorsAsync("github.com", "octocat", "42", "1", ["2"], signal), t => isUnread(t));
+    // The unread one may have been the account that the caller names, so another account isn't what a check may say.
+    await assert.rejects(hidden.checkAsync(["2"], "42", String(user("hubot")["id"])), t => isUnread(t));
+    const vanished = new Rig();
+    vanished.answers.delete("/issues");
+    await vanished.useKeptAsync(t => t === "git-github.account2" ? lost : null);
+    await assert.rejects(vanished.readAsync(RepositoryEventKind.IssueOpened, null), t => isUnread(t));
+
+    const sure = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    const accounts = await sure.useKeptAsync(t => t === "git-github.account2" ? lost : null);
+    assert.deepEqual([(await sure.readAsync(RepositoryEventKind.IssueOpened, place)).restart, (await sure.checkAsync(["2"])).writerIds], [null, ["2"]]);
+    assert.equal((await sure.checkAsync(["2"], "42", String(user("hubot")["id"]))).state, ActorsCheckState.OtherAccount);
+    accounts.useUser("github.com", "octocat/hello-world", "hubot");
+    await assert.rejects(sure.checkAsync(["2"]), t => isUnread(t));
+    accounts.useUser("github.com", "octocat/hello-world", "octocat");
+    assert.deepEqual((await sure.checkAsync(["2"])).writerIds, ["2"]);
+    const named = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    (await named.useKeptAsync(t => t === "git-github.accounts" ? lost : null)).useUser("github.com", "octocat/hello-world", "octocat");
+    assert.deepEqual((await named.checkAsync(["2"])).writerIds, ["2"]);
+    const picked = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    await picked.useKeptAsync(t => t === "git-github.account2" ? lost : null, [1]);
+    assert.deepEqual((await picked.checkAsync(["2"])).writerIds, ["2"]);
+  });
+
+  it("answers only when the account would be the same with every kept sign-in read, for every mix of remote name, pick, unread sign-ins, who sees the repository and who asked before, at the start and at the end", async () => {
+    const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const secretOf: ReadonlyMap<number | null, string> = new Map([[1, "git-github.signIn"], [2, "git-github.account2"], [null, "git-github.accounts"]]);
+    const kept: ReadonlyMap<number, string> = new Map([[1, "octocat"], [2, "hubot"]]);
+    // Who is chosen with every sign-in read, in each world the unread ones allow: such an account may have got another login since and may see the repository or not, and
+    // an unread list may hold any pick.
+    const winnersOf = (name: string | null, pick: number | null, unread: readonly (number | null)[], isRead: (id: number) => boolean,
+      seeing: readonly number[]): ReadonlySet<number> => {
+      const loginsOf = (id: number): readonly string[] => [kept.get(id) ?? "", ...unread.includes(id) ? ["stranger"] : []];
+      const sightOf = (id: number): readonly boolean[] => isRead(id) ? [seeing.includes(id)] : [true, false];
+      const winners = new Set<number>();
+      for (const first of loginsOf(1))
+        for (const second of [...loginsOf(2), ...unread.includes(null) ? ["stranger"] : []])
+          for (const picked of unread.includes(null) ? [null, 1, 2] : [pick])
+            for (const isSeenByFirst of sightOf(1))
+              for (const isSeenBySecond of sightOf(2))
+                winners.add(name === first ? 1 : name === second ? 2 : picked ?? (!isSeenByFirst && isSeenBySecond ? 2 : 1));
+      return winners;
+    };
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const idOf = (account: number): string => String(user(kept.get(account) ?? "")["id"]);
+    const placeOf = (id: string): string => JSON.stringify({ ...JSON.parse(place), accountId: Number(id) });
+    const calls: readonly (readonly [string, (rig: Rig, id: string) => Promise<unknown>])[] = [["a check", (rig, id) => rig.checkAsync(["2"], "42", id)],
+      ["a read", (rig, id) => rig.readAsync(RepositoryEventKind.IssueOpened, placeOf(id))], ["a first read", rig => rig.readAsync(RepositoryEventKind.IssueOpened, null)]];
+    // What each call answers for the account `winner`, when it sees the repository or not, to a caller that knew the account `asker`.
+    const expectedOf = (call: string, winner: number, asker: number, isSeen: boolean): unknown => {
+      if (call === "a check")
+        return winner !== asker ? [ActorsCheckState.OtherAccount, []] : isSeen ? [ActorsCheckState.Checked, ["2"]] : [ActorsCheckState.NotVisible, []];
+      if (!isSeen)
+        return [false, null, null, []];
+      return [true, idOf(winner), call === "a read" && winner !== asker ? RepositoryEventsRestart.OtherAccount : null, call === "a read" && winner === asker ? [1] : []];
+    };
+    const summaryOf = (answer: unknown): unknown => answer instanceof HostActorsCheck ? [answer.state, answer.writerIds]
+      : answer instanceof HostRepositoryEvents ? [answer.isVisible, answer.accountId, answer.restart, answer.rows.map(t => t.number)] : answer;
+    const seen = { unread: 0, changed: 0, answered: 0 };
+    const runAsync = async (unread: readonly (number | null)[], name: string | null, pick: number | null, seeing: readonly number[], isLate: boolean, asker: number,
+      call: string, askAsync: (rig: Rig, id: string) => Promise<unknown>): Promise<void> => {
+      const isRead = (id: number): boolean => !unread.some(t => t === id || (t === null && id === 2));
+      const before = [1, 2].find(isRead);
+      // A late change comes while GitHub is asked who can write, which a first read, an account that can't see the repository and another account than the caller's
+      // never ask. A pick needs its account in the list, and a first read knows no account.
+      if (isLate ? before !== asker || !seeing.includes(before) || call === "a first read" || (pick === 2 && unread.includes(null)) : call === "a first read" && asker === 2)
+        return;
+      const rig = new Rig({ "/user/2": user("monalisa"), "/issues": [item(1, "monalisa", at(1))] });
+      rig.hiddenFrom = [...kept].filter(([id]) => !seeing.includes(id)).map(([, login]) => login);
+      const accounts = await rig.useKeptAsync(t => unread.some(u => secretOf.get(u) === t) ? lost : null, pick === null || isLate ? [] : [pick]);
+      const change = (): void => {
+        accounts.useUser("github.com", "octocat/hello-world", name);
+        if (pick !== null && isLate)
+          void accounts.pickAsync(new AccountPick("github.com", "octocat/hello-world", pick), signal);
+      };
+      if (isLate)
+        accounts.useUser("github.com", "octocat/hello-world", kept.get(asker) ?? null);
+      else
+        change();
+      rig.answers.set("/collaborators/monalisa/permission", () => {
+        if (isLate)
+          change();
+        return { permission: "write" };
+      });
+      const winners = winnersOf(name, pick, unread, isRead, seeing);
+      const [winner = 0] = winners;
+      const about = JSON.stringify([call, { unread, name, pick, seeing, isLate, asker }]);
+      const answer = await askAsync(rig, idOf(asker)).catch((error: unknown) => error);
+      const failure = answer instanceof MethodFailureException ? answer.failure.message : null;
+      const isKnown = winners.size === 1 && isRead(winner);
+      assert.equal(failure?.includes("couldn't be read") ?? false, !isKnown, about);
+      if (!isKnown)
+        seen.unread++;
+      else if (isLate && winner !== asker) {
+        seen.changed++;
+        assert.ok(call === "a read" ? answer instanceof HostRepositoryEvents && answer.rows.length === 0 && answer.until === placeOf(idOf(asker)) : failure !== null, about);
+      }
+      else {
+        seen.answered++;
+        assert.deepEqual(summaryOf(answer), expectedOf(call, winner, asker, seeing.includes(winner)), about);
+      }
+    };
+    for (const unread of [[], [1], [2], [1, 2], [null], [null, 1]])
+      for (const name of [null, "octocat", "hubot", "stranger"])
+        for (const pick of [null, 1, 2])
+          for (const seeing of [[1, 2], [1], [2], []])
+            for (const isLate of [false, true])
+              for (const asker of [1, 2])
+                for (const [call, askAsync] of calls)
+                  await runAsync(unread, name, pick, seeing, isLate, asker, call, askAsync);
+    assert.deepEqual(seen, { unread: 1054, changed: 20, answered: 542 });
+  });
+
+  it("rejects with the reason, not the request limit, when the limit keeps it from asking which of several accounts sees the repository and one that can't be read is picked or named", async () => {
+    const reason = "The sign-in of the GitHub account monalisa couldn't be read; sign in to it again in Settings, GitHub.";
+    const lost = KeptSecrets.failure(SecretFailureReason.Unprotected);
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    const rigOf = async (isUnread: boolean, picks: readonly number[], name: string | null): Promise<readonly [Rig, GitHubAccounts]> => {
+      const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+      const accounts = await rig.useKeptAsync(t => isUnread && t === "git-github.account3" ? lost : null, picks, undefined, 20, [[2, "hubot"], [3, "monalisa"]]);
+      accounts.useUser("github.com", "octocat/hello-world", name);
+      rig.resetAt = Date.now() / 1000 + 30;
+      return [rig, accounts];
+    };
+    // The first account's limit gets low on another repository, so this one's is never asked for.
+    const lowAsync = async (rig: Rig): Promise<void> => {
+      rig.remaining = 50;
+      await rig.readAsync(RepositoryEventKind.IssueOpened, null, "octocat/other").catch(() => undefined);
+      rig.asked.length = 0;
+    };
+    const calls: readonly ((rig: Rig) => Promise<unknown>)[] = [rig => rig.checkAsync(["2"]), rig => rig.readAsync(RepositoryEventKind.IssueOpened, null),
+      rig => rig.readAsync(RepositoryEventKind.IssueOpened, place)];
+    for (const [index, ask] of calls.entries()) {
+      for (const [picks, name] of [[[3], null], [[], "monalisa"]] as const) {
+        const [rig] = await rigOf(true, picks, name);
+        await lowAsync(rig);
+        await assert.rejects(ask(rig), t => t instanceof MethodFailureException && t.failure.message === reason, `${index} ${name}`);
+        assert.deepEqual(rig.asked, []);
+      }
+      for (const [isUnread, picks] of [[false, []], [true, []]] as const) {
+        const [sure] = await rigOf(isUnread, picks, null);
+        await lowAsync(sure);
+        if (index === 2)
+          assert.deepEqual(await ask(sure), kept(place));
+        else
+          await assert.rejects(ask(sure), t => t instanceof GitHubRateLimitedException);
+      }
+    }
+    const [late, accounts] = await rigOf(true, [], "octocat");
+    late.answers.set("/collaborators/monalisa/permission", () => {
+      late.remaining = 50;
+      accounts.useUser("github.com", "octocat/hello-world", "monalisa");
+      return { permission: "write" };
+    });
+    await assert.rejects(late.checkAsync(["2"]), t => t instanceof MethodFailureException && t.failure.message === reason);
+  });
+
+  it("waits for the kept sign-ins to be read, and rejects rather than answer signed out while the keyring doesn't answer or a window isn't there yet", async () => {
+    const isRestoring = (error: unknown): boolean => error instanceof MethodFailureException && error.failure.code === "Unavailable" && error.failure.message.includes("can't be read yet");
+    const gate = Promise.withResolvers<void>();
+    const rig = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    const accounts = await rig.useKeptAsync(() => null, [], () => gate.promise);
+    await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
+    await assert.rejects(rig.checkAsync(["2"]), isRestoring);
+    assert.deepEqual(rig.asked, []);
+    gate.resolve();
+    await accounts.restored;
+    assert.deepEqual((await rig.checkAsync(["2"])).writerIds, ["2"]);
+
+    const soon = Promise.withResolvers<void>();
+    const patient = new Rig({ "/user/2": user("monalisa"), "/collaborators/monalisa/permission": { permission: "write" } });
+    await patient.useKeptAsync(() => null, [], () => soon.promise, 60_000);
+    const answers = Promise.all([patient.readAsync(RepositoryEventKind.IssueOpened, null), patient.checkAsync(["2"])]);
+    soon.resolve();
+    const [read, check] = await answers;
+    assert.deepEqual([read.accountId, check.writerIds], ["1", ["2"]]);
+
+    const unlisted = new Rig();
+    await unlisted.useKeptAsync(() => null, [], t => t === "git-github.accounts" ? new Promise(() => undefined) : null);
+    await assert.rejects(unlisted.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
+    await assert.rejects(unlisted.checkAsync(["2"]), isRestoring);
+
+    const unconnected = new Rig();
+    await unconnected.useKeptAsync(() => KeptSecrets.failure(SecretFailureReason.NotConnected));
+    await assert.rejects(unconnected.readAsync(RepositoryEventKind.IssueOpened, null), isRestoring);
+    await assert.rejects(unconnected.checkAsync(["2"]), isRestoring);
+  });
+
+  it("rejects, not as a request limit, when GitHub doesn't say whose account reads", async () => {
+    const rig = new Rig();
+    const place = await rig.startAsync(RepositoryEventKind.IssueOpened);
+    rig.refusals.set("/user", () => FakeGitHub.json({}, 404, { "X-RateLimit-Remaining": "5000" }));
+    const isUnsaid = (error: unknown): boolean => error instanceof MethodFailureException && !(error instanceof GitHubRateLimitedException) && error.failure.code === "Unavailable";
+
+    for (const since of [null, place])
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, since), isUnsaid);
+    await assert.rejects(rig.checkAsync(["2"]), isUnsaid);
+  });
+
+  it("takes only a confirmed person for one who can write: no bot, app or organization, no unknown type, nobody gone and nobody half named", async () => {
+    const person = user("monalisa");
+    const write = { permission: "admin" };
+    const unnamed = { id: 2, login: "monalisa" };
+    // What GitHub names in the event and for the id, what it answers about the right to write, and what a check does: true, false, or null for a rejection.
+    const cases: readonly (readonly [string, unknown, unknown, boolean | null])[] = [
+      ["a person", person, write, true], ["a bot", { ...person, type: "Bot" }, write, false], ["an organization", { ...person, type: "Organization" }, write, false],
+      ["no type", unnamed, write, null], ["a null type", { ...unnamed, type: null }, write, null],
+      ["a person whose right is a bot's", person, { ...write, user: { ...person, type: "Bot" } }, null], ["a right without a type", person, { ...write, user: unnamed }, null],
+      ["a right of another id", person, { ...write, user: { ...person, id: 9 } }, null], ["a right of nobody", person, { ...write, user: null }, null],
+      ["no right at all", person, undefined, false]];
+    for (const [name, named, right, checked] of cases) {
+      const rig = new Rig({ "/user/2": Object(named), ...right === undefined ? {} : { "/collaborators/monalisa/permission": Object(right) } });
+      const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+      rig.answers.set("/issues", [{ ...item(1, null, at(1)), user: named }]);
+      assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, start)).rows.map(t => [t.actorId, t.canWrite]), [["2", checked === true]], name);
+      if (checked === null)
+        await assert.rejects(rig.checkAsync(["2"]), t => t instanceof MethodFailureException && t.failure.code === "Unavailable", name);
+      else
+        assert.deepEqual((await rig.checkAsync(["2"])).writerIds, checked ? ["2"] : [], name);
+    }
+    for (const [name, answer] of [["another id", user("monalisa", 9)], ["no login", { id: 2, type: "User" }], ["no id", { login: "monalisa", type: "User" }]] as const) {
+      const rig = new Rig({ "/user/2": answer, "/collaborators/monalisa/permission": { ...write, user: answer } });
+      await assert.rejects(rig.checkAsync(["2"]), t => t instanceof MethodFailureException && t.failure.code === "Unavailable", name);
+    }
+    const gone = new Rig({ "/issues": [] });
+    assert.deepEqual(await gone.checkAsync(["2"]), new HostActorsCheck(ActorsCheckState.Checked));
+  });
+
+  it("discards both a check and the events it read when the repository, the right to push or the chosen account changed after it asked who can write", async () => {
+    const changes: readonly (readonly [string, (rig: Rig) => void])[] = [
+      ["another repository", rig => rig.answers.set("", { ...shown, id: 43 })], ["no right to push", rig => rig.answers.set("", { id: 42, permissions: { push: false } })],
+      ["no repository", rig => rig.answers.delete("")],
+      ["another account", rig => rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_hubot"))]];
+    for (const [name, change] of changes) {
+      const readyAsync = async (): Promise<readonly [Rig, string]> => {
+        const rig = new Rig({ "/user/2": user("monalisa") });
+        const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+        rig.answers.set("/issues", [item(1, "monalisa", at(1))]);
+        rig.answers.set("/collaborators/monalisa/permission", () => {
+          change(rig);
+          return { permission: "admin" };
+        });
+        return [rig, start];
+      };
+      const [checking] = await readyAsync();
+      await assert.rejects(checking.checkAsync(["2"]), t => t instanceof MethodFailureException && !(t instanceof GitHubRateLimitedException) && t.failure.code === "Unavailable", name);
+      const [reading, start] = await readyAsync();
+      assert.deepEqual(await reading.readAsync(RepositoryEventKind.IssueOpened, start), kept(start), name);
+    }
+  });
+
+  it("rejects with the reason, in both calls, when the account gets one that can't be read, or leaves one behind, while GitHub is asked", async () => {
+    const changes: readonly (readonly [string, (accounts: GitHubAccounts) => unknown])[] = [
+      ["the folder's remote names the unread one", accounts => accounts.useUser("github.com", "octocat/hello-world", "hubot")],
+      ["the readable one signs out", accounts => accounts.signOutAsync(1)]];
+    const path = "/collaborators/monalisa/permission";
+    const place = await new Rig().startAsync(RepositoryEventKind.IssueOpened);
+    for (const [name, change] of changes) {
+      for (const ask of [(rig: Rig): Promise<unknown> => rig.checkAsync(["2"]), (rig: Rig): Promise<unknown> => rig.readAsync(RepositoryEventKind.IssueOpened, place)]) {
+        const rig = new Rig({ "/user/2": user("monalisa"), "/issues": [item(1, "monalisa", at(1))], [path]: { permission: "write" } });
+        const accounts = await rig.useKeptAsync(t => t === "git-github.account2" ? KeptSecrets.failure(SecretFailureReason.Unprotected) : null);
+        const late = new LateAnswer(path, 5000, rig.resetAt);
+        rig.late = late;
+        const asked = assert.rejects(ask(rig), t => t instanceof MethodFailureException && t.failure.code === "Unavailable" && t.failure.message.includes("couldn't be read"), name);
+        await vi.waitUntil(() => rig.asked.includes(path));
+        await change(accounts);
+        late.release();
+        await asked;
+      }
+    }
+  });
+
+  it("tells for each event by itself whether its person can write, in either order of one that names no type, or an old login, beside one that does", async () => {
+    const person = user("monalisa");
+    const pairs: readonly (readonly [string, Row, boolean])[] = [["no type", { id: 2, login: "monalisa" }, false], ["a bot", { ...person, type: "Bot" }, false],
+      ["an old login", { ...person, login: "mona-before" }, true]];
+    for (const [name, other, canWrite] of pairs) {
+      for (const users of [[other, person], [person, other]]) {
+        const rig = new Rig({ "/collaborators/monalisa/permission": { permission: "write" } });
+        const start = await rig.startAsync(RepositoryEventKind.IssueOpened);
+        rig.answers.set("/issues", users.map((t, index) => ({ ...item(index + 1, null, at(index + 1)), user: t })));
+
+        assert.deepEqual((await rig.readAsync(RepositoryEventKind.IssueOpened, start)).rows.map(t => [t.number, t.actorId, t.canWrite]),
+          users.map((t, index) => [index + 1, "2", t === person || canWrite]), name);
+      }
+    }
+  });
+
+  it("gives no place for a first read whose repository or account changed during it", async () => {
+    for (const change of [(rig: Rig): unknown => rig.answers.set("", { ...shown, id: 43 }),
+      (rig: Rig): unknown => rig.signIn.choose("github.com", "octocat/hello-world", new SignedInAccount(2, "hubot", "gho_hubot"))]) {
+      const rig = new Rig({ "/issues": () => {
+        change(rig);
+        return [];
+      } });
+      await assert.rejects(rig.readAsync(RepositoryEventKind.IssueOpened, null), t => t instanceof MethodFailureException && !(t instanceof GitHubRateLimitedException));
+    }
+  });
+
+  it("checks and answers the people it was given, whatever happens to their list meanwhile", async () => {
+    const rig = new Rig({ "/user/2": user("monalisa"), "/user/3": user("stranger"), "/collaborators/monalisa/permission": { permission: "write" },
+      "/collaborators/stranger/permission": { permission: "read" } });
+    const ids = ["2", "3"];
+    const check = rig.checkAsync(ids);
+    ids.reverse();
+    ids.push("77");
+
+    assert.deepEqual((await check).writerIds, ["2"]);
+    assert.equal(rig.asked.includes("/user/77"), false);
+  });
+
+  it("answers a check signed out when the account signs out during it", async () => {
+    const rig = new Rig({ "/user/2": () => {
+      rig.signIn.answer("token", null);
+      return user("monalisa");
+    }, "/collaborators/monalisa/permission": { permission: "write" } });
+
+    assert.deepEqual(await rig.checkAsync(["2"]), new HostActorsCheck(ActorsCheckState.SignedOut));
+  });
+
+  it("refuses a check of nobody, of over 40 people, of one twice and of what is no id, without asking GitHub", async () => {
+    const rig = new Rig();
+    for (const ids of [[], count(41).map(String), ["2", "2"], ["monalisa"], ["0"], ["-2"], ["2/../3"], [""], ["9".repeat(16)]])
+      await assert.rejects(rig.checkAsync(ids), t => t instanceof MethodFailureException && t.failure.code === "InvalidParams");
+
+    assert.deepEqual(rig.asked, []);
+  });
+
+  it("rejects a check it can't finish: when a login changes hands, when GitHub fails or refuses, and while the request limit is low", async () => {
+    const answers = { "/user/2": user("monalisa"), "/user/3": user("stranger"), "/collaborators/monalisa/permission": { permission: "write" }, "/collaborators/stranger/permission": { permission: "write" } };
+    const taken = new Rig({ ...answers, "/collaborators/monalisa/permission": { permission: "admin", user: user("monalisa", 77) } });
+    await assert.rejects(taken.checkAsync(["2", "3"]), t => t instanceof MethodFailureException && t.failure.code === "Unavailable");
+    for (const path of ["", "/user", "/user/2", "/collaborators/stranger/permission"]) {
+      const failing = new Rig(answers);
+      failing.refusals.set(path, () => FakeGitHub.json({}, 500));
+      await assert.rejects(failing.checkAsync(["2", "3"]), MethodFailureException, path);
+      const refused = new Rig(answers);
+      refused.refusals.set(path, () => FakeGitHub.json({ message: "Bad credentials" }, 401));
+      await assert.rejects(refused.checkAsync(["2", "3"]), MethodFailureException, path);
+      assert.deepEqual(refused.signIn.refused, ["gho_token"]);
+      const low = new Rig(answers);
+      const until = low.resetAt * 1000;
+      low.refusals.set(path, () => {
+        low.remaining = 50;
+        const answer: unknown = path === "" ? shown : path === "/user" ? user("octocat") : path === "/user/2" ? user("monalisa") : { permission: "write", user: user("stranger") };
+        return FakeGitHub.json(answer, 200, { "X-RateLimit-Remaining": "50", "X-RateLimit-Reset": String(low.resetAt) });
+      });
+      const check = low.checkAsync(["3", ...count(20, 1001).map(String), "2"]);
+      await assert.rejects(check, t => t instanceof GitHubRateLimitedException && t.until === until, path);
+    }
+  });
+
+  it("rejects a check with its reason when it's withdrawn before it starts and while it runs", async () => {
+    const reason = new Error("Withdrawn.");
+    const stop = new AbortController();
+    const rig = new Rig({ "/user/2": () => {
+      stop.abort(reason);
+      return user("monalisa");
+    } });
+    await assert.rejects(rig.checkAsync(["2"], "42", "1", AbortSignal.abort(reason)), reason);
+    assert.deepEqual(rig.asked, []);
+    await assert.rejects(rig.checkAsync(["2"], "42", "1", stop.signal), reason);
   });
 });

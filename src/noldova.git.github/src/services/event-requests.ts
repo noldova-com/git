@@ -9,6 +9,7 @@
 import type { JsonReader } from "@noldova/context.json";
 
 import type { GitHubRepository } from "../models/github-repository.ts";
+import { Resources } from "../resources.ts";
 import type { EventBudget } from "./event-budget.ts";
 import type { GitHubApi } from "./github-api.ts";
 import type { ReadTurns } from "./read-turns.ts";
@@ -20,6 +21,7 @@ export class EventRequests {
   private readonly repository: GitHubRepository;
   private readonly token: string;
   private readonly signal: AbortSignal;
+  private hidden: boolean = false;
 
   public constructor(api: GitHubApi, turns: ReadTurns, budget: EventBudget, repository: GitHubRepository, token: string, signal: AbortSignal) {
     this.api = api;
@@ -38,8 +40,23 @@ export class EventRequests {
     return this.budget.isCut;
   }
 
-  public readRepositoryAsync(): Promise<JsonReader | null> {
-    return this.takeAsync(this.repository.path);
+  // Whether the last read of the repository gave none, as for one the account can't see.
+  public get isHidden(): boolean {
+    return this.hidden;
+  }
+
+  public async readRepositoryAsync(): Promise<JsonReader | null> {
+    const repository: JsonReader | null = await this.takeAsync(this.repository.path);
+    this.hidden = Object.isNull(repository);
+    return repository;
+  }
+
+  public readAccountAsync(): Promise<JsonReader | null> {
+    return this.takeAsync(Resources.signedInUserPath);
+  }
+
+  public readUserAsync(id: number): Promise<JsonReader | null> {
+    return this.takeAsync(Resources.formatUserPath(id));
   }
 
   public readAsync(rest: string): Promise<JsonReader | null> {
