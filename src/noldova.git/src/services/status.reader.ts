@@ -30,6 +30,7 @@ import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { RemoteReader } from "./remote.reader.ts";
 import { StatusFingerprint } from "./status-fingerprint.ts";
+import { StatusMarks } from "./status-marks.ts";
 import { StatusParser } from "./status.parser.ts";
 
 export class StatusReader {
@@ -81,11 +82,13 @@ export class StatusReader {
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     const parsed = StatusParser.parse(result.output, result.isTruncated);
-    // The fingerprint stats every changed file as git listed it, so it runs while the LFS check reads the pointers.
-    const [checked, fingerprint] = await Promise.all([
+    // The marks stat every changed file as git listed it, so they are read while the LFS check reads the pointers.
+    const [checked, marks, heads] = await Promise.all([
       this.pointers.cleanAsync(folders.top, parsed.entries, signal),
-      this.readFingerprintAsync(folders, result.output, parsed, signal)
+      StatusMarks.readAsync(folders.top, parsed.entries),
+      this.readSubmoduleHeadsAsync(folders, parsed, signal)
     ]);
+    const fingerprint = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, heads);
     const [entries, operation, remote, upstreamId, fetchedAt] = await Promise.all([
       counted ? this.counts.countAsync(folders, checked.entries, filters, signal) : checked.entries,
       OperationReader.readAsync(folders.gitFolder),
@@ -93,7 +96,7 @@ export class StatusReader {
       this.readUpstreamIdAsync(folders.top, parsed.upstream, signal),
       StatusReader.readFetchedAtAsync(folders.gitFolder)
     ]);
-    return parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt);
+    return marks.keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt));
   }
 
   // Finding renames compares contents, so a partial clone that left some of them out has its status read without renames.
@@ -109,12 +112,12 @@ export class StatusReader {
     }
   }
 
-  private async readFingerprintAsync(folders: RepositoryFolders, output: Buffer, parsed: ParsedStatus, signal?: AbortSignal): Promise<string> {
+  private async readSubmoduleHeadsAsync(folders: RepositoryFolders, parsed: ParsedStatus, signal?: AbortSignal): Promise<Buffer> {
     const heads = await Promise.all(parsed.entries.filter(t => !Object.isNull(t.submodule)).map(async t => {
       const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.SUBMODULE_HEAD, path.join(folders.top, t.path), StatusReader.UPSTREAM_LIMITS, signal));
       return Buffer.concat([Buffer.from(`${result.exit.code}${Resources.recordSeparator}`), result.output]);
     }));
-    return await StatusFingerprint.readAsync(folders.top, folders.gitFolder, output, parsed, Buffer.concat(heads));
+    return Buffer.concat(heads);
   }
 
   private static async readFetchedAtAsync(gitFolder: string): Promise<string | null> {

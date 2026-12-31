@@ -558,6 +558,9 @@ export class Resources {
   public static readonly unstageArguments: readonly string[] = [Resources.updateIndexCommand, "-z", "--index-info"];
   public static readonly unstageFirstArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "-z", "--stdin"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
+  // Paths one run of git puts back: a longer discard runs in batches, each of its paths checked right before its run.
+  public static readonly restoreBatchPaths: number = 2_500;
+  public static readonly pathsNamed: number = 5;
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   // Git takes each path here as that one path, and refuses a file where the index keeps a folder, or the other way round, so no other path of the index changes.
   public static readonly stageArguments: readonly string[] = [Resources.updateIndexCommand, "--add", "--remove", "--verbose", "-z", "--stdin"];
@@ -1391,6 +1394,18 @@ export class Resources {
 
   public static formatChangeMissing(path: string): string {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
+  }
+
+  public static formatNoRoom(path: string, blocker: string): string {
+    return `${path} can't be put back: ${blocker} is in its place, and would be lost. Nothing was changed. Move ${blocker} somewhere else first.`;
+  }
+
+  // Names the first of the paths, so the message stays readable however many changed.
+  public static formatDiscardChanged(paths: readonly string[], done: number): string {
+    const named = paths.slice(0, Resources.pathsNamed);
+    const more = paths.length > named.length ? ` and ${Resources.formatCount(paths.length - named.length, "other", "others")}` : "";
+    const rest = done === 0 ? "Nothing was discarded." : `${Resources.formatCount(done, "other file was", "other files were")} discarded.`;
+    return `Changed since the discard began, so left as ${paths.length === 1 ? "it is" : "they are"}: ${named.join(", ")}${more}. ${rest}`;
   }
 
   public static formatDiscardRefused(path: string): string {
