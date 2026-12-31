@@ -632,7 +632,7 @@ describe("GitHubRepositoryEvents", () => {
     let since = await rig.startAsync(RepositoryEventKind.ChecksPassed);
     const readAllAsync = async (): Promise<readonly number[]> => {
       const answered: number[] = [];
-      for (let read = 0; read < 10; read++) {
+      for (let read = 0; read < 16; read++) {
         const [numbers, until] = await rig.nextAsync(RepositoryEventKind.ChecksPassed, since);
         answered.push(...numbers);
         since = until;
