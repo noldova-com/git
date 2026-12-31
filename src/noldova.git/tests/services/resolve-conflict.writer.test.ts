@@ -16,7 +16,6 @@ import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/deskt
 import { ConflictResolution } from "@noldova/git.protocol";
 
 import { ConflictGoneException } from "../../src/exceptions/conflict-gone.exception.ts";
-import { FileOutsideRepositoryException } from "../../src/exceptions/file-outside-repository.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NoRoomException } from "../../src/exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../../src/exceptions/resolution-markers-left.exception.ts";
@@ -163,8 +162,7 @@ describe("ResolveConflictWriter", () => {
     await symlink(outside, path.join(repository.folder, "linked"), "junction");
     const { folders, status } = await readAsync();
 
-    await assert.rejects(writer(path.join("linked", "x.txt"), ConflictResolution.Text, "x\n").runAsync(folders, status),
-      (error: unknown) => error instanceof FileOutsideRepositoryException);
+    await assert.rejects(writer("linked/x.txt", ConflictResolution.Text, "x\n").runAsync(folders, status), NoRoomException);
     assert.equal(await access(path.join(outside, "x.txt")).then(() => true, () => false), false);
   });
 
