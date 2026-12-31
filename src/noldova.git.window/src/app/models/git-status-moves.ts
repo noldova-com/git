@@ -53,7 +53,7 @@ export class GitStatusMoves {
     if (worktree === FileState.Deleted)
       return index === FileState.Added ? null : GitStatusMoves.with(entry, FileState.Deleted, FileState.Unmodified, null, null);
     return index === FileState.Unmodified
-      ? GitStatusMoves.with(entry, worktree, FileState.Unmodified, entry.worktreeCounts, null)
+      ? GitStatusMoves.with(entry, worktree, FileState.Unmodified, entry.worktreeCounts, null, entry.worktreeExecutable)
       : GitStatusMoves.with(entry, index, FileState.Unmodified, null, null);
   }
 
@@ -65,11 +65,13 @@ export class GitStatusMoves {
     if (index === FileState.Added)
       return worktree === FileState.Deleted ? null : GitStatusMoves.with(entry, FileState.Untracked, FileState.Untracked, null, null);
     return worktree === FileState.Unmodified
-      ? GitStatusMoves.with(entry, FileState.Unmodified, index, null, entry.indexCounts)
+      ? GitStatusMoves.with(entry, FileState.Unmodified, index, null, entry.indexCounts, null, entry.indexExecutable)
       : GitStatusMoves.with(entry, FileState.Unmodified, worktree, null, null);
   }
 
-  private static with(entry: StatusEntry, index: FileState, worktree: FileState, indexCounts: LineCounts | null, worktreeCounts: LineCounts | null): StatusEntry {
-    return new StatusEntry(entry.path, entry.pathBytes, null, undefined, index, worktree, null, null, indexCounts, worktreeCounts);
+  private static with(entry: StatusEntry, index: FileState, worktree: FileState, indexCounts: LineCounts | null, worktreeCounts: LineCounts | null,
+    indexExecutable: boolean | null = null, worktreeExecutable: boolean | null = null): StatusEntry {
+    return new StatusEntry(entry.path, entry.pathBytes, null, undefined, index, worktree, null, null, indexCounts, worktreeCounts, undefined, indexExecutable,
+      worktreeExecutable);
   }
 }

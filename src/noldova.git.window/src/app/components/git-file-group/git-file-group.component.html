@@ -22,6 +22,15 @@ LICENSE file in the root directory of this source tree.
   }
 </nol-section-header>
 @if (isOpen()) {
+  @if (formatRows().length >= resources.formatFilesNoted) {
+    <div class="format-note">
+      <span class="format-note-text">{{ formatNote() }}</span>
+      <span class="format-note-actions">
+        <button nol-button type="button" class="restore-formats" [variant]="secondary" [disabled]="state.busy() || !state.isCounted()" (click)="restoreFormatsAsync()">{{ resources.restoreLabel }}</button>
+        <button nol-button type="button" class="stage-formats" [variant]="secondary" [disabled]="state.busy() || !state.isCounted()" (click)="stageFormats()">{{ resources.stageLabel }}</button>
+      </span>
+    </div>
+  }
   <div class="segments" role="group" [attr.aria-label]="resources.groupTitles[group().kind]" [id]="rowsId" tabindex="-1" data-focus-rest>
     @for (segment of segments(); track segment.key) {
       @if (!segment.isVirtual) {
@@ -143,12 +152,23 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #nameOf let-row let-name="name">
   <nol-file-badge [fileName]="row.fileName" />
-  <span class="path" data-truncates aria-hidden="true">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
   <span class="visually-hidden">{{ row.path }}</span>
+  @if (row.format; as format) {
+    <span class="words" [nolTooltip]="resources.formatRowTooltip(row.path, format)">
+      <ng-container [ngTemplateOutlet]="pathOf" [ngTemplateOutletContext]="{ $implicit: row, name: name }" />
+      <span class="counts format">{{ format }}</span>
+    </span>
+  } @else {
+    <ng-container [ngTemplateOutlet]="pathOf" [ngTemplateOutletContext]="{ $implicit: row, name: name }" />
+  }
   @if (row.kind; as kind) {
     <span class="kind">{{ kind }}</span>
-  } @else if (row.counts; as counts) {
+  } @else if (row.format === null && row.counts; as counts) {
     <span class="counts"><span class="added">{{ resources.addedPrefix }}{{ counts.added }}</span>@if (row.tone !== tones.Untracked) {<span class="removed">{{ resources.removedSign }}{{ counts.removed }}</span>}</span>
   }
   <span class="state" [attr.data-tone]="row.tone">{{ row.letter }}</span>
+</ng-template>
+
+<ng-template #pathOf let-row let-name="name">
+  <span class="path" data-truncates aria-hidden="true">@if (name !== row.fileName) {<span class="directory">{{ row.directory }}</span>}{{ row.fileName }}</span>
 </ng-template>

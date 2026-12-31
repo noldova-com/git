@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
+import { ClonePhase, type ConflictKind, type DiffScopeKind, type FileChange, type FileState, type GitPrediction, LineEndChange, type OperationKind, PredictionOutcome, type RebaseAction, type RebaseCheckOutcome,
   RemoteTransport, SignatureState, type SigningFormat } from "@noldova/git.protocol";
 import { FileChangeKind, ThreadStatus } from "@noldova/git.hosting.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
@@ -15,6 +15,7 @@ import type { IconName } from "@noldova/ui.components.angular";
 import { GitPullRequestState } from "./app/enums/git-pull-request-state.ts";
 import { GitAgentState } from "./app/enums/git-agent-state.ts";
 import { GitFileGroupKind } from "./app/enums/git-file-group-kind.ts";
+import { GitFormatKind } from "./app/enums/git-format-kind.ts";
 import { GitHostFeature } from "./app/enums/git-host-feature.ts";
 import { GitHistoryAction } from "./app/enums/git-history-action.ts";
 import { GitFileLayout } from "./app/enums/git-file-layout.ts";
@@ -528,6 +529,42 @@ export class Resources {
 
   public static formatStaging(done: number, total: number): string {
     return `Staging ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${total === 1 ? "file" : "files"}.`;
+  }
+
+  public static formatOnlyChange(change: string): string {
+    return `Only ${change}.`;
+  }
+
+  public static formatChangeSentence(change: string): string {
+    return `${change.charAt(0).toUpperCase()}${change.slice(1)}.`;
+  }
+
+  public static formatKinds(kinds: readonly GitFormatKind[]): string {
+    return kinds.map(t => Resources.formatKindTexts[t]).join(Resources.wordsSeparator);
+  }
+
+  public static formatRowTooltip(path: string, change: string): string {
+    return `${path}: ${change}`;
+  }
+
+  // Several kinds are joined with "or", since each of the files changed in one of them at least.
+  public static formatOnlyKinds(files: number, kinds: readonly GitFormatKind[]): string {
+    const words: string = kinds.length === 1 ? `the ${Resources.formatKinds(kinds)}` : Resources.formatKindPlurals(kinds);
+    return `Only ${words} changed in ${Resources.formatFileCount(files)}.`;
+  }
+
+  public static formatRestoreTitle(files: number): string {
+    return `${Resources.restoreLabel} ${Resources.formatFileCount(files)}?`;
+  }
+
+  public static formatRestore(files: number, kinds: readonly GitFormatKind[], undoable: boolean): string {
+    const what: string = files === 1 ? `its ${Resources.formatKindNames.format(kinds.map(t => Resources.formatKindTexts[t]))}` : `their ${Resources.formatKindPlurals(kinds)}`;
+    return `${Resources.formatCountStart(files)} ${files === 1 ? "file" : "files"} in the working folder ${files === 1 ? "goes" : "go"} back to what is staged. Only ${what} changed. `
+      + Resources.undoNoteOf(undoable);
+  }
+
+  private static formatKindPlurals(kinds: readonly GitFormatKind[]): string {
+    return Resources.formatKindAlternatives.format(kinds.map(t => Resources.formatKindPluralTexts[t]));
   }
 
   // Every change of the working folder: how many files go back to what is staged, and how many new files are deleted.
@@ -1288,6 +1325,32 @@ export class Resources {
   public static readonly binaryDiffNote: string = "This file is binary or too large to compare.";
   public static readonly fileChangedNote: string = "The file changed on disk since this diff read it, so your edits here aren't saved. Reload to see the file as it is now.";
   public static readonly reloadLabel: string = "Reload";
+  public static readonly lineEndChanges: Readonly<Record<LineEndChange, string>> = {
+    [LineEndChange.ToCrLf]: "the line endings changed, from LF to CRLF",
+    [LineEndChange.ToLf]: "the line endings changed, from CRLF to LF",
+    [LineEndChange.Mixed]: "the line endings changed, some to CRLF and others to LF"
+  };
+  public static readonly markAddedNote: string = "a byte order mark was added";
+  public static readonly markRemovedNote: string = "the byte order mark was removed";
+  public static readonly executableAddedNote: string = "the executable bit was added";
+  public static readonly executableRemovedNote: string = "the executable bit was removed";
+  private static readonly formatKindTexts: Readonly<Record<GitFormatKind, string>> = {
+    [GitFormatKind.LineEnds]: "line endings",
+    [GitFormatKind.ByteOrderMark]: "byte order mark",
+    [GitFormatKind.Executable]: "executable bit"
+  };
+  private static readonly formatKindPluralTexts: Readonly<Record<GitFormatKind, string>> = {
+    [GitFormatKind.LineEnds]: "line endings",
+    [GitFormatKind.ByteOrderMark]: "byte order marks",
+    [GitFormatKind.Executable]: "executable bits"
+  };
+  private static readonly formatKindNames: Intl.ListFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
+  private static readonly formatKindAlternatives: Intl.ListFormat = new Intl.ListFormat("en-GB", { type: "disjunction" });
+  public static readonly wordsSeparator: string = ", ";
+  // From how many files on the list says once that no line's text changed in them.
+  public static readonly formatFilesNoted: number = 5;
+  public static readonly restoreLabel: string = "Restore";
+  public static readonly recountFailedMessage: string = "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.";
   public static readonly repositoryLeftNote: string =
     "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
   public static readonly stageChangeAction: string = "stage";

@@ -9,11 +9,13 @@
 import { readFile } from "node:fs/promises";
 
 import "@noldova/context.core";
-import { GitFileTexts, UntrustedSource } from "@noldova/git.protocol";
+import { type DiffFile, GitFileTexts, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { FileSides } from "../models/file-sides.ts";
 import { FileText } from "../models/file-text.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import { LineEndChanges } from "../models/line-end-changes.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -24,36 +26,64 @@ import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import { BlobReader } from "./blob.reader.ts";
 import { ContentLoader } from "./content-loader.ts";
+import { DiffParser } from "./diff.parser.ts";
 import { FilePresence } from "./file-presence.ts";
+import { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { WorktreeFile } from "./worktree-file.ts";
 
 export class FileTextsReader {
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly BLOB_LIMITS: ProgramLimits = new ProgramLimits(Resources.fileTextBytes, Resources.gitReadMilliseconds);
+  private static readonly DIFF_LIMITS: ProgramLimits = new ProgramLimits(Resources.diffOutputBytes, Resources.gitReadMilliseconds);
+  private static readonly CHANGED_LINES: GitArguments = new GitArguments(Resources.changedLinesDiffArguments);
   private static readonly HEAD_CHECK: GitArguments = new GitArguments(Resources.headCommitCheckArguments);
 
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
   private readonly blobs: BlobReader;
   private readonly loader: ContentLoader;
+  private readonly filters: FilterOptionsReader;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
     this.databases = databases;
     this.blobs = new BlobReader(runner, FileTextsReader.BLOB_LIMITS);
     this.loader = new ContentLoader(runner);
+    this.filters = new FilterOptionsReader(runner);
   }
 
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
     originalFile: string | null = null): Promise<GitFileTexts> {
+    const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
+    return FileTextsReader.textsOf(file, sides, null);
+  }
+
+  // Reads the texts as readAsync does, and what changed that they don't show: their line endings and their byte order mark.
+  public async readDescribedAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
+    originalFile: string | null = null): Promise<GitFileTexts> {
+    const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
+    return FileTextsReader.textsOf(file, sides, sides.mayChangeLineEnds || sides.isMarkAlone ? await this.changeAsync(folders.top, file, staged, originalFile, signal) : null);
+  }
+
+  private async sidesAsync(folders: RepositoryFolders, file: string, staged: boolean, signal: AbortSignal | undefined, originalFile: string | null): Promise<FileSides> {
     if (staged) {
       const [original, modified] = await Promise.all([this.headTextAsync(folders.top, originalFile ?? file, signal),
         this.indexTextAsync(folders.top, file, signal)]);
-      return FileTextsReader.textsOf(file, original, modified, false);
+      return new FileSides(original, modified, false);
     }
     const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);
-    return FileTextsReader.textsOf(file, original, worktree.text, worktree.missing);
+    return new FileSides(original, worktree.text, worktree.missing);
+  }
+
+  // The worktree's text has the line endings on the disk, which git may convert, so its own diff tells whether they changed, and whether an empty side exists.
+  private async changeAsync(top: string, file: string, staged: boolean, originalFile: string | null, signal?: AbortSignal): Promise<DiffFile | null> {
+    const gitArguments = (staged ? FileTextsReader.CHANGED_LINES.withOption(Resources.cachedOption) : FileTextsReader.CHANGED_LINES)
+      .withSettings(await this.filters.readAsync(top, signal)).withPaths(Object.isNull(originalFile) ? [file] : [file, originalFile]);
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, FileTextsReader.DIFF_LIMITS, signal));
+    if (result.exit.code !== 0)
+      throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+    return DiffParser.parse(result.output, result.isTruncated).files.find(t => t.path === file) ?? null;
   }
 
   // Loads the contents a partial clone left out of the sides of a file that git keeps, also where they are the same and a diff compares nothing.
@@ -70,10 +100,12 @@ export class FileTextsReader {
       await this.loader.runAsync(new GitArguments(Resources.blobArguments).withRevisions([id]), top, signal);
   }
 
-  private static textsOf(file: string, original: string | null, modified: string | null, missing: boolean): GitFileTexts {
+  private static textsOf(file: string, sides: FileSides, change: DiffFile | null): GitFileTexts {
+    const { original, modified, missing } = sides;
     if (Object.isNull(original) || Object.isNull(modified))
       return new GitFileTexts(file, "", "", true, missing);
-    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing);
+    return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing, undefined,
+      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null));
   }
 
   private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {

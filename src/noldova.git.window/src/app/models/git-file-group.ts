@@ -23,14 +23,15 @@ export class GitFileGroup {
 
   public static groupsOf(entries: readonly StatusEntry[]): readonly GitFileGroup[] {
     const rows: Record<GitFileGroupKind, GitFileRow[]> = { [GitFileGroupKind.Conflicts]: [], [GitFileGroupKind.Staged]: [], [GitFileGroupKind.Changes]: [] };
+    const inexact: ReadonlySet<string> = new Set(entries.filter(t => !Object.isUndefined(t.pathBytes)).map(t => t.path));
     for (const entry of entries)
       if (!Object.isNull(entry.conflict))
-        rows[GitFileGroupKind.Conflicts].push(new GitFileRow(GitFileGroupKind.Conflicts, entry));
+        rows[GitFileGroupKind.Conflicts].push(new GitFileRow(GitFileGroupKind.Conflicts, entry, !inexact.has(entry.path)));
       else {
         if (GitFileGroup.isChange(entry.index) && entry.index !== FileState.Untracked)
-          rows[GitFileGroupKind.Staged].push(new GitFileRow(GitFileGroupKind.Staged, entry));
+          rows[GitFileGroupKind.Staged].push(new GitFileRow(GitFileGroupKind.Staged, entry, !inexact.has(entry.path)));
         if (GitFileGroup.isChange(entry.worktree))
-          rows[GitFileGroupKind.Changes].push(new GitFileRow(GitFileGroupKind.Changes, entry));
+          rows[GitFileGroupKind.Changes].push(new GitFileRow(GitFileGroupKind.Changes, entry, !inexact.has(entry.path)));
       }
     return [GitFileGroupKind.Conflicts, GitFileGroupKind.Staged, GitFileGroupKind.Changes].filter(t => rows[t].length > 0).map(t => new GitFileGroup(t, rows[t]));
   }

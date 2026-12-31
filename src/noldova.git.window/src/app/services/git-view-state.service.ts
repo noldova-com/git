@@ -68,6 +68,7 @@ export class GitViewStateService {
   private newestRead: number = 0;
   private newestReading: Promise<void> = Promise.resolve();
   private isCounting: boolean = false;
+  private counting: Promise<void> = Promise.resolve();
   // While a stage or unstage shows its moved rows, a change git's own write makes reads nothing: the refresh after the write shows it.
   private isMoving: boolean = false;
   private readonly writing: WritableSignal<string | null> = signal(null);
@@ -85,6 +86,10 @@ export class GitViewStateService {
   public readonly folderFailure: Signal<string | null> = GitFolder.failure;
   public readonly phase: WritableSignal<GitViewPhase> = signal(GitViewPhase.NoFolder);
   public readonly status: WritableSignal<GitStatus | null> = signal(null);
+  // The status whose line counts were read for it, not carried over from one before it.
+  private readonly counted: WritableSignal<GitStatus | null> = signal(null);
+  // Whether the counts shown are those of the status shown. A write that rests on what they say, as one that takes only files whose lines didn't change, needs that.
+  public readonly isCounted: Signal<boolean> = computed(() => !Object.isNull(this.status()) && this.counted() === this.status());
   public readonly branches: WritableSignal<GitBranches | null> = signal(null);
   public readonly pullHooks: WritableSignal<readonly string[] | null> = signal(null);
   public readonly failure: WritableSignal<string | null> = signal(null);
@@ -227,6 +232,22 @@ export class GitViewStateService {
     this.newestRead = read;
     this.newestReading = reading;
     return reading;
+  }
+
+  // Waits for the counts of the status shown, and says, titled by the action, that nothing was written when they can't be had. Once the view shows another
+  // repository, what asks next says so.
+  public async isRecountedAsync(folder: string, action: string): Promise<boolean> {
+    let reading: Promise<void>;
+    do {
+      reading = this.newestReading;
+      await reading;
+      await this.counting;
+    }
+    while (reading !== this.newestReading);
+    if (this.isCounted() || this.folder() !== folder)
+      return true;
+    await this.notices.warnAsync(this.titleOf(action, folder), Resources.recountFailedMessage);
+    return false;
   }
 
   public async loadBranchesAsync(): Promise<void> {
@@ -821,10 +842,10 @@ export class GitViewStateService {
       this.isStatusOld.set(false);
       if (this.phase() !== GitViewPhase.Ready)
         this.failure.set(null);
-      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()));
+      this.show(GitViewPhase.Ready, GitStatusCounts.carried(status, this.status()), this.isCounted() && status.fingerprint === this.status()?.fingerprint);
       void this.loadSigningAsync();
       if (this.countsLines)
-        void this.countAsync(folder, read);
+        this.count(folder, read);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -937,10 +958,13 @@ export class GitViewStateService {
 
   // Reads the shown status again with its line counts, which on a large status take most of a read's time, so the lists show before them.
   // One counted read runs at a time: those asked for while it runs, or while the window is hidden, give way to the last of them, which runs once it ends or the window shows.
-  private async countAsync(folder: string, read: number): Promise<void> {
+  private count(folder: string, read: number): void {
     this.countWanted = { folder, read };
-    if (this.isCounting)
-      return;
+    if (!this.isCounting)
+      this.counting = this.countWantedAsync();
+  }
+
+  private async countWantedAsync(): Promise<void> {
     this.isCounting = true;
     try {
       while (!Object.isNull(this.countWanted)) {
@@ -962,7 +986,7 @@ export class GitViewStateService {
     try {
       const status: GitStatus = await this.client.statusAsync(folder, true);
       if (read === this.reads)
-        this.show(GitViewPhase.Ready, status);
+        this.show(GitViewPhase.Ready, status, true);
     }
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
@@ -970,9 +994,10 @@ export class GitViewStateService {
     }
   }
 
-  private show(phase: GitViewPhase, status: GitStatus | null): void {
+  private show(phase: GitViewPhase, status: GitStatus | null, isCounted: boolean = false): void {
     this.phase.set(phase);
     this.status.set(status);
+    this.counted.set(isCounted ? status : null);
     if (this.amending() && !Object.isNull(status) && (status.head !== this.amendedHead || !this.canAmend()))
       this.endAmending();
   }

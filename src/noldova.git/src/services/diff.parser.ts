@@ -24,7 +24,8 @@ export class DiffParser {
   private static readonly WITH_NEW_NUMBER: readonly LineKind[] = [LineKind.Context, LineKind.Added];
   private static readonly COMBINED_HEADERS: readonly Buffer[] = Resources.combinedDiffHeaders.map(t => Buffer.from(t));
 
-  public static parse(output: Buffer, isCut: boolean): ParsedDiff {
+  // Bytes that aren't text in the encoding read as replacement characters, so a caller that compares lines asks for Latin-1, which keeps every byte.
+  public static parse(output: Buffer, isCut: boolean, encoding: BufferEncoding = Resources.utf8Encoding): ParsedDiff {
     try {
       const { entries, patch } = DiffParser.readEntries(output, isCut);
       const patched = entries.filter(t => !t.isCombined);
@@ -33,9 +34,9 @@ export class DiffParser {
       let index = 0;
       for (const entry of entries) {
         if (entry.isCombined)
-          files.push(DiffParser.readFile(entry, Buffer.alloc(0), false));
+          files.push(DiffParser.readFile(entry, Buffer.alloc(0), false, encoding));
         else if (index < sections.length) {
-          files.push(DiffParser.readFile(entry, Required.at(sections, index, Resources.diffCommand, Resources.missingPatchPart), isCut && index === sections.length - 1));
+          files.push(DiffParser.readFile(entry, Required.at(sections, index, Resources.diffCommand, Resources.missingPatchPart), isCut && index === sections.length - 1, encoding));
           index++;
         }
       }
@@ -188,12 +189,12 @@ export class DiffParser {
     return byte < Resources.spaceByte || byte >= Resources.deleteByte;
   }
 
-  private static readFile(entry: IRawDiffEntry, section: Buffer, isCut: boolean): DiffFile {
+  private static readFile(entry: IRawDiffEntry, section: Buffer, isCut: boolean, encoding: BufferEncoding): DiffFile {
     const path = GitPath.fromBytes(entry.path);
     const oldPath = GitPath.fromBytes(entry.oldPath);
     const lines = DiffParser.splitLines(section);
     const binary = lines.some(t => t.toString(Resources.latin1Encoding, 0, Resources.binaryFilesPrefix.length) === Resources.binaryFilesPrefix);
-    const hunks = binary ? [] : DiffParser.readHunks(lines, isCut);
+    const hunks = binary ? [] : DiffParser.readHunks(lines, isCut, encoding);
     if (entry.oldMode !== Resources.submoduleMode && entry.newMode !== Resources.submoduleMode)
       return new DiffFile(path.text, path.bytes, oldPath.text, oldPath.bytes, entry.change, entry.oldMode, entry.newMode, binary, null, hunks, isCut, entry.similarity);
     const submodule = new SubmoduleChange(DiffParser.readCommit(hunks, LineKind.Removed, entry.oldId), DiffParser.readCommit(hunks, LineKind.Added, entry.newId));
@@ -210,7 +211,7 @@ export class DiffParser {
     return lines;
   }
 
-  private static readHunks(lines: readonly Buffer[], isCut: boolean): DiffHunk[] {
+  private static readHunks(lines: readonly Buffer[], isCut: boolean, encoding: BufferEncoding): DiffHunk[] {
     const hunks: DiffHunk[] = [];
     let index = 0;
     while (index < lines.length) {
@@ -230,7 +231,7 @@ export class DiffParser {
           throw DiffParser.unreadable(Resources.unknownLinePart);
         const hasOld = DiffParser.WITH_OLD_NUMBER.includes(kind);
         const hasNew = DiffParser.WITH_NEW_NUMBER.includes(kind);
-        body.push(new DiffLine(kind, hasOld ? oldNumber++ : null, hasNew ? newNumber++ : null, kind === LineKind.NoNewlineAtEnd ? "" : line.toString(Resources.utf8Encoding, 1)));
+        body.push(new DiffLine(kind, hasOld ? oldNumber++ : null, hasNew ? newNumber++ : null, kind === LineKind.NoNewlineAtEnd ? "" : line.toString(encoding, 1)));
         oldLeft -= Number(hasOld);
         newLeft -= Number(hasNew);
       }

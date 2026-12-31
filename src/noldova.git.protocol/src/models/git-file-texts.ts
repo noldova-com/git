@@ -6,22 +6,27 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
+import { LineEndChange } from "../enums/line-end-change.ts";
 import { Resources } from "../resources.ts";
 import { FieldCheck } from "./field-check.ts";
 
 export class GitFileTexts {
   private static readonly FIELDS: readonly string[] = [Resources.pathField, Resources.originalField, Resources.modifiedField, Resources.binaryField,
-    Resources.missingField];
+    Resources.missingField, Resources.lineEndsField, Resources.byteOrderMarkField];
 
   public readonly path: string;
   public readonly original: string;
   public readonly modified: string;
   public readonly binary: boolean;
   public readonly missing: boolean;
+  public readonly lineEnds: LineEndChange | null;
+  public readonly byteOrderMark: boolean | null;
 
-  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader) {
+  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader,
+    lineEnds: LineEndChange | null = null, byteOrderMark: boolean | null = null) {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     GitFileTexts.requireSide(original, binary, Resources.originalField, reader);
     GitFileTexts.requireSide(modified, binary, Resources.modifiedField, reader);
@@ -31,6 +36,8 @@ export class GitFileTexts {
     this.modified = modified;
     this.binary = binary;
     this.missing = missing;
+    this.lineEnds = lineEnds;
+    this.byteOrderMark = byteOrderMark;
   }
 
   public static fromJson(value: unknown, path?: string): GitFileTexts {
@@ -42,7 +49,9 @@ export class GitFileTexts {
       reader.readString(Resources.modifiedField),
       reader.readBoolean(Resources.binaryField),
       reader.readBoolean(Resources.missingField),
-      reader);
+      reader,
+      reader.hasField(Resources.lineEndsField) ? reader.readOneOf(Resources.lineEndsField, Object.values(LineEndChange)) : null,
+      reader.hasField(Resources.byteOrderMarkField) ? reader.readBoolean(Resources.byteOrderMarkField) : null);
   }
 
   public toJson(): JsonObject {
@@ -51,7 +60,9 @@ export class GitFileTexts {
       [Resources.originalField]: this.original,
       [Resources.modifiedField]: this.modified,
       [Resources.binaryField]: this.binary,
-      [Resources.missingField]: this.missing
+      [Resources.missingField]: this.missing,
+      ...Object.isNull(this.lineEnds) ? {} : { [Resources.lineEndsField]: this.lineEnds },
+      ...Object.isNull(this.byteOrderMark) ? {} : { [Resources.byteOrderMarkField]: this.byteOrderMark }
     };
   }
 

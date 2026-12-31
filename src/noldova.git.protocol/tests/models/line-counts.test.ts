@@ -20,6 +20,16 @@ describe("LineCounts", () => {
     assert.deepEqual(LineCounts.fromJson(JSON.parse(JSON.stringify(counts.toJson()))), counts);
   });
 
+  it("keeps that lines differ in their line ending and that the byte order mark changed, each only when it did, and reads back the same", () => {
+    for (const [lineEnds, byteOrderMark, fields] of [[true, false, { lineEnds: true }], [false, true, { byteOrderMark: true }], [true, true, { lineEnds: true, byteOrderMark: true }]] as const) {
+      const counts = new LineCounts(0, 0, undefined, lineEnds, byteOrderMark);
+
+      assert.deepEqual(counts.toJson(), { added: 0, removed: 0, ...fields });
+      assert.deepEqual(LineCounts.fromJson(JSON.parse(JSON.stringify(counts.toJson()))), counts);
+    }
+    assert.throws(() => LineCounts.fromJson({ added: 0, removed: 0, lineEnds: "yes" }), { name: "JsonException", path: "$.lineEnds" });
+  });
+
   it("refuses a count that isn't a whole number of zero or more, a missing count and an unknown field, naming its path", () => {
     assert.throws(() => new LineCounts(-1, 0), { name: "ProtocolFieldException", field: "added", message: "The field added is invalid: expected a whole number of zero or more." });
     assert.throws(() => new LineCounts(0, 1.5), { name: "ProtocolFieldException", field: "removed" });

@@ -16,7 +16,7 @@ import { List } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { FileNotOpenedException, FileNotShownException, WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCode, GitFileTexts, GitJournal, type JsonValue, LineCounts, StatusEntry } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCode, GitFileTexts, GitJournal, type JsonValue, LineCounts, LineEndChange, StatusEntry } from "@noldova/git.protocol";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -142,6 +142,31 @@ describe("GitDiffDocumentComponent", () => {
       [...this.element.querySelectorAll<HTMLElement>(".nol-code-editor-strip-action")].find(t => t.getAttribute("aria-label") === label)?.click();
     }
   }
+
+  it("says in one sentence that only the line endings changed, says it beside real changes too, and with the executable bit of the side it shows", async () => {
+    const textsOf = (modified: string, lineEnds: LineEndChange | null): JsonValue => new GitFileTexts("src/a.ts", "one\ntwo\n", modified, false, false, undefined, lineEnds).toJson();
+    let texts: JsonValue = textsOf("one\r\ntwo\r\n", LineEndChange.ToCrLf);
+    let executable: boolean | null = null;
+    const screen: Screen = Screen.render({ "git.fileTexts": () => texts, "git.status": () => GitFixtures.status([new StatusEntry("src/a.ts", undefined, null, undefined, FileState.Modified,
+      FileState.Modified, null, null, new LineCounts(0, 0), new LineCounts(0, 0), undefined, false, executable)], null, { fingerprint: `${String(executable)}${JSON.stringify(texts)}` }).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => screen.texts(".format").length === 1);
+    const only: readonly string[] = screen.texts(".format");
+    const showAsync = async (modified: string, lineEnds: LineEndChange | null, isExecutable: boolean | null, note: string): Promise<void> => {
+      texts = textsOf(modified, lineEnds);
+      executable = isExecutable;
+      await screen.state.refreshAsync();
+      screen.context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+      await Wait.until(() => screen.texts(".format").join() === note);
+    };
+
+    expect(only).toEqual(["Only the line endings changed, from LF to CRLF."]);
+    await showAsync("one\r\n2\r\n", LineEndChange.ToCrLf, null, "The line endings changed, from LF to CRLF.");
+    await showAsync("one\r\ntwo\r\n", LineEndChange.ToCrLf, true, "The line endings changed, from LF to CRLF. The executable bit was added.");
+    await showAsync("one\ntwo\n", null, true, "Only the executable bit was added.");
+    await showAsync("one\n2\n", null, null, "");
+    expect(screen.element.querySelector(".format")).toBeNull();
+  });
 
   it("shows a change with the staged text on the left and the working tree on the right, side by side, under its name, its folder and a header over each side, and follows the document's folder", async () => {
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson() });

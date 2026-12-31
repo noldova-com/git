@@ -11,7 +11,9 @@ import { DiffScopeKind, FileState, type LineCounts, type StatusEntry } from "@no
 
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileTone } from "../enums/git-file-tone.ts";
+import type { GitFormatKind } from "../enums/git-format-kind.ts";
 import { Resources } from "../../resources.ts";
+import { GitFormatChange } from "./git-format-change.ts";
 
 export class GitFileRow {
   public readonly group: GitFileGroupKind;
@@ -21,11 +23,16 @@ export class GitFileRow {
   public readonly letter: string;
   public readonly tone: GitFileTone;
   public readonly counts: LineCounts | null;
+  public readonly format: string | null;
+  // What changed in the file when no line's text did.
+  public readonly formats: readonly GitFormatKind[];
   public readonly kind: string | null;
   public readonly scope: DiffScopeKind;
   public readonly isSubmodule: boolean;
+  // Whether the path names this file and no other: one that isn't UTF-8 only reads like its file's name, which another file can really have.
+  public readonly isExact: boolean;
 
-  public constructor(group: GitFileGroupKind, entry: StatusEntry) {
+  public constructor(group: GitFileGroupKind, entry: StatusEntry, isExact: boolean = true) {
     const slash: number = entry.path.lastIndexOf(Resources.slash);
     const state: FileState = group === GitFileGroupKind.Staged ? entry.index : entry.worktree;
 
@@ -36,9 +43,12 @@ export class GitFileRow {
     this.letter = Object.isNull(entry.conflict) ? Resources.stateLetters[state] : Resources.conflictLetter;
     this.tone = Object.isNull(entry.conflict) ? GitFileRow.toneOf(state) : GitFileTone.Conflict;
     this.counts = group === GitFileGroupKind.Staged ? entry.indexCounts : group === GitFileGroupKind.Changes ? entry.worktreeCounts : null;
+    this.formats = GitFormatChange.kindsOf(this.counts, group === GitFileGroupKind.Staged ? entry.indexExecutable : entry.worktreeExecutable);
+    this.format = this.formats.length === 0 ? null : Resources.formatKinds(this.formats);
     this.kind = Object.isNull(entry.conflict) ? null : Resources.conflictKinds[entry.conflict];
     this.scope = group === GitFileGroupKind.Staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree;
     this.isSubmodule = !Object.isNull(entry.submodule);
+    this.isExact = isExact;
   }
 
   public get key(): string {

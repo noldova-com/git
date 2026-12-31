@@ -103,7 +103,13 @@ export class StatusParser {
     const worktree = Resources.statusStates.get(states.charAt(1));
     if (Object.isUndefined(index) || Object.isUndefined(worktree))
       throw StatusParser.unreadable(Resources.unknownStatePart);
-    return new StatusEntry(path.text, path.bytes, originalPath?.text ?? null, originalPath?.bytes, index, worktree, null, submoduleStatus, null, null);
+    return new StatusEntry(path.text, path.bytes, originalPath?.text ?? null, originalPath?.bytes, index, worktree, null, submoduleStatus, null, null,
+      undefined, StatusParser.readExecutable(fields, Resources.headModeField), StatusParser.readExecutable(fields, Resources.indexModeField));
+  }
+
+  // Whether the mode at the field and the one after it say the file became executable, or stopped being so.
+  private static readExecutable(fields: readonly string[], at: number): boolean | null {
+    return Resources.executableModes.get(fields.slice(at, at + 2).join(Resources.wordSeparator)) ?? null;
   }
 
   private static pathStart(record: Buffer, count: number): number {

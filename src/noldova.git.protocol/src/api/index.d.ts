@@ -959,7 +959,8 @@ export declare class SubmoduleStatus {
 }
 
 /**
- * The lines one side of a changed path adds and removes, as `git diff --numstat` counts them.
+ * The lines one side of a changed path adds and removes, as `git diff --numstat` counts them, without the lines that differ only in their line ending, or in the byte
+ * order mark when that and the line endings are all that changed; `lineEnds` and `byteOrderMark` say so instead.
  * @example
  * ```ts
  * import type { LineCounts } from "@noldova/git.protocol";
@@ -980,10 +981,23 @@ export declare class LineCounts {
   public readonly removed: number;
 
   /**
+   * Whether lines differ in their line ending, LF against CRLF, and aren't counted for it. With no lines added or removed, nothing else in the text changed but the
+   * byte order mark when `byteOrderMark` is true.
+   */
+  public readonly lineEnds: boolean;
+
+  /**
+   * Whether the byte order mark was added or removed and no line's own text changed; false also when lines changed besides.
+   */
+  public readonly byteOrderMark: boolean;
+
+  /**
    * Creates the counts.
    * @param added The lines added; a whole number of zero or more.
    * @param removed The lines removed; a whole number of zero or more.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param lineEnds Whether lines differ in their line ending; false by default.
+   * @param byteOrderMark Whether the byte order mark was added or removed and no line's own text changed; false by default.
    * @throws {ProtocolFieldException} When a count isn't a whole number of zero or more.
    * @example
    * ```ts
@@ -991,7 +1005,7 @@ export declare class LineCounts {
    * export const counts: LineCounts = new LineCounts(12, 3);
    * ```
    */
-  public constructor(added: number, removed: number, reader?: JsonReader);
+  public constructor(added: number, removed: number, reader?: JsonReader, lineEnds?: boolean, byteOrderMark?: boolean);
 
   /**
    * Reads the counts from their JSON form.
@@ -1009,7 +1023,7 @@ export declare class LineCounts {
   public static fromJson(value: unknown, path?: string): LineCounts;
 
   /**
-   * Writes the counts' JSON form, with the fields `added` and `removed`.
+   * Writes the counts' JSON form, with the fields `added` and `removed`, and `lineEnds` and `byteOrderMark` only when true.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -1083,6 +1097,16 @@ export declare class StatusEntry {
   public readonly worktreeCounts: LineCounts | null;
 
   /**
+   * Whether the index made the file executable against HEAD, true, or no longer executable, false; `null` when that didn't change.
+   */
+  public readonly indexExecutable: boolean | null;
+
+  /**
+   * Whether the worktree made the file executable against the index, true, or no longer executable, false; `null` when that didn't change.
+   */
+  public readonly worktreeExecutable: boolean | null;
+
+  /**
    * Creates the entry.
    * @param path The path; not empty.
    * @param pathBytes The path's bytes in base64, or `undefined`.
@@ -1095,6 +1119,8 @@ export declare class StatusEntry {
    * @param indexCounts The index's line counts, or `null`.
    * @param worktreeCounts The worktree's line counts, or `null`.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param indexExecutable Whether the index made the file executable, or `null`, the default.
+   * @param worktreeExecutable Whether the worktree made the file executable, or `null`, the default.
    * @throws {ProtocolFieldException} When a path is empty, bytes aren't base64, the original path is present without a rename or copy or missing with one, or a conflict has a state other than `Unmodified`.
    * @example
    * ```ts
@@ -1113,7 +1139,9 @@ export declare class StatusEntry {
     submodule: SubmoduleStatus | null,
     indexCounts: LineCounts | null,
     worktreeCounts: LineCounts | null,
-    reader?: JsonReader);
+    reader?: JsonReader,
+    indexExecutable?: boolean | null,
+    worktreeExecutable?: boolean | null);
 
   /**
    * Reads the entry from its JSON form, where the bytes fields may be missing.
@@ -1141,7 +1169,7 @@ export declare class StatusEntry {
 
   /**
    * Writes the entry's JSON form, with the fields `path`, `pathBytes`, `originalPath`, `originalPathBytes`, `index`, `worktree`, `conflict`,
-   * `submodule`, `indexCounts` and `worktreeCounts`; a bytes field appears only when it isn't `null`.
+   * `submodule`, `indexCounts`, `worktreeCounts`, `indexExecutable` and `worktreeExecutable`; a bytes field and the last two appear only when they are set.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3874,6 +3902,36 @@ export declare const ClonePhase: {
 export type ClonePhase = (typeof ClonePhase)[keyof typeof ClonePhase];
 
 /**
+ * How the line endings of a file's changed lines changed.
+ * @example
+ * ```ts
+ * import { LineEndChange } from "@noldova/git.protocol";
+ * export function describe(change: LineEndChange): string {
+ *   return change === LineEndChange.ToCrLf ? "LF became CRLF" : change === LineEndChange.ToLf ? "CRLF became LF" : "Some of each";
+ * }
+ * ```
+ */
+export declare const LineEndChange: {
+  /**
+   * From LF to CRLF.
+   */
+  readonly ToCrLf: "ToCrLf";
+  /**
+   * From CRLF to LF.
+   */
+  readonly ToLf: "ToLf";
+  /**
+   * Some lines from LF to CRLF and others from CRLF to LF.
+   */
+  readonly Mixed: "Mixed";
+};
+
+/**
+ * One of {@link LineEndChange}'s wire values.
+ */
+export type LineEndChange = (typeof LineEndChange)[keyof typeof LineEndChange];
+
+/**
  * How a write recorded in the journal is undone.
  * @example
  * ```ts
@@ -6580,6 +6638,16 @@ export declare class GitFileTexts {
   public readonly missing: boolean;
 
   /**
+   * How line endings changed, as git compares the two sides, or `null` when none did, such as when git itself converts the worktree's CRLF.
+   */
+  public readonly lineEnds: LineEndChange | null;
+
+  /**
+   * Whether the change added the UTF-8 byte order mark, true, or removed it, false; `null` when both sides or neither have it, or a side is empty.
+   */
+  public readonly byteOrderMark: boolean | null;
+
+  /**
    * Creates the texts.
    * @param path The path; relative.
    * @param original The original text.
@@ -6587,6 +6655,8 @@ export declare class GitFileTexts {
    * @param binary Whether the path is binary.
    * @param missing Whether the working tree's file is gone.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param lineEnds How line endings changed, or `null`, the default.
+   * @param byteOrderMark Whether the change added the byte order mark, true, or removed it, false, or `null`, the default.
    * @throws {ProtocolFieldException} When the path isn't relative, or a binary path has a text that isn't empty.
    * @example
    * ```ts
@@ -6594,7 +6664,8 @@ export declare class GitFileTexts {
    * export const texts: GitFileTexts = new GitFileTexts("a.ts", "old\n", "new\n", false, false);
    * ```
    */
-  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader);
+  public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader, lineEnds?: LineEndChange | null,
+    byteOrderMark?: boolean | null);
 
   /**
    * Reads the texts from their JSON form.
@@ -6614,7 +6685,7 @@ export declare class GitFileTexts {
   public static fromJson(value: unknown, path?: string): GitFileTexts;
 
   /**
-   * Writes the texts' JSON form, with the fields `path`, `original`, `modified` and `binary`.
+   * Writes the texts' JSON form, with the fields `path`, `original`, `modified`, `binary` and `missing`, and `lineEnds` and `byteOrderMark` only when they aren't `null`.
    * @returns The JSON object.
    * @example
    * ```ts

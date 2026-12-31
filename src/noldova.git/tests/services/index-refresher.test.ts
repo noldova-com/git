@@ -127,7 +127,7 @@ describe("IndexRefresher", () => {
     assert.deepEqual([isRefreshed, unknown, (await copiesAsync()).length], [true, "b.txt", 1]);
     assert.deepEqual(entries.map(t => [t.path, t.indexCounts?.toJson(), t.worktreeCounts?.toJson()]), [["b.txt", { added: 1, removed: 0 }, { added: 1, removed: 0 }]]);
     assert.deepEqual(runs.filter(t => !Object.isNull(t.indexFile)).map(t => [t.arguments.find(u => u === "status" || u === "diff"), t.indexFile]),
-      [["status", path.join(copies, copy)], ["diff", path.join(copies, copy)], ["diff", path.join(copies, copy)]]);
+      ["status", "diff", "diff", "diff"].map(t => [t, path.join(copies, copy)]));
     assert.deepEqual(await gitFilesAsync(), before);
   });
 
@@ -217,7 +217,7 @@ describe("IndexRefresher", () => {
 
     assert.deepEqual(entries.map(t => [t.path, t.worktreeCounts?.toJson()]), [["b.txt", { added: 1, removed: 1 }]]);
     assert.deepEqual([runs.filter(t => !Object.isNull(t.indexFile)).map(t => t.arguments.find(u => u === "status" || u === "diff")), await hasRunAsync()],
-      [["status", "diff", "diff"], false]);
+      [["status", "diff", "diff", "diff", "diff"], false]);
   });
 
   test("still shows a file that changed to the same size in the moment its index was written", async () => {

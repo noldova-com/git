@@ -44,6 +44,9 @@ LICENSE file in the root directory of this source tree.
       (triggered)="whitespace.toggle()"></button>
   </nol-menu>
 </ng-template>
+@if (formatNote(); as note) {
+  <p class="format">{{ note }}</p>
+}
 @if (changedOnDisk()) {
   <div class="changed" role="alert">
     <span class="changed-text">{{ resources.fileChangedNote }}</span>

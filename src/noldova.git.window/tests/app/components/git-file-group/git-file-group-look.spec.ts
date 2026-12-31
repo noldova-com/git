@@ -15,6 +15,7 @@ import { page, userEvent } from "vitest/browser";
 
 import type { ButtonPlace } from "../../../fixtures/button-place.fixture.ts";
 import { DeepRows } from "../../../fixtures/deep-rows.fixture.ts";
+import { Geometry } from "../../../fixtures/geometry.fixture.ts";
 import { GitContrast } from "../../../fixtures/git-contrast.fixture.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -111,6 +112,45 @@ describe("GitFileGroupComponent in the kit's look", () => {
     expect(pointed).toEqual(starts.map((t, i) => [i < 2 ? 2 : 3, [false, false], t]));
     expect(focused).toEqual(pointed);
     expect(pointedGaps.map(t => t > -0.05)).toEqual([true, true, true, true]);
+  });
+
+  it.each(AppearanceFixture.modes.flatMap(t => [[t, "narrowest", "var(--nol-dock-min-size)"], [t, "usual", "20rem"]] as const))("says above the rows that only "
+    + "line endings changed, and in each row while its whole name fits beside it, otherwise in the row's tooltip, in %s mode at a dock's %s width", async (mode, size, width) => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const only: LineCounts = new LineCounts(0, 0, undefined, true);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.status": GitFixtures.status([
+        ...["account", "invoice", "order", "payment", "receipt"].map(t => GitFixtures.entry(`src/${t}.ts`, FileState.Unmodified, FileState.Modified, only)),
+        GitFixtures.entry("src/total.ts", FileState.Unmodified, FileState.Modified, new LineCounts(4, 2))
+      ]).toJson()
+    });
+    view.element.style.width = width;
+    await view.leavePointerAsync();
+    await view.untilAsync(() => !view.find(".restore-formats").matches(":disabled"));
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-file-group-line-ends-${size}-${mode}.png` });
+    const boxOf = (selector: string): DOMRect => view.find(selector).getBoundingClientRect();
+    const [group, text, restore, stage, rows]: readonly DOMRect[] = [".format-note", ".format-note-text", ".restore-formats", ".stage-formats", ".segments"].map(boxOf);
+    const middleOf = (box: DOMRect | undefined): number => Geometry.rem(((box?.top ?? 0) + (box?.bottom ?? 0)) / 2);
+    const isWrapped: boolean = size === "narrowest";
+    const formats: readonly HTMLElement[] = view.all(".file .format");
+
+    expect([Geometry.rem((group?.left ?? 0) - (rows?.left ?? 1)), Geometry.rem((group?.right ?? 0) - (rows?.right ?? 1)), (group?.bottom ?? 1) <= (rows?.top ?? 0)]).toEqual([0, 0, true]);
+    expect([text?.left, (isWrapped ? restore : text)?.left]).toEqual([group?.left, group?.left]);
+    expect(isWrapped ? (restore?.top ?? 0) >= (text?.bottom ?? 1) : Geometry.rem((group?.right ?? 0) - (stage?.right ?? 1)) === 0).toBe(true);
+    expect([middleOf(stage) - middleOf(restore), isWrapped ? 0 : middleOf(restore) - middleOf(text)].map(t => Math.abs(t) <= 0.05)).toEqual([true, true]);
+    const isSeen = (part: HTMLElement): boolean => part.getBoundingClientRect().top < (part.parentElement?.getBoundingClientRect().bottom ?? 0);
+    const words: HTMLElement = view.find(".file .words");
+    const path: HTMLElement = GitFileRows.partOf(words, ".path");
+    const strip: number = GitFileRows.partOf(view.find(".file:has(.words)"), ".state").getBoundingClientRect().right - path.getBoundingClientRect().right;
+    await PointerFixture.hoverAsync(path);
+    await Wait.until(() => !Object.isNull(document.querySelector("nol-tooltip")));
+    const actions: DOMRect = view.find(".file:hover .actions").getBoundingClientRect();
+
+    expect([...new Set(formats.map(t => `${t.textContent} ${isSeen(t)}`))]).toEqual([`line endings ${!isWrapped}`]);
+    expect(new Set(formats.map(t => t.getBoundingClientRect().right)).size).toBe(1);
+    expect(isWrapped || path.scrollWidth <= path.clientWidth).toBe(true);
+    expect([strip > 0, path.getBoundingClientRect().right <= actions.left + 0.05]).toEqual([true, true]);
+    expect(document.querySelector("nol-tooltip")?.textContent?.trim()).toBe("src/account.ts: line endings");
   });
 
   it.each(AppearanceFixture.modes)("fills only the row under the pointer, not a row clicked before it that still holds focus, so one row looks hovered at a "

@@ -165,6 +165,10 @@ export class Resources {
   public static readonly removedField: string = "removed";
   public static readonly indexCountsField: string = "indexCounts";
   public static readonly worktreeCountsField: string = "worktreeCounts";
+  public static readonly lineEndsField: string = "lineEnds";
+  public static readonly byteOrderMarkField: string = "byteOrderMark";
+  public static readonly indexExecutableField: string = "indexExecutable";
+  public static readonly worktreeExecutableField: string = "worktreeExecutable";
   public static readonly messageField: string = "message";
   public static readonly hostField: string = "host";
   public static readonly transportField: string = "transport";

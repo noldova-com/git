@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
 
+import { LineEndChange } from "../../src/enums/line-end-change.ts";
 import { GitFileTexts } from "../../src/models/git-file-texts.ts";
 
 describe("GitFileTexts", () => {
@@ -28,6 +29,17 @@ describe("GitFileTexts", () => {
     assert.deepEqual(GitFileTexts.fromJson(binary.toJson()), binary);
     assert.deepEqual(GitFileTexts.fromJson(added.toJson()), added);
     assert.deepEqual([GitFileTexts.fromJson(deleted.toJson()), deleted.missing], [deleted, true]);
+  });
+
+  it("keeps how the line endings and the byte order mark changed, each only when it did, and reads back the same", () => {
+    for (const [lineEnds, byteOrderMark, fields] of [...Object.values(LineEndChange).map(t => [t, null, { lineEnds: t }] as const), [null, true, { byteOrderMark: true }],
+      [null, false, { byteOrderMark: false }]] as const) {
+      const texts = new GitFileTexts("a.ts", "o\n", "m\n", false, false, undefined, lineEnds, byteOrderMark);
+
+      assert.deepEqual(texts.toJson(), { path: "a.ts", original: "o\n", modified: "m\n", binary: false, missing: false, ...fields });
+      assert.deepEqual(GitFileTexts.fromJson(JSON.parse(JSON.stringify(texts.toJson()))), texts);
+    }
+    assert.throws(() => GitFileTexts.fromJson({ ...new GitFileTexts("a.ts", "", "", false, false).toJson(), lineEnds: "ToCr" }), { name: "JsonException", path: "$.lineEnds" });
   });
 
   it("refuses a text on a binary path, an invalid path, a missing or mistyped field and an unknown field, naming their path", () => {

@@ -38,6 +38,14 @@ describe("DiffParser", () => {
   const unreadable = (part: string): IUnreadableFailure =>
     ({ name: "UnreadableOutputException", code: FailureCode.Git, gitCode: GitCode.UnreadableOutput, message: `git diff printed ${part} that the module can't read.` });
 
+  test("reads lines as UTF-8, where bytes that aren't text read alike, or as Latin-1, where every byte stays", () => {
+    const patch = Buffer.concat([Buffer.from("diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-"), Buffer.from([0xe9]), Buffer.from("\n+"), Buffer.from([0xe8]), Buffer.from("\n")]);
+    const value = Buffer.concat([output([entry(`:100644 100644 ${OLD} ${NEW} M`, "a.txt")], ""), patch]);
+    const linesOf = (encoding?: BufferEncoding): unknown => DiffParser.parse(value, false, encoding).files.flatMap(t => t.hunks).flatMap(t => t.lines).map(t => t.text);
+
+    assert.deepEqual([linesOf(), linesOf("latin1")], [["\ufffd", "\ufffd"], ["\u00e9", "\u00e8"]]);
+  });
+
   test("reads modified, added, deleted and renamed files, with a rename's similarity score, splitting the patch only at each file's exact header", () => {
     const patch = [
       "diff --git a/a.txt b/a.txt",

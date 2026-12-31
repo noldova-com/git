@@ -62,4 +62,8 @@ export class FileTextsReading {
     originalFile: string | null = null): Promise<JsonObject> {
     return (await reader.readAsync(await this.foldersAsync(), file, staged, undefined, originalFile)).toJson();
   }
+
+  public async describeAsync(file: string, staged: boolean, originalFile: string | null = null, reader: FileTextsReader = new FileTextsReader(this.runner, AppDatabases.none)): Promise<JsonObject> {
+    return (await reader.readDescribedAsync(await this.foldersAsync(), file, staged, undefined, originalFile)).toJson();
+  }
 }
