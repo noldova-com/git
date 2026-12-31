@@ -6728,8 +6728,9 @@ export declare class GitSaveFileParams {
   public readonly path: string;
 
   /**
-   * The file's new text, possibly empty, written as UTF-8 with the file's byte order mark kept, and its line feeds written as carriage
-   * return and line feed when the file had any; untrusted.
+   * The file's new text, possibly empty and untrusted, written as UTF-8 with the file's byte order mark kept.
+   * Unchanged lines keep their endings on disk.
+   * Edited and inserted lines use CRLF if most line endings on disk are CRLF, otherwise LF.
    */
   public readonly text: string;
 

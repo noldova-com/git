@@ -40,12 +40,19 @@ export class FileText {
   }
 
   public static withEndingsOf(text: string, current: string): string {
-    const returns = current.split(Resources.carriageReturnLineFeed).length - 1;
-    if (returns * 2 <= current.split(Resources.lineFeed).length - 1)
-      return text;
+    if (!current.includes(Resources.carriageReturnLineFeed))
+      return FileText.withLineFeeds(text);
+    const old = FileText.lines(current);
     const lines = FileText.lines(text);
-    const kept = LineMatches.of(FileText.lines(current), lines);
-    return lines.map((t, i) => kept.has(i) ? t : t.replace(Resources.loneLineFeedEnd, Resources.carriageReturnLineFeed)).join("");
+    const kept = LineMatches.of(old.map(FileText.withLineFeeds), lines.map(FileText.withLineFeeds));
+    const returns = current.split(Resources.carriageReturnLineFeed).length - 1;
+    const useReturns = returns * 2 > current.split(Resources.lineFeed).length - 1;
+    return lines.map((line, index) => {
+      const position = kept.get(index);
+      if (!Object.isUndefined(position))
+        return old[position];
+      return useReturns ? line.replace(Resources.loneLineFeedEnd, Resources.carriageReturnLineFeed) : FileText.withLineFeeds(line);
+    }).join("");
   }
 
   private static lines(text: string): readonly string[] {
