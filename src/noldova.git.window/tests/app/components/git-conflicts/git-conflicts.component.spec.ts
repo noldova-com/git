@@ -754,21 +754,24 @@ describe("GitConflictsComponent", () => {
     expect(GitResolving.resolutionsOf(GitFixtures.folder).size).toBe(0);
   });
 
-  it("keeps the text on the screen when the read after a refused choice fails, says why, and holds every choice until a read succeeds", async () => {
+  it.each([
+    ["Take all ours with a conflict still open", ".take-ours", [ConflictChoice.Theirs], true], ["Mark resolved with every conflict resolved", ".mark-resolved",
+      [ConflictChoice.Theirs, ConflictChoice.Ours], false]
+  ] as const)("keeps the text on the screen when the read after a refused %s fails, says why, and holds every choice until a read succeeds", async (_, button, taken, isOpen) => {
     const screen: Screen = Screen.render({ "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(), "git.resolveConflict": GitFixtures.failure(FailureCode.Stale) },
       GitFixtures.folder, ["git.conflict"]);
     const conflict: GitConflict = new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours 1\nkept\nours 2\n", "theirs 1\nkept\ntheirs 2\n", twice,
       "main", "feature", null, null, false, false);
     const choices = (): readonly unknown[] =>
-      [...[".take-ours", ".take-theirs"].map(t => screen.find<HTMLButtonElement>(t).disabled), screen.takes(0).length, screen.takes(1).length];
+      [...[".take-ours", ".take-theirs", ".mark-resolved"].map(t => screen.find<HTMLButtonElement>(t).disabled), screen.takes(0).length, screen.takes(1).length];
     await screen.held.answerAsync("git.conflict", conflict.toJson());
     await Wait.until(() => screen.takes(0).length === 2 && screen.takes(1).length === 2);
-    screen.takes(1)[0]?.click();
-    await Wait.until(() => screen.editor()?.unresolvedCount() === 1);
+    taken.forEach((choice, index) => screen.editor()?.accept(index, choice));
+    await Wait.until(() => screen.editor()?.unresolvedCount() === 2 - taken.length && screen.find<HTMLButtonElement>(".mark-resolved").disabled === isOpen);
     await screen.fixture.whenStable();
     const [offered, chosen]: readonly unknown[] = [choices(), screen.editor()?.result()];
 
-    screen.find<HTMLButtonElement>(".take-ours").click();
+    screen.find<HTMLButtonElement>(button).click();
     await Wait.until(() => screen.requested("git.conflict").length === 2);
     await screen.held.answerAsync("git.conflict", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file."));
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".outdated")));
@@ -778,10 +781,10 @@ describe("GitConflictsComponent", () => {
     const reading: readonly unknown[] = choices();
     await screen.held.answerAsync("git.conflict", conflict.toJson());
     await screen.untilAsync(() => Object.isNull(screen.element.querySelector(".outdated")));
-    await Wait.until(() => screen.takes(0).length > 0);
+    await Wait.until(() => JSON.stringify(choices()) === JSON.stringify(offered));
 
-    expect([failed, reading]).toEqual([[["Git couldn't read the file."], chosen, [true, true, 0, 0]], [true, true, 0, 0]]);
-    expect([choices(), screen.editor()?.result(), screen.find<HTMLButtonElement>(".mark-resolved").disabled]).toEqual([offered, chosen, true]);
+    expect([failed, reading]).toEqual([[["Git couldn't read the file."], chosen, [true, true, true, 0, 0]], [true, true, true, 0, 0]]);
+    expect([choices(), choices().slice(0, 3), screen.editor()?.result()]).toEqual([offered, [false, false, isOpen], chosen]);
   });
 
   it.each([
