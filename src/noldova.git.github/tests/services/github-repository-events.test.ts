@@ -1086,7 +1086,7 @@ describe("GitHubRepositoryEvents", () => {
               const [winner = 0] = winners;
               const isKnown = winners.size === 1 && isRead(winner);
               const about = JSON.stringify([call, { unread, name, pick, isLate }]);
-              const id = String(user(kept.get(isLate ? before ?? 1 : winner) ?? "octocat").id);
+              const id = String(user(kept.get(isLate ? before ?? 1 : winner) ?? "octocat")["id"]);
               const answer = await askAsync(rig, id).catch((error: unknown) => error);
               const failure = answer instanceof MethodFailureException ? answer.failure.message : null;
               assert.equal(failure?.includes("couldn't be read") ?? false, !isKnown, about);
