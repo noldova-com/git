@@ -111,6 +111,36 @@ describe("SaveFileWriter", () => {
     assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("b.txt")], ["a\r\nb\nc\r\nnew\r\nd\r\n", "a\r\nb\nnew\nc\nd\n"]);
   });
 
+  test("keeps the line endings now on disk when another editor switched between LF and CRLF", async () => {
+    await repository.writeAsync("a.txt", "one\ntwo\n");
+    await repository.writeAsync("b.txt", "one\r\ntwo\r\n");
+
+    await saving.saveAsync("a.txt", "one\r\nnew\ntwo\r\n", "one\r\ntwo\r\n");
+    await saving.saveAsync("b.txt", "one\nnew\ntwo\n", "one\ntwo\n");
+
+    assert.deepEqual([await saving.textAsync("a.txt"), await saving.textAsync("b.txt")], ["one\nnew\ntwo\n", "one\r\nnew\r\ntwo\r\n"]);
+  });
+
+  test("keeps the current mixed endings on unchanged lines around an insertion", async () => {
+    await repository.writeAsync("a.txt", "same\nmiddle\r\nsame\r\n");
+
+    await saving.saveAsync("a.txt", "same\r\nnew\nmiddle\nsame\n", "same\r\nmiddle\nsame\n");
+
+    assert.equal(await saving.textAsync("a.txt"), "same\nnew\r\nmiddle\r\nsame\r\n");
+  });
+
+  test("allows exactly 4 MiB and refuses one byte more before writing, including UTF-8, the mark and the restored CRLF", async () => {
+    await repository.writeAsync("a.txt", Buffer.concat([FileSaving.bom, Buffer.from("a\r\n")]));
+    const text = "é" + "x".repeat(4 * 1024 * 1024 - 7) + "\n";
+    await saving.saveAsync("a.txt", text, "a\n");
+    const saved = await saving.bytesAsync("a.txt");
+    assert.equal(saved.length, 4 * 1024 * 1024);
+
+    await assert.rejects(saving.saveAsync("a.txt", "x" + text, text), error => error instanceof FileNotSavableException && error.message.includes("4 MiB"));
+
+    assert.equal((await saving.bytesAsync("a.txt")).equals(saved), true);
+  });
+
   test("refuses as changed a file whose text isn't the one the editor opened, isn't UTF-8 or is past 4 MiB, writing nothing", async () => {
     await assert.rejects(saving.saveAsync("a.txt", "x\n", "old\n"), FileSaving.isRefused(FileChangedException));
     await repository.writeAsync("b.txt", Buffer.from("caf\xe9\n", "latin1"));

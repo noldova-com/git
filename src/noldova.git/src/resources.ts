@@ -1049,6 +1049,7 @@ export class Resources {
   public static readonly skipEditStop: string = "A rebase stopped to edit a commit has already made it, so there is nothing to skip. Continue the rebase, or abort it.";
   public static readonly fileOutsideRepository: string = "The file's folder leads outside the repository, so the module doesn't write it. Nothing changed.";
   public static readonly fileInGitFolder: string = "The file is in the repository's git folder, so the module doesn't write it. Nothing changed.";
+  public static readonly fileTooLargeToSave: string = "The file would exceed the 4 MiB limit. Nothing changed on disk.";
   public static readonly databaseNotSavable: string = "The file is one of the app's own databases, so the module doesn't save it. Nothing changed.";
   public static readonly fileNotSavable: string = "The file is gone or isn't a regular file, so the module doesn't save it. Nothing changed.";
   public static readonly copyProgram: string = "/bin/cp";

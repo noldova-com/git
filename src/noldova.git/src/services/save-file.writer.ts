@@ -74,6 +74,8 @@ export class SaveFileWriter implements IGitWrite {
       throw new FileChangedException();
     const text = FileText.withEndingsOf(this.text, FileText.withoutBom(current));
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
+    if (bytes.length > Resources.fileTextBytes)
+      throw new FileNotSavableException(Resources.fileTooLargeToSave);
     await this.files.writeAsync(folders, handle, target, opened, content, bytes);
   }
 
