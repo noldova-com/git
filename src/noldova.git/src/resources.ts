@@ -320,8 +320,6 @@ export class Resources {
   public static readonly headModeField: number = 3;
   public static readonly indexModeField: number = 4;
   public static readonly indexIdField: number = 7;
-  // The empty file's id, SHA-1 and SHA-256, which the index holds for a file `git add -N` marked.
-  public static readonly emptyFileIds: readonly string[] = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
   public static readonly lineOutputBytes: number = 64 * 1024;
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
@@ -396,6 +394,7 @@ export class Resources {
   public static readonly checkoutFilterKinds: readonly string[] = ["smudge", "process"];
   public static readonly configCommand: string = "config";
   public static readonly lsFilesCommand: string = "ls-files";
+  public static readonly diffFilesCommand: string = "diff-files";
   public static readonly checkAttrCommand: string = "check-attr";
   public static readonly nulCharacter: string = "\u0000";
   public static readonly lfsFilterName: string = "lfs";
@@ -416,6 +415,8 @@ export class Resources {
   public static readonly lfsCacheEntries: number = 10_000;
   public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"];
   public static readonly stageIndexArguments: readonly string[] = ["ls-files", "-z", "--stage"];
+  // Compared as `git status` does, only a file `git add -N` marked is new in the working folder: the index has every other one.
+  public static readonly markedFilesArguments: readonly string[] = ["diff-files", "--name-only", "-z", "--diff-filter=A", "--ita-invisible-in-index", "--ignore-submodules=all"];
   public static readonly repositoryItemsLimit: number = 500;
   public static readonly tagListArguments: readonly string[] = ["for-each-ref", "--sort=-creatordate", "--format=%(refname:strip=2)%00%(*objectname)%00%(objectname)"];
   public static readonly tagsRef: string = "refs/tags";

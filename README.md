@@ -126,7 +126,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/diff-load.test.ts` | 2.4 s | 10 tests load what real partial clones left out of a diff, and fail on a remote that is gone or refuses. |
 | `src/noldova.git.github.window/tests/app/components/github-enterprise/github-enterprise-look.spec.ts` | 2.9 s | 12 look tests draw a GitHub Enterprise account's sign-in in Settings in light and dark, also while the system's keyring is silent, and measure its edges in rem. |
 | `src/noldova.git/tests/services/commit.writer.test.ts` | 2.0 s | 17 tests commit for real, with hooks that pass and refuse. |
-| `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 24 tests stash real changes, untracked files and submodules, and read git's refusals. |
+| `src/noldova.git/tests/services/stash.writer.test.ts` | 17.6 s | 27 tests stash real changes, untracked files and submodules, and read git's refusals. |
 | `src/noldova.git/tests/services/program-runner.test.ts` | 2.1 s | 23 tests start real git, and a stand-in gh, through Noldova Desktop's process supervisor, with its limits, its time limit, a held index lock and a missing program. |
 | `src/noldova.git/tests/services/branch-create.writer.test.ts` | 14.5 s | 9 tests create real branches, with hooks, and name each session's own branch against its remotes. |
 | `src/noldova.git/tests/services/stage.writer.test.ts` | 13.9 s | 21 tests stage real changes, with hooks and filters, and read git's refusals. |

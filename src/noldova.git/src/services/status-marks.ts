@@ -66,10 +66,14 @@ export class StatusMarks {
     return StatusMarks.markOf(await StatusMarks.statAsync(path.join(top, file))) !== this.marks.get(file);
   }
 
+  // Whether `git add -N` had marked the file, so the index held no version of it.
+  public wasMarked(file: string): boolean {
+    return Object.isNull(this.versions.get(file));
+  }
+
   // Whether the version of the file the index holds now, or none, is another than then.
-  public hasOtherVersion(file: string, version: string | undefined): boolean {
-    const known = this.versions.get(file);
-    return Object.isNull(known) ? Object.isUndefined(version) || !Resources.emptyFileIds.some(t => version.includes(t)) : version !== known;
+  public hasOtherVersion(file: string, version: string | null | undefined): boolean {
+    return version !== this.versions.get(file);
   }
 
   private static markOf(stats: BigIntStats | null): string {

@@ -14,6 +14,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import { NothingToStashException } from "../exceptions/nothing-to-stash.exception.ts";
 import { StashUnlistedException } from "../exceptions/stash-unlisted.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -25,6 +26,7 @@ import { StatusPaths } from "../models/status-paths.ts";
 import { WriteCheckpoint } from "../models/write-checkpoint.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import type { StatusReader } from "./status.reader.ts";
 import { WorktreeRoom } from "./worktree-room.ts";
 
 export class StashWriter implements IGitWrite {
@@ -37,11 +39,13 @@ export class StashWriter implements IGitWrite {
   private static readonly LEFT_OUT: ReadonlySet<FileState> = new Set([FileState.Untracked, FileState.Ignored]);
   private static readonly ADDED: ReadonlySet<FileState> = new Set([FileState.Added, FileState.Renamed, FileState.Copied]);
   private readonly runner: ProgramRunner;
+  private readonly statuses: StatusReader;
   private readonly message: string | null;
   private readonly includeUntracked: boolean;
 
-  public constructor(runner: ProgramRunner, message: string | null, includeUntracked: boolean) {
+  public constructor(runner: ProgramRunner, statuses: StatusReader, message: string | null, includeUntracked: boolean) {
     this.runner = runner;
+    this.statuses = statuses;
     this.message = message;
     this.includeUntracked = includeUntracked;
   }
@@ -58,6 +62,7 @@ export class StashWriter implements IGitWrite {
   }
 
   // Git saves the stash before it puts the files back as HEAD has them, so where one has no room it would stop half-way, with the stash made and the changes still there.
+  // It stashes whatever has changed by then, so the status is read again once nothing else is left to wait for but that look at the folder.
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const before: string | null = await this.readAsync(folders, StashWriter.STASH_ID, signal);
     const values: string[] = [...Resources.stashPushArguments];
@@ -66,6 +71,8 @@ export class StashWriter implements IGitWrite {
     if (!Object.isNull(this.message))
       values.push(Resources.stashMessageOption, this.message);
     values.push(...Resources.stashWholeFolder);
+    if ((await this.statuses.readUncountedAsync(folders, signal)).fingerprint !== status.fingerprint)
+      throw new StatusMovedException();
     await this.requireRoomAsync(folders.top, status);
     await this.gitAsync(ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, StashWriter.LIMITS, signal));
     const id: string | null = await this.readAsync(folders, StashWriter.STASH_ID, signal);
