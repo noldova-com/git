@@ -761,7 +761,7 @@ describe("GitConflictsComponent", () => {
     await Wait.until(() => screen.requested("git.conflict").length === 2);
     await screen.held.answerAsync("git.conflict", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file."));
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".outdated")));
-    const failed: readonly unknown[] = [screen.texts(".outdated span"), screen.editor()?.result(), choices()];
+    const failed: readonly unknown[] = [screen.texts(".outdated > span"), screen.editor()?.result(), choices()];
     screen.find<HTMLButtonElement>(".read-again").click();
     await Wait.until(() => screen.requested("git.conflict").length === 3);
     const reading: readonly boolean[] = choices();
@@ -795,10 +795,11 @@ describe("GitConflictsComponent", () => {
       "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "same\nkept\nsame\n", "same\nkept\ntheirs\n",
         "same\nkept\n<<<<<<< main\nsame\n=======\ntheirs\n>>>>>>> feature\n", "main", "feature", null, null, false, false, true).toJson()
     });
-    const takes = (): readonly HTMLButtonElement[] => [...screen.element.querySelectorAll("button")].filter(t => (t.textContent ?? "").trim() === "Take");
-    await Wait.until(() => takes().length === 2);
+    const takes = (side: number): readonly HTMLElement[] => [...screen.element.querySelectorAll(".nol-merge-editor-pane")[side]?.querySelectorAll<HTMLElement>(".nol-code-editor-action") ?? []]
+      .filter(t => [...t.childNodes].some(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() === "Take"));
+    await Wait.until(() => takes(0).length === 1 && takes(1).length === 1);
 
-    takes()[0]?.click();
+    takes(0)[0]?.click();
     await Wait.until(() => screen.editor()?.unresolvedCount() === 0);
 
     expect(screen.editor()?.result()).toBe("same\nkept\nsame\n");

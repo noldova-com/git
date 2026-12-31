@@ -28,6 +28,6 @@ export class MarkedSides {
   }
 
   private static isSame(texts: readonly string[], others: readonly string[]): boolean {
-    return texts.length === others.length && texts.every((t, i) => FileText.withLineFeeds(t) === FileText.withLineFeeds(others[i] ?? ""));
+    return JSON.stringify(texts.map(t => FileText.withLineFeeds(t))) === JSON.stringify(others.map(t => FileText.withLineFeeds(t)));
   }
 }
