@@ -18,7 +18,8 @@ import { MergeRule } from "./merge-rule.ts";
 export class PullRequestActions {
   private static readonly FIELDS: readonly string[] = [
     Resources.commitIdField, Resources.baseBranchField, Resources.reviewBlockField, Resources.mergeBlockField, Resources.mergeMethodsField,
-    Resources.unmetRulesField, Resources.canSkipRulesField, Resources.canCloseField, Resources.ownReviewIdField];
+    Resources.unmetRulesField, Resources.canSkipRulesField, Resources.canCloseField, Resources.ownReviewIdField,
+    Resources.accountIdField, Resources.accountLoginField];
   private static readonly BLOCKS: readonly PullRequestBlock[] = Object.values(PullRequestBlock);
   private static readonly METHODS: readonly MergeMethod[] = Object.values(MergeMethod);
 
@@ -31,9 +32,12 @@ export class PullRequestActions {
   public readonly canSkipRules: boolean;
   public readonly canClose: boolean;
   public readonly ownReviewId: string | null;
+  public readonly accountId: string | null;
+  public readonly accountLogin: string | null;
 
   public constructor(commitId: string, baseBranch: string, reviewBlock: PullRequestBlock | null, mergeBlock: PullRequestBlock | null,
-    mergeMethods: readonly MergeMethod[], unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader) {
+    mergeMethods: readonly MergeMethod[], unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader,
+    accountId: string | null = null, accountLogin: string | null = null) {
     FieldCheck.requireCommit(commitId, Resources.commitIdField, reader);
     FieldCheck.requireText(baseBranch, Resources.baseBranchField, reader);
     if (new Set(mergeMethods).size !== mergeMethods.length || Object.isNull(mergeBlock) === (mergeMethods.length === 0))
@@ -43,6 +47,12 @@ export class PullRequestActions {
     MergeRule.requireEachOnce(unmetRules, Resources.unmetRulesField, reader);
     if (!Object.isNull(ownReviewId))
       FieldCheck.requireText(ownReviewId, Resources.ownReviewIdField, reader);
+    if (Object.isNull(accountId) !== Object.isNull(accountLogin))
+      FieldCheck.fail(Resources.accountIdField, Resources.accountNameExpected, reader);
+    if (!Object.isNull(accountId))
+      FieldCheck.requireText(accountId, Resources.accountIdField, reader);
+    if (!Object.isNull(accountLogin))
+      FieldCheck.requireText(accountLogin, Resources.accountLoginField, reader);
 
     this.commitId = commitId;
     this.baseBranch = baseBranch;
@@ -53,6 +63,8 @@ export class PullRequestActions {
     this.canSkipRules = canSkipRules;
     this.canClose = canClose;
     this.ownReviewId = ownReviewId;
+    this.accountId = accountId;
+    this.accountLogin = accountLogin;
   }
 
   public static fromJson(value: unknown, path?: string): PullRequestActions {
@@ -64,7 +76,9 @@ export class PullRequestActions {
       reader.readStringArray(Resources.mergeMethodsField).map(t => FieldCheck.requireMember(t, PullRequestActions.METHODS, Resources.mergeMethodsField, reader)),
       reader.readObjectArray(Resources.unmetRulesField).map(t => MergeRule.fromJson(t.toJson(), t.path)),
       reader.readBoolean(Resources.canSkipRulesField), reader.readBoolean(Resources.canCloseField),
-      reader.readNullableString(Resources.ownReviewIdField), reader);
+      reader.readNullableString(Resources.ownReviewIdField), reader,
+      reader.hasField(Resources.accountIdField) ? reader.readNullableString(Resources.accountIdField) : null,
+      reader.hasField(Resources.accountLoginField) ? reader.readNullableString(Resources.accountLoginField) : null);
   }
 
   public toJson(): JsonObject {
@@ -73,7 +87,8 @@ export class PullRequestActions {
       [Resources.mergeBlockField]: this.mergeBlock,
       [Resources.mergeMethodsField]: [...this.mergeMethods], [Resources.unmetRulesField]: this.unmetRules.map(t => t.toJson()),
       [Resources.canSkipRulesField]: this.canSkipRules, [Resources.canCloseField]: this.canClose,
-      [Resources.ownReviewIdField]: this.ownReviewId
+      [Resources.ownReviewIdField]: this.ownReviewId,
+      ...Object.isNull(this.accountId) ? {} : { [Resources.accountIdField]: this.accountId, [Resources.accountLoginField]: this.accountLogin }
     };
   }
 }

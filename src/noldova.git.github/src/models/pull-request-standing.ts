@@ -20,11 +20,13 @@ export class PullRequestStanding {
 
   private readonly pages: readonly JsonReader[];
   private readonly isWhole: boolean;
+  private readonly account: JsonReader;
   private readonly repository: JsonReader;
   private readonly pull: JsonReader;
   private readonly rules: readonly JsonReader[];
 
   public constructor(answer: RepositoryAnswer, before: PullRequestStanding | null = null) {
+    this.account = answer.data.readObject(Resources.graphViewerField);
     this.repository = answer.repository;
     this.pull = this.repository.readObject(Resources.graphPullRequestField);
     this.pages = [...before?.pages ?? [], this.pull];
@@ -70,7 +72,7 @@ export class PullRequestStanding {
     return new PullRequestActions(this.commitId, this.baseBranch, this.reviewBlock, mergeBlock, Object.isNull(mergeBlock) ? this.methods : [],
       Object.isNull(mergeBlock) ? this.unmetRules(isBehind) : [], this.canMergeAsAdmin || canBypass,
       this.isOpen && this.pull.readBoolean(Resources.graphCanCloseField),
-      this.ownReviewId);
+      this.ownReviewId, undefined, String(this.account.readInteger(Resources.graphDatabaseIdField)), this.account.readString(Resources.loginField));
   }
 
   private get ownReviewId(): string | null {

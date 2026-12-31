@@ -489,6 +489,7 @@ export class Resources {
   public static readonly graphCanCloseField: string = "viewerCanClose";
   public static readonly graphOpinionsField: string = "latestOpinionatedReviews";
   public static readonly graphOwnField: string = "viewerDidAuthor";
+  public static readonly graphViewerField: string = "viewer";
   public static readonly graphQueueField: string = "isMergeQueueEnabled";
   public static readonly graphMergeableField: string = "mergeable";
   public static readonly graphMergeStateField: string = "mergeStateStatus";
@@ -536,7 +537,7 @@ export class Resources {
   public static readonly signaturesRuleName: string = "required signatures";
   public static readonly pushRuleName: string = "restricted pushes";
   public static readonly graphStandingStart: string = "query ($owner: String!, $name: String!, $number: Int!, $checks: String, $threads: String) { "
-    + "repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
+    + "viewer { databaseId login } repository(owner: $owner, name: $name) { isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed "
     + "pullRequest(number: $number) { state isDraft headRefOid baseRefName viewerDidAuthor viewerCanClose viewerCanMergeAsAdmin latestOpinionatedReviews(first: 100) { nodes { id viewerDidAuthor } } mergeable mergeStateStatus reviewDecision "
     + "isMergeQueueEnabled reviewThreads(first: 100, after: $threads) { pageInfo { hasNextPage endCursor } nodes { isResolved } } "
     + "baseRef { branchProtectionRule { requiresStrictStatusChecks isAdminEnforced } "

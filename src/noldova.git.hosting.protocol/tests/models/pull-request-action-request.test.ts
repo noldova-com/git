@@ -27,6 +27,16 @@ describe("PullRequestActionRequest", () => {
       assert.deepEqual(PullRequestActionRequest.fromJson(JSON.parse(JSON.stringify(request.toJson()))), request);
   });
 
+  it("carries the account the person saw, and reads JSON of a caller that names none", () => {
+    const close: PullRequestActionRequest = new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Close);
+    const named: PullRequestActionRequest = new PullRequestActionRequest(pullRequest, commit, "main", PullRequestAction.Close, null, null, [], undefined, "583231");
+
+    assert.deepEqual([named.toJson(), merge.accountId], [{ ...close.toJson(), accountId: "583231" }, null]);
+    assert.deepEqual(PullRequestActionRequest.fromJson(JSON.parse(JSON.stringify(named.toJson()))), named);
+    assert.deepEqual(PullRequestActionRequest.fromJson({ ...close.toJson(), accountId: null }), close);
+    assert.throws(() => PullRequestActionRequest.fromJson({ ...merge.toJson(), accountId: " " }), { name: "HostingFieldException", field: "$.accountId" });
+  });
+
   it("has a comment exactly for the action that requests changes, neither blank nor longer than the host takes", () => {
     for (const action of [PullRequestAction.Approve, PullRequestAction.Close])
       assert.throws(() => new PullRequestActionRequest(pullRequest, commit, "main", action, "x"), { name: "HostingArgumentException", parameterName: "comment" }, action);

@@ -363,7 +363,8 @@ export declare const PullRequestActionOutcome: {
   readonly Accepted: "Accepted";
 
   /**
-   * Nothing was sent: the pull request has another head commit by now, or no longer allows the action. Read again what the account may do.
+   * Nothing was sent: the pull request has another head commit or base branch by now or no longer allows the action, or the repository uses another account
+   * than the request names. Read again what the account may do.
    */
   readonly Changed: "Changed";
 
@@ -8747,6 +8748,17 @@ export declare class PullRequestActions {
   public readonly ownReviewId: string | null;
 
   /**
+   * The host's id of the account that these actions are for, which each action names too and a new login keeps; null when the module doesn't name it.
+   * It isn't `HostAccountEntry.id`, which counts the accounts kept on this computer.
+   */
+  public readonly accountId: string | null;
+
+  /**
+   * The account's login, to show to the person; null exactly when `accountId` is.
+   */
+  public readonly accountLogin: string | null;
+
+  /**
    * Makes the actions from their parts.
    *
    * @param commitId The head commit's full hash, 40 or 64 lowercase hexadecimal digits.
@@ -8759,6 +8771,8 @@ export declare class PullRequestActions {
    * @param canClose Whether the account may close it.
    * @param ownReviewId The id of the account's newest review that approves or requests changes, not blank, or null.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param accountId The host's id of the account, which isn't blank, together with its login; null by default.
+   * @param accountLogin The account's login, which isn't blank, together with its id; null by default.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
    * @example
@@ -8769,7 +8783,8 @@ export declare class PullRequestActions {
    * ```
    */
   public constructor(commitId: string, baseBranch: string, reviewBlock: PullRequestBlock | null, mergeBlock: PullRequestBlock | null,
-    mergeMethods: readonly MergeMethod[], unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader);
+    mergeMethods: readonly MergeMethod[], unmetRules: readonly MergeRule[], canSkipRules: boolean, canClose: boolean, ownReviewId: string | null, reader?: JsonReader,
+    accountId?: string | null, accountLogin?: string | null);
 
   /**
    * Reads the actions from their JSON.
@@ -8852,6 +8867,12 @@ export declare class PullRequestActionRequest {
   public readonly skippedRules: readonly MergeRule[];
 
   /**
+   * The account the person saw, as `PullRequestActions.accountId` gives it, so that nothing is sent when the repository uses another one by then;
+   * null leaves the account unchecked.
+   */
+  public readonly accountId: string | null;
+
+  /**
    * Makes a request from its parts.
    *
    * @param pullRequest The pull request.
@@ -8862,6 +8883,7 @@ export declare class PullRequestActionRequest {
    * @param mergeMethod The way to merge, exactly for `Merge`; null by default.
    * @param skippedRules The rules to merge without, each once and only for `Merge`; none by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param accountId The host's id of the account the person saw, which isn't blank, or null, the default, to leave the account unchecked.
    * @throws {HostingArgumentException} Without a reader, when a part is out of its range, naming the field as the parameter.
    * @throws {HostingFieldException} With a reader, when a part is out of its range, naming the field by its path.
    * @example
@@ -8874,7 +8896,7 @@ export declare class PullRequestActionRequest {
    * ```
    */
   public constructor(pullRequest: HostReference, commitId: string, baseBranch: string, action: PullRequestAction, comment?: string | null,
-    mergeMethod?: MergeMethod | null, skippedRules?: readonly MergeRule[], reader?: JsonReader);
+    mergeMethod?: MergeMethod | null, skippedRules?: readonly MergeRule[], reader?: JsonReader, accountId?: string | null);
 
   /**
    * Reads a request from its JSON.

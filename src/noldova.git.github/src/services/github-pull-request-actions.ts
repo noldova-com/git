@@ -115,9 +115,10 @@ export class GitHubPullRequestActions {
     const answer: JsonReader = await this.api.queryAsync(token, query, { [Resources.ownerField]: repository.owner, [Resources.nameField]: repository.name, ...variables },
       signal, repository.host);
     return GitHubApi.read(() => {
-      const found: JsonReader | null = answer.readNullableObject(Resources.dataField)?.readNullableObject(Resources.graphRepositoryField) ?? null;
-      return Object.isNull(found) || Object.isNull(found.readNullableObject(Resources.graphPullRequestField)) ? null
-        : new RepositoryAnswer(found, repository.isOnGitHub && !answer.hasField(Resources.graphErrorsField));
+      const data: JsonReader | null = answer.readNullableObject(Resources.dataField);
+      const found: JsonReader | null = data?.readNullableObject(Resources.graphRepositoryField) ?? null;
+      return Object.isNull(data) || Object.isNull(found?.readNullableObject(Resources.graphPullRequestField) ?? null) ? null
+        : new RepositoryAnswer(data, repository.isOnGitHub && !answer.hasField(Resources.graphErrorsField));
     });
   }
 
@@ -147,7 +148,8 @@ export class GitHubPullRequestActions {
   }
 
   private static hindranceOf(request: PullRequestActionRequest, actions: PullRequestActions): PullRequestActionOutcome | null {
-    if (request.commitId !== actions.commitId || request.baseBranch !== actions.baseBranch)
+    if (request.commitId !== actions.commitId || request.baseBranch !== actions.baseBranch
+      || !Object.isNull(request.accountId) && request.accountId !== actions.accountId)
       return PullRequestActionOutcome.Changed;
     if (request.action === PullRequestAction.Close)
       return actions.canClose ? null : PullRequestActionOutcome.Changed;

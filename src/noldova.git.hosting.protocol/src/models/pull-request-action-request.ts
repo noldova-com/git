@@ -19,7 +19,7 @@ import { MergeRule } from "./merge-rule.ts";
 export class PullRequestActionRequest {
   private static readonly FIELDS: readonly string[] = [
     Resources.pullRequestField, Resources.commitIdField, Resources.baseBranchField, Resources.actionField, Resources.commentField, Resources.mergeMethodField,
-    Resources.skippedRulesField];
+    Resources.skippedRulesField, Resources.accountIdField];
   private static readonly ACTIONS: readonly PullRequestAction[] = Object.values(PullRequestAction);
   private static readonly METHODS: readonly MergeMethod[] = Object.values(MergeMethod);
 
@@ -30,9 +30,10 @@ export class PullRequestActionRequest {
   public readonly comment: string | null;
   public readonly mergeMethod: MergeMethod | null;
   public readonly skippedRules: readonly MergeRule[];
+  public readonly accountId: string | null;
 
   public constructor(pullRequest: HostReference, commitId: string, baseBranch: string, action: PullRequestAction, comment: string | null = null,
-    mergeMethod: MergeMethod | null = null, skippedRules: readonly MergeRule[] = [], reader?: JsonReader) {
+    mergeMethod: MergeMethod | null = null, skippedRules: readonly MergeRule[] = [], reader?: JsonReader, accountId: string | null = null) {
     FieldCheck.requireCommit(commitId, Resources.commitIdField, reader);
     FieldCheck.requireText(baseBranch, Resources.baseBranchField, reader);
     if ((action === PullRequestAction.RequestChanges) === Object.isNull(comment))
@@ -47,6 +48,8 @@ export class PullRequestActionRequest {
     if (action !== PullRequestAction.Merge && skippedRules.length > 0)
       FieldCheck.fail(Resources.skippedRulesField, Resources.skippedRulesExpected, reader);
     MergeRule.requireEachOnce(skippedRules, Resources.skippedRulesField, reader);
+    if (!Object.isNull(accountId))
+      FieldCheck.requireText(accountId, Resources.accountIdField, reader);
 
     this.pullRequest = pullRequest;
     this.commitId = commitId;
@@ -55,6 +58,7 @@ export class PullRequestActionRequest {
     this.comment = comment;
     this.mergeMethod = mergeMethod;
     this.skippedRules = [...skippedRules];
+    this.accountId = accountId;
   }
 
   public static fromJson(value: unknown, path?: string): PullRequestActionRequest {
@@ -64,14 +68,16 @@ export class PullRequestActionRequest {
     return new PullRequestActionRequest(HostReference.fromJson(pullRequest.toJson(), pullRequest.path), reader.readString(Resources.commitIdField),
       reader.readString(Resources.baseBranchField), reader.readOneOf(Resources.actionField, PullRequestActionRequest.ACTIONS), reader.readNullableString(Resources.commentField),
       FieldCheck.readNullableMember(reader, Resources.mergeMethodField, PullRequestActionRequest.METHODS),
-      reader.readObjectArray(Resources.skippedRulesField).map(t => MergeRule.fromJson(t.toJson(), t.path)), reader);
+      reader.readObjectArray(Resources.skippedRulesField).map(t => MergeRule.fromJson(t.toJson(), t.path)), reader,
+      reader.hasField(Resources.accountIdField) ? reader.readNullableString(Resources.accountIdField) : null);
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.pullRequestField]: this.pullRequest.toJson(), [Resources.commitIdField]: this.commitId, [Resources.baseBranchField]: this.baseBranch,
       [Resources.actionField]: this.action, [Resources.commentField]: this.comment, [Resources.mergeMethodField]: this.mergeMethod,
-      [Resources.skippedRulesField]: this.skippedRules.map(t => t.toJson())
+      [Resources.skippedRulesField]: this.skippedRules.map(t => t.toJson()),
+      ...Object.isNull(this.accountId) ? {} : { [Resources.accountIdField]: this.accountId }
     };
   }
 }

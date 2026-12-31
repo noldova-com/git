@@ -227,6 +227,8 @@ export class Resources {
   public static readonly canSkipRulesField: string = "canSkipRules";
   public static readonly canCloseField: string = "canClose";
   public static readonly ownReviewIdField: string = "ownReviewId";
+  public static readonly accountLoginField: string = "accountLogin";
+  public static readonly accountNameExpected: string = "both the account's id and its login, or neither";
   public static readonly commentField: string = "comment";
   public static readonly pullRequestField: string = "pullRequest";
   public static readonly checksField: string = "checks";
