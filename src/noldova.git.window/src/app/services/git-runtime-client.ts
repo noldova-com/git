@@ -233,8 +233,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.loadDiffMethod, new GitDiffParams(content.folder, content.scope, content.path, undefined, content.originalPath).toJson(), signal);
   }
 
-  public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null): Promise<void> {
-    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn, false, progress));
+  public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null, pathBytes: readonly string[] | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn, false, progress, undefined, pathBytes));
   }
 
   public async stageAllAsync(folder: string, basedOn: string, progress: string | null = null): Promise<void> {
@@ -245,8 +245,8 @@ export class GitRuntimeClient {
     await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, true));
   }
 
-  public async unstageAsync(folder: string, paths: readonly string[], basedOn: string): Promise<void> {
-    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn));
+  public async unstageAsync(folder: string, paths: readonly string[], basedOn: string, pathBytes: readonly string[] | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn, false, null, undefined, pathBytes));
   }
 
   public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<GitJournalEntry | null> {

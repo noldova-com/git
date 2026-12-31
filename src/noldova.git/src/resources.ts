@@ -308,8 +308,9 @@ export class Resources {
   public static readonly referenceTransactionHook: string = "reference-transaction";
   public static readonly checkoutHooks: readonly string[] = [Resources.postCheckoutHook, Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly moveHooks: readonly string[] = [Resources.postIndexChangeHook, Resources.referenceTransactionHook];
+  public static readonly trailingSeparatorPattern: RegExp = /\/$/v;
   public static readonly posixSeparator: string = "/";
-  public static readonly trailingSeparatorsPattern: RegExp = /\/+$/u;
+  public static readonly currentFolder: string = ".";
   public static readonly nulByte: number = 0;
   public static readonly spaceByte: number = 0x20;
   public static readonly statusFieldCounts: ReadonlyMap<string, number> = new Map([["1", 8], ["2", 9], ["u", 10], ["?", 1], ["!", 1]]);
@@ -547,12 +548,21 @@ export class Resources {
   public static readonly anyLineBreakPattern: RegExp = /\r\n|\r|\n/gv;
   public static readonly refusedValuesPart: string = "values the diff model refuses";
   public static readonly indexHooks: readonly string[] = [Resources.postIndexChangeHook];
-  public static readonly restoreStagedArguments: readonly string[] = ["restore", "--staged"];
-  public static readonly removeCachedArguments: readonly string[] = ["rm", "--cached", "-r", "--quiet", "--force"];
+  public static readonly updateIndexCommand: string = "update-index";
+  public static readonly diffIndexCommand: string = "diff-index";
+  // Every path of the index that differs from HEAD, a rename as the two paths it is and one git add -N marked as new, with the mode and the id HEAD has for each.
+  public static readonly stagedEntriesArguments: readonly string[] = [Resources.diffIndexCommand, "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "--ita-visible-in-index", Resources.headRevision];
+  public static readonly stagedEntryPattern: RegExp = /:(\d{6}) \d{6} ([0-9a-f]+) [0-9a-f]+ [A-Z]\0([^\0]+)\0/gv;
+  public static readonly stagedEntriesPart: string = "a list of staged changes";
+  // Git takes each path here as that one path, never what is under it, but lets a file take the place of a folder in the index, and the other way round, so the module refuses that first.
+  public static readonly unstageArguments: readonly string[] = [Resources.updateIndexCommand, "-z", "--index-info"];
+  public static readonly unstageFirstArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "-z", "--stdin"];
   public static readonly restoreWorktreeArguments: readonly string[] = ["restore", "--worktree"];
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
-  public static readonly stageArguments: readonly string[] = ["add", "--all", "--verbose"];
-  // Paths one git add stages: a stage of more runs in batches, each counted for progress as it ends.
+  // Git takes each path here as that one path, and refuses a file where the index keeps a folder, or the other way round, so no other path of the index changes.
+  public static readonly stageArguments: readonly string[] = [Resources.updateIndexCommand, "--add", "--remove", "--verbose", "-z", "--stdin"];
+  public static readonly stageDeletedArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "--verbose", "-z", "--stdin"];
+  // Paths one git run stages: a stage of more runs in batches, each counted for progress as it ends.
   public static readonly stageBatchPaths: number = 2_500;
   public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
   public static readonly addCommand: string = "add";
@@ -819,10 +829,9 @@ export class Resources {
   public static readonly indexFileVariable: string = "GIT_INDEX_FILE";
   // The folder in the module's work folder that holds the refreshed copies of indexes.
   public static readonly indexCopiesFolder: string = "index-copies";
-  public static readonly refreshIndexCommand: string = "update-index";
   // The settings of each run with an index file of its own: git would write the shared parts of a split one into the repository's own git folder.
   public static readonly indexFileOptions: readonly string[] = ["-c", "core.splitIndex=false"];
-  public static readonly refreshIndexArguments: readonly string[] = [Resources.refreshIndexCommand, "-q", "--refresh"];
+  public static readonly refreshIndexArguments: readonly string[] = [Resources.updateIndexCommand, "-q", "--refresh"];
   // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
   public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
@@ -1362,6 +1371,26 @@ export class Resources {
 
   public static formatStepTimes(label: string, steps: readonly string[]): string {
     return `${label}: ${steps.join(", ")}.`;
+  }
+
+  public static formatDiscardName(path: string): string {
+    return `The name of ${path} isn't UTF-8, so a checkpoint can't keep the file and an undo couldn't bring it back. Nothing was discarded. Rename the file first.`;
+  }
+
+  public static formatNameShared(path: string): string {
+    return `More than one changed file or folder is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
+  }
+
+  public static formatNameUnsure(path: string): string {
+    return `The list of changes was cut, so Git can't tell whether ${path} names just one file or folder. Nothing was changed.`;
+  }
+
+  public static formatFolderTaken(path: string): string {
+    return `Git can't keep both a file and a folder named ${path}, and only a part of the changes there was chosen. Nothing was changed. Choose all the changes there together.`;
+  }
+
+  public static formatChangeMissing(path: string): string {
+    return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
   }
 
   public static formatDiscardRefused(path: string): string {

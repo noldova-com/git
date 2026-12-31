@@ -10,10 +10,12 @@ import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRi
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
-import type { GitPath } from "../models/git-path.ts";
+import { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { StatusPaths } from "../models/status-paths.ts";
@@ -28,22 +30,29 @@ export class UnstageWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
-  private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreStagedArguments);
-  private static readonly REMOVE: GitArguments = new GitArguments(Resources.removeCachedArguments);
+  private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.indexWriteMilliseconds);
+  private static readonly STAGED: GitArguments = new GitArguments(Resources.stagedEntriesArguments);
+  private static readonly ENTRIES: GitArguments = new GitArguments(Resources.unstageArguments);
+  private static readonly FIRST: GitArguments = new GitArguments(Resources.unstageFirstArguments);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
-  private readonly paths: readonly string[];
+  private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
+  private input: Buffer | null = null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly string[], all: boolean = false) {
+  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false) {
     this.runner = runner;
     this.hooks = hooks;
     this.paths = paths;
     this.all = all;
   }
 
-  public refuse(): void {}
+  // Refuses a name more than one file or folder is shown as, one with nothing to unstage, or a part of the changes where a file and a folder replaced each other, before
+  // anything is sent, so an agent's tool learns that nothing ran.
+  public refuse(status: GitStatus): void {
+    StatusPaths.requireUnstageable(status, this.pathsOf(status));
+  }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.indexHooks, signal);
@@ -66,15 +75,51 @@ export class UnstageWriter implements IGitWrite {
       UnstageWriter.OPTIONS);
   }
 
+  // Checks the choice against the index as it is right before the write, so a refusal comes before anything is sent.
+  public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    this.input = await this.inputAsync(folders, status, signal);
+  }
+
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const gitArguments = Object.isNull(status.head) ? UnstageWriter.REMOVE : UnstageWriter.RESTORE;
-    const paths = this.pathsOf(status);
-    if (paths.length === 0)
+    const input = this.input ?? await this.inputAsync(folders, status, signal);
+    if (input.length === 0)
       return;
-    const run = ProgramRun.writeGitPaths(gitArguments, paths, folders.top, folders.gitFolder, folders.commonGitFolder, UnstageWriter.LIMITS, signal);
-    const result = await this.runner.runAsync(run);
+    const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input);
+    UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
+  }
+
+  private async inputAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<Buffer> {
+    const paths = this.pathsOf(status);
+
+    return paths.length === 0 || Object.isNull(status.head) ? GitPath.toInput(paths) : await this.entriesAsync(folders, paths, signal);
+  }
+
+  // What HEAD has at each of the paths that is staged, as git's --index-info reads it: a mode of zeros takes the path out of the index.
+  private async entriesAsync(folders: RepositoryFolders, paths: readonly GitPath[], signal?: AbortSignal): Promise<Buffer> {
+    const chosen = new Set(paths.map(t => t.raw));
+    const result = await this.runner.runAsync(ProgramRun.readGit(UnstageWriter.STAGED, folders.top, UnstageWriter.READ_LIMITS, signal));
+    UnstageWriter.requireDone(result, Resources.diffIndexCommand);
+    if (result.isTruncated)
+      throw new UnreadableOutputException(Resources.diffIndexCommand, Resources.stagedEntriesPart);
+
+    const put = new Map<string, string>();
+    const staying = new Map<string, string>();
+    const lines = result.output.toString(Resources.latin1Encoding).replaceAll(Resources.stagedEntryPattern, (_, mode: string, id: string, path: string) => {
+      const isNew = mode === Resources.noMode;
+      if (chosen.has(path) !== isNew)
+        (isNew ? staying : put).set(path, GitPath.fromBytes(Buffer.from(path, Resources.latin1Encoding)).text);
+      return chosen.has(path) ? `${mode} ${id}\t${path}${Resources.nulCharacter}` : "";
+    });
+    // The index as it is now has the last word, since git would let a path take the place of one that came after the status was read.
+    StatusPaths.requireRoom(put, staying);
+
+    return Buffer.from(lines, Resources.latin1Encoding);
+  }
+
+  private static requireDone(result: ProgramResult, command: string): void {
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
   private pathsOf(status: GitStatus): readonly GitPath[] {

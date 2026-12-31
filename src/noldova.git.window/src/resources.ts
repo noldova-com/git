@@ -96,6 +96,8 @@ export class Resources {
   public static readonly linkNotOpened: string = "The page couldn't be opened; the app's log has the details.";
   public static readonly slash: string = "/";
   public static readonly dot: string = ".";
+  // Stands in a text for bytes that aren't UTF-8.
+  public static readonly replacementCharacter: string = String.fromCodePoint(0xfffd);
   public static readonly ellipsis: string = "…";
   public static readonly folderTailLength: number = 12;
   public static readonly shownFilesMaximum: number = 3;
@@ -1421,6 +1423,10 @@ export class Resources {
 
   public static formatRepositoryUnread(verb: string, folder: string): string {
     return `Git couldn't read ${Resources.formatHistoryTitle(folder)}, so it can't ${verb} it. The Git view says why.`;
+  }
+
+  public static formatDiscardInexact(path: string): string {
+    return `Nothing was discarded: ${path} stands for a file name that isn't UTF-8, so Git can't bring that file back, and another file can be shown the same. Rename the file first.`;
   }
 
   public static formatAskLeft(folder: string): string {

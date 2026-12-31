@@ -19,6 +19,7 @@ import { FailureCode, FileState, GitNames, GitStatus, StatusEntry, SubmoduleStat
 import { CheckpointFailedException } from "../../src/exceptions/checkpoint-failed.exception.ts";
 import { DiscardRefusedException } from "../../src/exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
@@ -392,6 +393,31 @@ describe("DiscardWriter", () => {
     assert.throws(() => new DiscardWriter(runner, ["a.txt"], none, unlogged).refuse(status), DiscardRepository.refused("a.txt"));
     assert.throws(() => new DiscardWriter(runner, ["module"], none, unlogged).refuse(DiscardRepository.withEntries(status, [submodule])), DiscardRepository.refused("module"));
     assert.equal(await git.contentAsync("a.txt"), "staged\n");
+  });
+
+  test("refuses a file whose name isn't UTF-8, on its own, in its folder and in all, and never takes the file that has the name it is shown with", async () => {
+    await repository.stageQuotedAsync("dir/a\\377b.txt", "odd\n");
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Odd"]);
+    await repository.writeAsync("a.txt", "changed\n");
+    const refusals = async (): Promise<readonly unknown[]> => {
+      const { status } = await git.readAsync();
+      return [["dir/a\ufffdb.txt"], ["dir"], []].map(paths => {
+        try {
+          new DiscardWriter(runner, paths, none, unlogged, paths.length === 0).refuse(status);
+          return null;
+        }
+        catch (error) {
+          return error instanceof Error ? error.name : error;
+        }
+      });
+    };
+    const alone = await refusals();
+    await mkdir(path.join(repository.folder, "dir"));
+    await repository.writeAsync("dir/a\ufffdb.txt", "new\n");
+
+    assert.deepEqual([alone, await refusals()], [["DiscardNameException", "DiscardNameException", "DiscardNameException"], ["NameSharedException", "DiscardNameException", "DiscardNameException"]]);
+    await assert.rejects((await git.readAsync()).runAsync(new DiscardWriter(runner, ["dir/a\ufffdb.txt"], none, unlogged)), (error: unknown) => error instanceof NameSharedException);
+    assert.deepEqual([await git.contentAsync("dir/a\ufffdb.txt"), await git.contentAsync("a.txt")], ["new\n", "changed\n"]);
   });
 
   test("fails with git's output when git can't discard, for a tracked and an untracked path", async () => {

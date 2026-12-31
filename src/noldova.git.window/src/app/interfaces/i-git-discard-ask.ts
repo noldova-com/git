@@ -12,6 +12,8 @@ import type { GitFormatKind } from "../enums/git-format-kind.ts";
 export interface IGitDiscardAsk {
   readonly paths: readonly string[] | null;
   readonly path: string;
+  // A path among them that isn't UTF-8, or reads like one that isn't, so its text doesn't name one file, or null when every path does.
+  readonly inexact: string | null;
   readonly untracked: boolean;
   readonly files: number | null;
   readonly newFiles: number;

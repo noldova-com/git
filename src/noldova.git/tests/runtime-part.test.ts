@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type FSWatcher, readFileSync, watch } from "node:fs";
-import { chmod, link, mkdir, readdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -897,6 +897,59 @@ describe("RuntimePart", () => {
       });
     }
 
+    for (const method of [GitNames.stageMethod, GitNames.unstageMethod])
+      it(`takes with ${method} exactly the files a folder's row names by their bytes, though two are shown the same`, async () => {
+        const folder = repository.folder;
+        for (const name of ["dir/b\\377", "dir/b\\376", "dir/b\\375", "dir/c"])
+          await repository.stageQuotedAsync(name, "odd\n");
+        // Git's first read of a copied repository records its files' times in the index, which would move the status the calls below are based on.
+        await repository.runGitAsync(["status"]);
+        const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only"]);
+        const call = { folder, paths: ["dir/b\ufffd", "dir/b\ufffd"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+"] };
+
+        await assert.rejects(writeAsync(method, { folder, paths: call.paths, basedOn: await basedOnAsync() }), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+        await assert.rejects(writeAsync(method, { ...call, pathBytes: ["ZGlyL2L/", ""], basedOn: await basedOnAsync() }), failure(DesktopCode.Conflict, FailureCode.Stale));
+        // The text of one changed file with the bytes of another: each is in the status, but not as one file.
+        await assert.rejects(writeAsync(method, { folder, paths: ["dir/c", "dir/b\ufffd"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+"], basedOn: await basedOnAsync() }),
+          failure(DesktopCode.Conflict, FailureCode.Stale));
+        const before = await stagedAsync();
+        await writeAsync(method, { ...call, basedOn: await basedOnAsync() });
+
+        // The files aren't in the working folder, so staging them takes them out of the index as unstaging them does.
+        assert.deepEqual([before, await stagedAsync()], ['"dir/b\\375"\n"dir/b\\376"\n"dir/b\\377"\ndir/c\n', '"dir/b\\375"\ndir/c\n']);
+      });
+
+    it("unstages a file's own row only with the staged change in the folder that replaced it, by their bytes", async () => {
+      const folder = repository.folder;
+      await repository.stageQuotedAsync("g\\377", "odd\n");
+      await repository.runGitAsync(["commit", "--quiet", "-m", "A file"]);
+      await repository.runGitAsync(["update-index", "--index-info"], `0 ${"0".repeat(40)}\t"g\\377"\n`);
+      await repository.stageQuotedAsync("g\\377/a", "new\n");
+      await repository.runGitAsync(["status"]);
+      const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only", "--no-renames"]);
+      const before = await stagedAsync();
+
+      await assert.rejects(writeAsync(GitNames.unstageMethod, { folder, paths: ["g\ufffd"], pathBytes: ["Z/8="], basedOn: await basedOnAsync() }),
+        failure(DesktopCode.InvalidParams, FailureCode.Refused));
+      const kept = await stagedAsync();
+      await writeAsync(GitNames.unstageMethod, { folder, paths: ["g\ufffd", "g\ufffd/a"], pathBytes: ["Z/8=", "Z/8vYQ=="], basedOn: await basedOnAsync() });
+
+      assert.deepEqual([before, kept, await stagedAsync()], ['"g\\377"\n"g\\377/a"\n', before, ""]);
+    });
+
+    it("unstages everything when a folder replaced a file, also as a rename into it", async () => {
+      const folder = repository.folder;
+      await rm(path.join(folder, "a.txt"));
+      await mkdir(path.join(folder, "a.txt"));
+      await repository.writeAsync("a.txt/moved.txt", "a\n");
+      await repository.runGitAsync(["add", "--all"]);
+      const before = await repository.runGitAsync(["diff", "--cached", "--name-status"]);
+
+      await writeAsync(GitNames.unstageMethod, { folder, paths: [], all: true, basedOn: await basedOnAsync() });
+
+      assert.deepEqual([before, await repository.runGitAsync(["diff", "--cached", "--name-status"])], ["R100\ta.txt\ta.txt/moved.txt\n", ""]);
+    });
+
     it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
       const folder = repository.folder;
       const hook = path.join(repository.gitFolder, "hooks", "post-commit");
@@ -1337,7 +1390,7 @@ describe("RuntimePart", () => {
       await writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() });
 
       const log = GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder }));
-      assert.deepEqual(log.commands.map(t => [t.line.split(" ").slice(0, 2).join(" "), t.exitCode]), [["git add", 0], ["git commit", 0]]);
+      assert.deepEqual(log.commands.map(t => [t.line.split(" ").slice(0, 2).join(" "), t.exitCode]), [["git update-index", 0], ["git commit", 0]]);
       assert.ok(log.commands.every(t => !t.line.includes("core.fsmonitor")));
     });
 

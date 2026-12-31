@@ -31,5 +31,8 @@ export interface IGitWrite {
 
   requestAsync(folders: RepositoryFolders, status: GitStatus, call: IWriteCall, signal?: AbortSignal): Promise<IPermissionRequest | null>;
 
+  /** What the write reads last, in its turn and before it counts as sent, so a refusal here tells an agent's tool that nothing ran. */
+  prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
+
   runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 }

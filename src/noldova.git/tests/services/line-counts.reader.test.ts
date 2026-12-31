@@ -243,12 +243,9 @@ describe("LineCountsReader", () => {
   });
 
   test("counts files whose names read the same because they aren't UTF-8 each on its own", async () => {
-    const blobAsync = async (text: string): Promise<string> => (await repository.runGitAsync(["hash-object", "-w", "--stdin"], text)).trim();
     const names = [["a\ufffdb.txt", "a\ufffdb.txt", undefined, "1\n"], ["a\\377b.txt", "a\ufffdb.txt", "Yf9iLnR4dA==", "1\n2\n"], ["a\\376b.txt", "a\ufffdb.txt", "Yf5iLnR4dA==", "1\n2\n3\n"]] as const;
-    const records: string[] = [];
     for (const [quoted, , , text] of names)
-      records.push(`100644 ${await blobAsync(text)}\t"${quoted}"\n`);
-    await repository.runGitAsync(["update-index", "--index-info"], records.join(""));
+      await repository.stageQuotedAsync(quoted, text);
 
     const entries = await reader.countAsync(folders(), names.map(([, file, bytes]) => entry(file, FileState.Added, FileState.Unmodified, bytes)), []);
 

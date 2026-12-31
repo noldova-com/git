@@ -60,6 +60,17 @@ describe("GitPathsParams", () => {
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f", force: true }), { name: "ProtocolFieldException", field: "$.force" });
   });
 
+  it("carries one text of bytes for each path only when given them, reading back the same, and refuses another count or a text that isn't base64", () => {
+    const params = new GitPathsParams("/repo", ["a\ufffd", "b"], "f1", false, null, undefined, ["Yf8=", ""]);
+
+    assert.deepEqual([params.toJson(), new GitPathsParams("/repo", ["a"], "f1").pathBytes], [{ folder: "/repo", paths: ["a\ufffd", "b"], basedOn: "f1", pathBytes: ["Yf8=", ""] }, null]);
+    assert.deepEqual(GitPathsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a", "b"], basedOn: "f1", pathBytes: ["Yf8="] }),
+      { name: "ProtocolFieldException", field: "$.pathBytes", message: "The field $.pathBytes is invalid: expected one text for each path." });
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a", "b"], basedOn: "f1", pathBytes: ["", "../b"] }), { name: "ProtocolFieldException", field: "$.pathBytes.1" });
+    assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", pathBytes: "Yf8=" }), { name: "JsonException", path: "$.pathBytes" });
+  });
+
   it("carries a progress id only when given one, reading back the same, and refuses an empty or multi-line id, naming its path", () => {
     const params = new GitPathsParams("/repo", [], "f1", true, "s1");
 

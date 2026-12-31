@@ -65,9 +65,9 @@ export class FieldCheck {
       FieldCheck.fail(field, Resources.objectIdExpected, reader, index);
   }
 
-  public static requirePathBytes(value: string | undefined, field: string, reader?: JsonReader): void {
+  public static requirePathBytes(value: string | undefined, field: string, reader?: JsonReader, index?: number): void {
     if (!Object.isUndefined(value) && (value.length === 0 || !Resources.base64Pattern.test(value)))
-      FieldCheck.fail(field, Resources.pathBytesExpected, reader);
+      FieldCheck.fail(field, Resources.pathBytesExpected, reader, index);
   }
 
   public static requireMode(value: string | null, field: string, reader?: JsonReader): void {

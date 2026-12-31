@@ -11,11 +11,13 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
+import { DiscardNameException } from "../exceptions/discard-name.exception.ts";
 import { DiscardRefusedException } from "../exceptions/discard-refused.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import type { GitPath } from "../models/git-path.ts";
 import { PathBatches } from "../models/path-batches.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -35,7 +37,7 @@ export class DiscardWriter implements IGitWrite {
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreWorktreeArguments);
   private static readonly CLEAN: GitArguments = new GitArguments(Resources.cleanArguments);
   private readonly runner: ProgramRunner;
-  private readonly paths: readonly string[];
+  private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
@@ -44,7 +46,7 @@ export class DiscardWriter implements IGitWrite {
   public readonly times: StepTimes;
   public checkpoint: IWriteCheckpoint | null = null;
 
-  public constructor(runner: ProgramRunner, paths: readonly string[], checkpoints: CheckpointStore, log: StepLog, all: boolean = false) {
+  public constructor(runner: ProgramRunner, paths: readonly (string | GitPath)[], checkpoints: CheckpointStore, log: StepLog, all: boolean = false) {
     this.runner = runner;
     this.paths = paths;
     this.all = all;
@@ -87,8 +89,13 @@ export class DiscardWriter implements IGitWrite {
     await this.cleanAsync(paths.filter(t => untracked.has(t)), folders, signal);
   }
 
+  // A checkpoint keeps files by their paths' texts, so it can't hold one whose path isn't UTF-8, and the text may be another file's path.
   private pathsOf(status: GitStatus): readonly string[] {
-    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isDiscardable);
+    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isDiscardable).map(t => {
+      if (!Object.isUndefined(t.bytes))
+        throw new DiscardNameException(t.text);
+      return t.text;
+    });
   }
 
   private static isUntracked(entry: StatusEntry): boolean {

@@ -25,7 +25,7 @@ import { GitDiffRow } from "../../models/git-diff-row.ts";
 import type { GitFileItem } from "../../models/git-file-item.ts";
 import { GitFileSegment } from "../../models/git-file-segment.ts";
 import type { GitFileGroup } from "../../models/git-file-group.ts";
-import type { GitFileRow } from "../../models/git-file-row.ts";
+import { GitFileRow } from "../../models/git-file-row.ts";
 import { GitFormatChange } from "../../models/git-format-change.ts";
 import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { Resources } from "../../../resources.ts";
@@ -227,7 +227,7 @@ export class GitFileGroupComponent {
   // Submodules are left out, as the runtime leaves them, and the discard is based on the status the dialog counted from, so one that moved is asked again.
   protected discardAllAsync(): Promise<void> {
     return this.askDiscardAsync(() => this.currentRows().filter(t => !t.isSubmodule),
-      rows => ({ paths: null, path: "", untracked: false, files: rows.length, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length, formats: [] }));
+      rows => ({ paths: null, path: "", inexact: GitFileGroupComponent.inexactOf(rows), untracked: false, files: rows.length, newFiles: rows.filter(t => t.tone === GitFileTone.Untracked).length, formats: [] }));
   }
 
   protected restoreFormatsAsync(): Promise<void> {
@@ -242,16 +242,21 @@ export class GitFileGroupComponent {
   }
 
   protected move(row: GitFileRow): void {
-    void (row.group === GitFileGroupKind.Staged ? this.state.unstageAsync([row.path]) : this.state.stageAsync([row.path]));
+    this.moveRows([row]);
   }
 
   protected moveFolder(folder: string): void {
-    const paths: readonly string[] = this.rowsUnder(folder).map(t => t.path);
-    void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAsync(paths) : this.state.stageAsync(paths));
+    this.moveRows(this.rowsUnder(folder));
+  }
+
+  private moveRows(rows: readonly GitFileRow[]): void {
+    const paths: readonly string[] = rows.map(t => t.path);
+    const bytes: readonly string[] | null = GitFileRow.bytesOf(rows);
+    void (this.group().kind === GitFileGroupKind.Staged ? this.state.unstageAsync(paths, bytes) : this.state.stageAsync(paths, bytes));
   }
 
   protected discardAsync(row: GitFileRow): Promise<void> {
-    return this.askDiscardAsync(() => this.currentRows().filter(t => t.path === row.path), rows => GitFileGroupComponent.askOf(row.path, rows, null));
+    return this.askDiscardAsync(() => this.currentRows().filter(t => t.path === row.path && t.pathBytes === row.pathBytes), rows => GitFileGroupComponent.askOf(row.path, rows, null));
   }
 
   // A folder's discard counts and resolves like Discard all: without submodules, and based on the status the dialog counted from.
@@ -267,7 +272,11 @@ export class GitFileGroupComponent {
   }
 
   private static askOf(path: string, rows: readonly GitFileRow[], files: number | null): IGitDiscardAsk {
-    return { paths: rows.map(t => t.path), path, untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, newFiles: 0, formats: [] };
+    return { paths: rows.map(t => t.path), path, inexact: GitFileGroupComponent.inexactOf(rows), untracked: rows.every(t => t.tone === GitFileTone.Untracked), files, newFiles: 0, formats: [] };
+  }
+
+  private static inexactOf(rows: readonly GitFileRow[]): string | null {
+    return rows.find(t => !t.isExact)?.path ?? null;
   }
 
   // The group's rows as the status reads now: a dialog asks again right after a read, before the group's input catches up.

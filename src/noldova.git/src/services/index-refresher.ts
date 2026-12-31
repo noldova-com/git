@@ -71,7 +71,7 @@ export class IndexRefresher {
       const result = await this.runner.statusLanes.runAsync(folders.top, true, signal, stop => this.runner.runAsync(
         ProgramRun.readGit(IndexRefresher.ARGUMENTS.withSettings([...filters, ...off]), folders.top, IndexRefresher.LIMITS, stop).withIndex(file)));
       if (!Resources.refreshIndexExitCodes.includes(result.exit.code))
-        throw new GitFailedException(Resources.refreshIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+        throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
       signal.throwIfAborted();
       isSaved = true;
       await this.runner.indexCopies.saveAsync(folders.gitFolder, new IndexCopy(file, mark));

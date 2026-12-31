@@ -57,6 +57,17 @@ describe("GitStatusMoves", () => {
     expect([staged.fingerprint, staged.branch]).toEqual(["f7", "work"]);
   });
 
+  it("moves exactly the files picked by their bytes, though others read the same", () => {
+    const odd = (bytes: string | undefined, index: FileState, worktree: FileState): StatusEntry =>
+      new StatusEntry("a\ufffd", bytes, null, undefined, index, worktree, null, null, null, null);
+    const status = (index: FileState, worktree: FileState): GitStatus => GitFixtures.status([odd("Yf8=", index, worktree), odd("Yf4=", index, worktree), odd(undefined, index, worktree)]);
+    const movedOf = (moved: GitStatus, state: FileState): readonly unknown[] => moved.entries.filter(t => t.index === state).map(t => t.pathBytes ?? "");
+    const pick = [["a\ufffd", "a\ufffd"], ["Yf4=", ""]] as const;
+
+    expect(movedOf(GitStatusMoves.staged(status(FileState.Unmodified, FileState.Modified), ...pick), FileState.Modified)).toEqual(["Yf4=", ""]);
+    expect(movedOf(GitStatusMoves.unstaged(status(FileState.Modified, FileState.Unmodified), ...pick), FileState.Unmodified)).toEqual(["Yf4=", ""]);
+  });
+
   it("moves how a file's executable bit changed with the change", () => {
     const run = (index: FileState, worktree: FileState): GitStatus => GitFixtures.status([new StatusEntry("run.sh", undefined, null, undefined, index, worktree, null, null,
       counts, counts, undefined, index === FileState.Modified ? true : null, worktree === FileState.Modified ? true : null)]);

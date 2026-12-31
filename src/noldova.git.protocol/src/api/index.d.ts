@@ -3048,6 +3048,14 @@ export declare class GitPathsParams {
   public readonly progress: string | null;
 
   /**
+   * For each path, the bytes in base64 the status gives in {@link StatusEntry.pathBytes}, or an empty text for a path that is UTF-8. Each path then names
+   * exactly that file of the status, never a folder, also where another file's path has the same text; the call fails as `Stale` when the status has no such
+   * file. `null` when the paths are only texts: one that more than one changed file or folder is shown as is refused then. Its JSON form leaves the field out
+   * when `null`.
+   */
+  public readonly pathBytes: readonly string[] | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param paths The paths; 1 to 20000, each relative to the folder, or none with `all`.
@@ -3055,15 +3063,17 @@ export declare class GitPathsParams {
    * @param all Whether the call takes every change of its kind; false by default.
    * @param progress The progress id, or `null`, the default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param pathBytes Each path's bytes in base64, or an empty text for a path that is UTF-8; `null`, the default, when the paths are only texts.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
-   * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, the fingerprint is empty, or the progress id is empty or not one line.
+   * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, the fingerprint is empty, the progress id is empty or not one line,
+   * or there isn't one text of bytes for each path or one isn't base64.
    * @example
    * ```ts
    * import { GitPathsParams } from "@noldova/git.protocol";
    * export const params: GitPathsParams = new GitPathsParams("/home/a/repo", ["src/a.ts"], "4f2a");
    * ```
    */
-  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, progress?: string | null, reader?: JsonReader);
+  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, progress?: string | null, reader?: JsonReader, pathBytes?: readonly string[] | null);
 
   /**
    * Reads the parameters from their JSON form.
