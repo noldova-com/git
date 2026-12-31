@@ -20,7 +20,7 @@ import { HostItem } from "./host-item.ts";
 
 export class BranchPullRequest {
   private static readonly FIELDS: readonly string[] = [Resources.pullRequestField, Resources.checksField, Resources.reviewDecisionField, Resources.approvalsField,
-    Resources.mergeStateField];
+    Resources.mergeStateField, Resources.reviewsAskedField];
   private static readonly DECISIONS: readonly ReviewDecision[] = Object.values(ReviewDecision);
   private static readonly MERGE_STATES: readonly PullRequestMergeState[] = Object.values(PullRequestMergeState);
   private static readonly WORST_FIRST: readonly CheckState[] = [CheckState.Failed, CheckState.Running, CheckState.Queued, CheckState.Succeeded,
@@ -31,10 +31,11 @@ export class BranchPullRequest {
   public readonly reviewDecision: ReviewDecision | null;
   public readonly approvals: number | null;
   public readonly mergeState: PullRequestMergeState | null;
+  public readonly reviewsAsked: number | null;
 
   public constructor(pullRequest: HostItem | null, checks: readonly HostCheck[],
     reviewDecision: ReviewDecision | null = Object.isNull(pullRequest) ? null : ReviewDecision.Waiting, approvals: number | null = null, reader?: JsonReader,
-    mergeState: PullRequestMergeState | null = null) {
+    mergeState: PullRequestMergeState | null = null, reviewsAsked: number | null = null) {
     if (!Object.isNull(pullRequest) && pullRequest.kind !== ReferenceKind.PullRequest)
       FieldCheck.fail(Resources.pullRequestField, Resources.pullRequestExpected, reader);
     if (Object.isNull(pullRequest) && checks.length > 0)
@@ -45,6 +46,10 @@ export class BranchPullRequest {
       FieldCheck.fail(Resources.approvalsField, Resources.approvalsExpected, reader);
     if (Object.isNull(pullRequest) && !Object.isNull(mergeState))
       FieldCheck.fail(Resources.mergeStateField, Resources.mergeStateExpected, reader);
+    if (Object.isNull(pullRequest) && !Object.isNull(reviewsAsked))
+      FieldCheck.fail(Resources.reviewsAskedField, Resources.reviewsAskedExpected, reader);
+    if (!Object.isNull(reviewsAsked))
+      FieldCheck.requireCount(reviewsAsked, Resources.reviewsAskedField, reader);
     if (!Object.isNull(approvals))
       FieldCheck.requireCount(approvals, Resources.approvalsField, reader);
 
@@ -53,6 +58,7 @@ export class BranchPullRequest {
     this.reviewDecision = reviewDecision;
     this.approvals = approvals;
     this.mergeState = mergeState;
+    this.reviewsAsked = reviewsAsked;
   }
 
   public get checksState(): CheckState | null {
@@ -70,7 +76,8 @@ export class BranchPullRequest {
         : Object.isNull(pullRequest) ? null : ReviewDecision.Waiting,
       reader.hasField(Resources.approvalsField) ? reader.readNullableInteger(Resources.approvalsField) : null,
       reader,
-      reader.hasField(Resources.mergeStateField) ? FieldCheck.readNullableMember(reader, Resources.mergeStateField, BranchPullRequest.MERGE_STATES) : null);
+      reader.hasField(Resources.mergeStateField) ? FieldCheck.readNullableMember(reader, Resources.mergeStateField, BranchPullRequest.MERGE_STATES) : null,
+      reader.hasField(Resources.reviewsAskedField) ? reader.readNullableInteger(Resources.reviewsAskedField) : null);
   }
 
   public toJson(): JsonObject {
@@ -79,7 +86,8 @@ export class BranchPullRequest {
       [Resources.checksField]: this.checks.map(t => t.toJson()),
       [Resources.reviewDecisionField]: this.reviewDecision,
       [Resources.approvalsField]: this.approvals,
-      [Resources.mergeStateField]: this.mergeState
+      [Resources.mergeStateField]: this.mergeState,
+      [Resources.reviewsAskedField]: this.reviewsAsked
     };
   }
 }

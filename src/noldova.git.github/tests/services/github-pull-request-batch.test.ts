@@ -121,6 +121,15 @@ describe("GitHubPullRequestBatch", () => {
     assert.deepEqual([entries.map(t => t.answer?.mergeState), rig.github.requests.length], [pulls.map(([state]) => state), 1]);
   });
 
+  it("counts the reviews still asked for beside whether it can be merged, and leaves out a count GitHub doesn't give", async () => {
+    const rig = new Rig();
+    rig.github.answer(Graph.answer(Graph.pull(1, { reviewRequests: { totalCount: 2 } }), Graph.pull(2), Graph.pull(3, { reviewRequests: null })));
+
+    const entries = await rig.referencesAsync(Graph.reference(1), Graph.reference(2), Graph.reference(3));
+
+    assert.deepEqual(entries.map(t => [t.answer?.mergeState, t.answer?.reviewsAsked]), [["Ready", 2], ["Ready", 0], ["Ready", null]]);
+  });
+
   it("reads every check run, the ones past the first 100 by the head commit a page at a time, and only for the pull requests that have more", async () => {
     const rig = new Rig();
     const page = "https://github.com/octocat/hello-world/actions/runs/1";

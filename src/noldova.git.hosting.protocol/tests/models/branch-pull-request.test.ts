@@ -113,6 +113,23 @@ describe("BranchPullRequest", () => {
     assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], mergeState: "Clean" }), { name: "JsonException", path: "$.mergeState" });
   });
 
+  it("carries how many reviews are asked for, none by default, and reads an answer without them as none", () => {
+    const asked: BranchPullRequest = new BranchPullRequest(pullRequest, [build], ReviewDecision.Waiting, null, undefined, null, 2);
+    const { reviewsAsked: unsaid, ...older } = new BranchPullRequest(pullRequest, [build]).toJson();
+
+    assert.deepEqual([asked.reviewsAsked, BranchPullRequest.fromJson(asked.toJson()).reviewsAsked, unsaid, BranchPullRequest.fromJson(older).reviewsAsked,
+      BranchPullRequest.fromJson({ ...older, reviewsAsked: 0 }).reviewsAsked], [2, 2, null, null, 0]);
+  });
+
+  it("refuses reviews asked for without a pull request or below zero, naming them", () => {
+    assert.throws(() => new BranchPullRequest(null, [], null, null, undefined, null, 1), { name: "HostingArgumentException", parameterName: "reviewsAsked",
+      message: "The argument reviewsAsked is invalid: expected no reviews asked for, since there is no pull request." });
+    assert.throws(() => BranchPullRequest.fromJson({ pullRequest: null, checks: [], reviewsAsked: 0 }), { name: "HostingFieldException", field: "$.reviewsAsked" });
+    assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], reviewsAsked: -1 }),
+      { name: "HostingFieldException", field: "$.reviewsAsked" });
+    assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], reviewsAsked: 1.5 }), { name: "JsonException", path: "$.reviewsAsked" });
+  });
+
   it("refuses a review decision it doesn't know, naming its path", () => {
     assert.throws(() => BranchPullRequest.fromJson({ pullRequest: pullRequest.toJson(), checks: [], reviewDecision: "Dismissed" }),
       { name: "JsonException", path: "$.reviewDecision" });

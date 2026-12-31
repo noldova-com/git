@@ -459,7 +459,7 @@ export class Resources {
   public static readonly graphItemFragments: string = `fragment ReadIssue on Issue { title url ${Resources.graphIssueStateField}: state stateReason createdAt closedAt `
     + `author { __typename login url } comments { totalCount } } fragment ReadPull on PullRequest { ${Resources.graphPullRequestFields} }`;
   public static readonly graphPullRequestFragment: string = `fragment Read on PullRequest { number ${Resources.graphPullRequestFields} `
-    + "mergeable mergeStateStatus isMergeQueueEnabled "
+    + "mergeable mergeStateStatus isMergeQueueEnabled reviewRequests { totalCount } "
     + "latestOpinionatedReviews(first: 100) { nodes { state authorAssociation author { login } } } "
     + `commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { ${Resources.graphContextsSelection} } } } } } }`;
   public static readonly graphRepositoryField: string = "repository";
@@ -500,6 +500,7 @@ export class Resources {
   public static readonly graphOwnField: string = "viewerDidAuthor";
   public static readonly graphViewerField: string = "viewer";
   public static readonly graphQueueField: string = "isMergeQueueEnabled";
+  public static readonly graphReviewRequestsField: string = "reviewRequests";
   public static readonly graphMergeableField: string = "mergeable";
   public static readonly graphMergeStateField: string = "mergeStateStatus";
   public static readonly graphDecisionField: string = "reviewDecision";

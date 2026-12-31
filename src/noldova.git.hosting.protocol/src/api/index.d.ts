@@ -2570,6 +2570,12 @@ export declare class BranchPullRequest {
   public readonly mergeState: PullRequestMergeState | null;
 
   /**
+   * How many reviews are still asked for, each person and each team counted once, or null when there is no pull request or the read doesn't say, as
+   * only `git-github.readPullRequestBatch` does. The host may let the pull request be merged without them.
+   */
+  public readonly reviewsAsked: number | null;
+
+  /**
    * Makes an answer from its parts.
    *
    * @param pullRequest The pull request, an item of the kind `PullRequest`, or null.
@@ -2578,11 +2584,13 @@ export declare class BranchPullRequest {
    * @param approvals How many reviewers approve, a whole number, zero or more, only with a pull request; null, by default, when the host doesn't count them.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param mergeState Whether the signed-in account can merge it, only with a pull request; null, by default, when the read doesn't say.
-   * @throws {HostingArgumentException} Without a reader, when the item isn't a pull request, there are checks, approvals or a merge state with no
-   * pull request, the approvals are below zero, or the review decision is null for a pull request or set without one, naming the field as the
-   * parameter, `pullRequest`, `checks`, `approvals`, `mergeState` or `reviewDecision`.
-   * @throws {HostingFieldException} With a reader, when the item isn't a pull request, there are checks, approvals or a merge state with no pull
-   * request, the approvals are below zero, or the review decision is null for a pull request or set without one, naming the field by its path, such as `$.checks`.
+   * @param reviewsAsked How many reviews are still asked for, a whole number, zero or more, only with a pull request; null, by default, when the read
+   * doesn't say.
+   * @throws {HostingArgumentException} Without a reader, when the item isn't a pull request, there are checks, approvals, a merge state or
+   * reviews asked for with no pull request, a count is below zero, or the review decision is null for a pull request or set without one, naming the
+   * field as the parameter, `pullRequest`, `checks`, `approvals`, `mergeState`, `reviewsAsked` or `reviewDecision`.
+   * @throws {HostingFieldException} With a reader, when the item isn't a pull request, there are checks, approvals, a merge state or reviews
+   * asked for with no pull request, a count is below zero, or the review decision is null for a pull request or set without one, naming the field by its path, such as `$.checks`.
    * @example
    * ```ts
    * import { BranchPullRequest } from "@noldova/git.hosting.protocol";
@@ -2591,7 +2599,7 @@ export declare class BranchPullRequest {
    * ```
    */
   public constructor(pullRequest: HostItem | null, checks: readonly HostCheck[], reviewDecision?: ReviewDecision | null, approvals?: number | null,
-    reader?: JsonReader, mergeState?: PullRequestMergeState | null);
+    reader?: JsonReader, mergeState?: PullRequestMergeState | null, reviewsAsked?: number | null);
 
   /**
    * The worst state among the checks, in the order `Failed`, `Running`, `Queued`, `Succeeded` and `Neutral`, or null when there are no checks.
@@ -2611,14 +2619,14 @@ export declare class BranchPullRequest {
    * Reads an answer from its JSON.
    *
    * @param value The JSON, with the fields `toJson` writes; without `reviewDecision`, as an older module answers, a pull request's review reads as
-   * `Waiting`, and without `approvals` or `mergeState` they read as null.
+   * `Waiting`, and without `approvals`, `mergeState` or `reviewsAsked` they read as null.
    * @param path The JSON's path, `$` by default.
    * @returns The answer.
    * @throws {JsonException} When the value isn't an object, a field is missing or of the wrong type, the review decision isn't one of
    * `ReviewDecision`'s, or the merge state isn't one of `PullRequestMergeState`'s; it comes from `@noldova/context.json`.
    * @throws {HostingFieldException} When the value holds an unknown field, a field is out of its range, the item isn't a pull request,
-   * there are checks, approvals or a merge state with no pull request, the approvals are below zero, or the review decision is null for a pull
-   * request or set without one.
+   * there are checks, approvals, a merge state or reviews asked for with no pull request, a count is below zero, or the review decision is null for
+   * a pull request or set without one.
    * @example
    * ```ts
    * import { BranchPullRequest } from "@noldova/git.hosting.protocol";
@@ -2630,7 +2638,7 @@ export declare class BranchPullRequest {
 
   /**
    * Writes the answer as JSON: `pullRequest`, null when there is none, `checks`, `reviewDecision`, null without a pull request, `approvals`,
-   * null when not counted, and `mergeState`, null when the read doesn't say.
+   * null when not counted, and `mergeState` and `reviewsAsked`, null when the read doesn't say.
    *
    * @returns The JSON.
    * @example

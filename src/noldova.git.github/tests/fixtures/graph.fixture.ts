@@ -44,7 +44,7 @@ export class Graph {
       state: "OPEN",
       isDraft: false, createdAt: Graph.created, closedAt: null, mergedAt: null, additions: 10, deletions: 3, changedFiles: 2, baseRefName: "main",
       headRefName: "fix-bug", headRefOid: Graph.head, author: Graph.octocat, comments: { totalCount: 1 }, latestOpinionatedReviews: { nodes: [] },
-      mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isMergeQueueEnabled: false,
+      mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isMergeQueueEnabled: false, reviewRequests: { totalCount: 0 },
       commits: { nodes: [{ commit }] }, ...extra } };
   }
 
@@ -55,7 +55,7 @@ export class Graph {
   }
 
   public static answered(number: number, checks: readonly HostCheck[] = []): HostPullRequestBatchEntry {
-    return HostPullRequestBatchEntry.answered(new BranchPullRequest(Graph.item(number), checks, undefined, null, undefined, PullRequestMergeState.Ready));
+    return HostPullRequestBatchEntry.answered(new BranchPullRequest(Graph.item(number), checks, undefined, null, undefined, PullRequestMergeState.Ready, 0));
   }
 
   public static failed(failure: PullRequestReadFailure, until: number | null = null): HostPullRequestBatchEntry {

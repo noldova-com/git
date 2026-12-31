@@ -18,7 +18,7 @@ describe("The hosting protocol's Resources", () => {
     assert.deepEqual([
       Resources.unknownField, Resources.nonBlankTextExpected, Resources.httpsAddressExpected, Resources.positiveExpected, Resources.countExpected,
       Resources.nameExpected, Resources.pathExpected, Resources.commitExpected, Resources.pullRequestStateExpected, Resources.issueStateExpected,
-      Resources.changesExpected, Resources.pullRequestExpected, Resources.checksExpected, Resources.reviewDecisionExpected, Resources.mergeStateExpected,
+      Resources.changesExpected, Resources.pullRequestExpected, Resources.checksExpected, Resources.reviewDecisionExpected, Resources.mergeStateExpected, Resources.reviewsAskedExpected,
       Resources.otherBranchExpected, Resources.avatarExpected,
       Resources.closedAtExpected, Resources.deviceCodeExpected, Resources.accountExpected, Resources.failureExpected, Resources.eachOnceExpected,
       Resources.voteExpected, Resources.finishedAtExpected, Resources.colorExpected, Resources.parentExpected,
@@ -29,7 +29,8 @@ describe("The hosting protocol's Resources", () => {
       "names of letters, digits, '.', '_', '-' and percent escapes such as '%20' but not of '/' or '\\' joined by '/', none of them '.' or '..', '%2e' counting as a dot", "a full commit hash, 40 or 64 lowercase hexadecimal digits",
       "Open, Draft, Merged or Closed, the states of a pull request", "Open, ClosedDone or ClosedNotPlanned, the states of an issue",
       "changes exactly for a pull request", "a pull request", "no checks, since there is no pull request",
-      "a review decision exactly for a pull request", "no merge state, since there is no pull request", "a branch other than the head branch",
+      "a review decision exactly for a pull request", "no merge state, since there is no pull request",
+      "no reviews asked for, since there is no pull request", "a branch other than the head branch",
       "a PNG, JPEG, GIF or WebP image of at most 64 KiB as a base64 data address", "a time exactly when the item is merged or closed",
       "either a device code or an address to open in the browser, exactly while the sign-in waits for the person", "an account exactly while signed in", "null, since only a sign-out has a failure",
       "each capability at most once", "a number from -1 to 1", "a finish time exactly when the build has finished, no earlier than its start",
@@ -47,7 +48,7 @@ describe("The hosting protocol's Resources", () => {
       Resources.repositoryField, Resources.numberField, Resources.referenceField, Resources.kindField, Resources.titleField, Resources.urlField,
       Resources.authorField, Resources.createdAtField, Resources.closedAtField, Resources.commentsField, Resources.changesField, Resources.additionsField,
       Resources.deletionsField, Resources.changedFilesField, Resources.headBranchField, Resources.baseBranchField, Resources.headCommitField,
-      Resources.pathField, Resources.branchField, Resources.emailField, Resources.commitField, Resources.pullRequestField, Resources.checksField, Resources.reviewDecisionField, Resources.mergeStateField, Resources.bodyField,
+      Resources.pathField, Resources.branchField, Resources.emailField, Resources.commitField, Resources.pullRequestField, Resources.checksField, Resources.reviewDecisionField, Resources.mergeStateField, Resources.reviewsAskedField, Resources.bodyField,
       Resources.isDraftField, Resources.capabilitiesField, Resources.personField, Resources.voteField, Resources.voteLabelField, Resources.isRequiredField,
       Resources.isBlockingField, Resources.startedAtField, Resources.finishedAtField, Resources.itemField, Resources.reviewersField, Resources.policiesField,
       Resources.buildsField, Resources.isAutoCompleteField, Resources.colorField, Resources.iconField, Resources.organizationField, Resources.projectField,
@@ -56,7 +57,7 @@ describe("The hosting protocol's Resources", () => {
     ], [
       "state", "deviceCode", "account", "failure", "userCode", "verificationUri", "expiresAt", "login", "name", "avatar", "scopes", "host", "owner",
       "repository", "number", "reference", "kind", "title", "url", "author", "createdAt", "closedAt", "comments", "changes", "additions", "deletions",
-      "changedFiles", "headBranch", "baseBranch", "headCommit", "path", "branch", "email", "commit", "pullRequest", "checks", "reviewDecision", "mergeState", "body", "isDraft",
+      "changedFiles", "headBranch", "baseBranch", "headCommit", "path", "branch", "email", "commit", "pullRequest", "checks", "reviewDecision", "mergeState", "reviewsAsked", "body", "isDraft",
       "capabilities", "person", "vote", "voteLabel", "isRequired", "isBlocking", "startedAt", "finishedAt", "item", "reviewers", "policies", "builds",
       "isAutoComplete", "color", "icon", "organization", "project", "id", "type", "category", "assignee", "iteration", "area", "parent"
     ]);

@@ -22,6 +22,7 @@ export class BatchRead {
   private pullRequest: HostItem | null = null;
   private decision: ReviewDecision | null = null;
   private mergeState: PullRequestMergeState | null = null;
+  private reviewsAsked: number | null = null;
   private entry: HostPullRequestBatchEntry | null = null;
   private pages: number = 0;
 
@@ -38,7 +39,8 @@ export class BatchRead {
   }
 
   public get answer(): HostPullRequestBatchEntry {
-    return this.entry ?? HostPullRequestBatchEntry.answered(new BranchPullRequest(this.pullRequest, this.checks, this.decision, null, undefined, this.mergeState));
+    return this.entry ?? HostPullRequestBatchEntry.answered(new BranchPullRequest(this.pullRequest, this.checks, this.decision, null, undefined, this.mergeState,
+      this.reviewsAsked));
   }
 
   public get isPending(): boolean {
@@ -72,6 +74,7 @@ export class BatchRead {
     this.pullRequest = GraphItem.pullRequestOf(this.repository.referenceOf(pull.readInteger(Resources.numberField)), pull);
     this.decision = BatchRead.decisionOf(pull);
     this.mergeState = GraphMerge.stateOf(repository, pull);
+    this.reviewsAsked = pull.readNullableObject(Resources.graphReviewRequestsField)?.readInteger(Resources.graphTotalCountField) ?? null;
     this.headCommit = pull.readString(Resources.graphHeadCommitField);
     for (const last of pull.readObject(Resources.commitsField).readObjectArray(Resources.graphNodesField))
       this.takeChecks(last.readObject(Resources.commitField));
