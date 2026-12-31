@@ -31,6 +31,7 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { IndexVersionsReader } from "../../src/services/index-versions.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
@@ -76,9 +77,10 @@ class DiscardRepository {
     return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote);
   }
 
-  // A status as git would have read it with the entries, with what the folder holds at each of their paths.
-  public static async markedAsync(top: string, status: GitStatus, entries: readonly StatusEntry[]): Promise<GitStatus> {
-    return (await StatusMarks.readAsync(top, entries)).keepFor(DiscardRepository.withEntries(status, entries));
+  // A status as git would have read it with the entries, with what the folder and the index hold at each of their paths.
+  public static async markedAsync(runner: ProgramRunner, top: string, status: GitStatus, entries: readonly StatusEntry[]): Promise<GitStatus> {
+    const versions = await new IndexVersionsReader(runner).readAsync(top, entries.map(t => t.path));
+    return (await StatusMarks.readAsync(top, entries, versions)).keepFor(DiscardRepository.withEntries(status, entries));
   }
 
   public static refused(file: string): (error: unknown) => boolean {
@@ -246,7 +248,7 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["config", "core.ignorecase", "true"]);
     await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
     const { folders, status } = await git.readAsync();
-    const asGitNamesThem = await DiscardRepository.markedAsync(folders.top, status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
+    const asGitNamesThem = await DiscardRepository.markedAsync(runner, folders.top, status, [composed, "Readme.md"].map(t => new StatusEntry(t, undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)));
     const checkpoints = new FakeCheckpoints();
     const write = new DiscardWriter(runner, [composed, "Readme.md"], new CheckpointStore(() => checkpoints), unlogged);
 
@@ -267,7 +269,7 @@ describe("DiscardWriter", () => {
     await repository.runGitAsync(["config", "core.precomposeUnicode", "true"]);
     await repository.runGitAsync(["config", "--unset", "core.precomposeUnicode"]);
     const { folders, status } = await git.readAsync();
-    const deleted = await DiscardRepository.markedAsync(folders.top, status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
+    const deleted = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry(composed, undefined, null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null)]);
     const checkpoints = new FakeCheckpoints();
     const write = new DiscardWriter(runner, [composed], new CheckpointStore(() => checkpoints), unlogged);
 
@@ -431,9 +433,10 @@ describe("DiscardWriter", () => {
     await repository.writeAsync("a.txt", "edited\n");
     const { folders, status } = await git.readAsync();
     await repository.writeAsync("new.txt", "new\n");
-    const added = await DiscardRepository.markedAsync(folders.top, status, [new StatusEntry("new.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
+    const missing = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry("missing.txt", undefined, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null)]);
+    const added = await DiscardRepository.markedAsync(runner, folders.top, status, [new StatusEntry("new.txt", undefined, null, undefined, FileState.Untracked, FileState.Untracked, null, null, null, null)]);
 
-    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, status), DiscardRepository.failed("restore --worktree"));
+    await assert.rejects(new DiscardWriter(runner, ["missing.txt"], none, unlogged).runAsync(folders, missing), DiscardRepository.failed("restore --worktree"));
     await repository.runGitAsync(["config", "core.bare", "true"]);
     await assert.rejects(new DiscardWriter(runner, ["new.txt"], none, unlogged).runAsync(folders, added), DiscardRepository.failed("clean --force"));
   });

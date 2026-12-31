@@ -232,11 +232,9 @@ describe("StashWriter", () => {
 
       await assert.rejects(stashes.stashAsync(null, false), NoRoomException);
       const refused = [await stashes.statusAsync(), await stashes.stashListAsync()];
-      const entry = await stashes.stashAsync(null, true);
-      const stashed = await stashes.statusAsync();
-      await stashes.undoAsync(entry);
+      await stashes.stashAsync(null, true);
 
-      assert.deepEqual([refused, stashed, await readFile(path.join(repository.folder, "a.txt"), "utf8")], [[before, []], "", "work\n"]);
+      assert.deepEqual([refused, await stashes.statusAsync(), await repository.runGitAsync(["show", "refs/stash^3:a.txt"])], [[before, []], "", "work\n"]);
     });
 
   test("refuses to stash a file removed from the index while an ignored file stands at its path", async () => {
@@ -249,12 +247,18 @@ describe("StashWriter", () => {
     assert.deepEqual([await readFile(path.join(repository.folder, "a.txt"), "utf8"), await stashes.stashListAsync()], ["work\n", []]);
   });
 
-  test("stashes a rename that only changes the name's case, whose old path finds the same file where case is ignored", async () => {
+  test("refuses to stash a rename that only changes the name's case where case is ignored, since git would save it and then stop, and stashes it elsewhere", async () => {
+    const ignoresCase = await access(path.join(repository.folder, "A.TXT")).then(() => true, () => false);
     await repository.runGitAsync(["mv", "a.txt", "A.txt"]);
+    const before = await stashes.statusAsync();
 
-    await stashes.stashAsync(null, false);
+    const stash = stashes.stashAsync(null, false);
+    if (ignoresCase)
+      await assert.rejects(stash, { message: "a.txt can't be put back while A.txt is in its place. Nothing was changed. Move A.txt somewhere else first." });
+    else
+      await stash;
 
-    assert.deepEqual([await stashes.statusAsync(), (await stashes.stashListAsync()).length], ["", 1]);
+    assert.deepEqual([await stashes.statusAsync(), (await stashes.stashListAsync()).length], ignoresCase ? [before, 0] : ["", 1]);
   });
 
   test.skipIf(process.platform !== "linux")("refuses to stash a staged rename while an ignored file is in the place of its old file, whose name isn't UTF-8, beside a new file whose name reads the same (on Linux, whose file system takes such names)", async () => {
