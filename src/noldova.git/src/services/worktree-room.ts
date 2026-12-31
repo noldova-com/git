@@ -73,13 +73,12 @@ export class WorktreeRoom {
     return null;
   }
 
+  // A folder that can't be listed, whatever the reason, may hold anything, so it stays in the way.
   private static async listAsync(folder: string): Promise<readonly Dirent[] | null> {
     try {
       return await readdir(folder, { withFileTypes: true });
-    } catch (error) {
-      if (FilePresence.isUnreadable(error))
-        return null;
-      throw error;
+    } catch {
+      return null;
     }
   }
 }
