@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.93
+
+- On Linux, where a file's name can be any bytes, Discard on a file whose name isn't UTF-8 could delete another file that has the shown name. Discard now refuses such a file, on its own, in a folder and in Discard all, and changes nothing. Stage and Unstage take it by its real name, where they failed before (#1097).
+- Stage and Unstage change only the chosen files, also where a file and a folder replaced each other, and refuse a choice that would push out a staged file that wasn't chosen. Of 2,500 files in a repository of 100,000, both take under a second, where they took up to 2.6 seconds. Unstaging a single file takes up to 26 ms longer (#1097).
+- A path given as text, as by an agent's tool, is refused before anything is written when more than one changed file or folder is shown that way, or when Stage or Unstage can take nothing from it, such as an ignored or unchanged file (#1097).
+- The command log shows `git update-index` for Stage and Unstage, in place of `git add` and `git restore` (#1097).
+- `GitPathsParams` in `@noldova/git.protocol` has the new optional `pathBytes`, last in its constructor, which names each file by its bytes (#1097).
+- In a diff and in a conflict's editor, a double click selects a word and a triple click a line (#1103).
+- The window parts use `@noldova/ui.components.angular` 0.0.146 and the code editor's packages 0.0.25 (#1101, #1103).
+
 ## 0.0.92
 
 - A file of which Git finds that only the line endings, the byte order mark or the executable bit changed now says which in its row, in place of its line counts, and in its diff. A byte order mark is looked for in up to 1,000 files at a time. From five such files in Changes on, one line above them says how many there are, with Restore, which asks first, and Stage. Staged files don't count for it, nor do files whose name isn't UTF-8 or is shown the same as such a name (#1085).
