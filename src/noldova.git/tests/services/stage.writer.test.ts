@@ -275,6 +275,7 @@ describe("StageWriter", () => {
   });
 
   test("stages a conflicted file as it stands, a file behind a link that took its folder's place, and a repository inside this one", async () => {
+    await mkdir(path.join(repository.folder, "dir"));
     await repository.writeAsync("dir/f.txt", "one\n");
     await repository.runGitAsync(["add", "--all"]);
     await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);

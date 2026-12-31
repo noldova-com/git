@@ -82,8 +82,8 @@ describe("GitWriteTool", () => {
       assert.deepEqual(answerer.requests, []);
     });
 
-  for (const [tool, isStaged] of [["git_stage", false], ["git_unstage", true]] as const)
-    it(`refuses with ${tool} a file that a folder replaced while a change in the folder isn't named too, and then takes both`, async () => {
+  for (const [tool, isStaged, alone] of [["git_stage", false, "a.txt/new.txt"], ["git_unstage", true, "a.txt"]] as const)
+    it(`refuses with ${tool} ${alone}, which needs the other one's place, while a file and a folder replaced each other, and then takes both`, async () => {
       await rm(path.join(repository.folder, "a.txt"));
       await mkdir(path.join(repository.folder, "a.txt"));
       await repository.writeAsync("a.txt/new.txt", "new\n");
@@ -92,7 +92,7 @@ describe("GitWriteTool", () => {
       const indexAsync = async (): Promise<string> => await repository.runGitAsync(["ls-files", "--stage"]);
       const before = await indexAsync();
 
-      const refused = await callAsync(tool, { paths: ["a.txt"] });
+      const refused = await callAsync(tool, { paths: [alone] });
       const kept = await indexAsync();
       const taken = await callAsync(tool, { paths: ["a.txt", "a.txt/new.txt"] });
 

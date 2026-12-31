@@ -192,7 +192,7 @@ describe("UnstageWriter", () => {
     assert.equal(await stagedAsync(), "A  late.txt\n");
   });
 
-  test("fails with git's output when git can't read what is staged, and as unreadable when it is more than the module reads, changing nothing", async () => {
+  test("fails with git's output when git can't read or change what is staged, and as unreadable when it is more than the module reads, changing nothing", async () => {
     await repository.writeAsync("a.txt", "changed\n");
     await repository.runGitAsync(["add", "a.txt"]);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
@@ -202,19 +202,12 @@ describe("UnstageWriter", () => {
     await assert.rejects(new UnstageWriter(scripted, hooks, ["a.txt"]).runAsync(...read), (error: unknown) => error instanceof UnreadableOutputException
       && error.message === "git diff-index printed a list of staged changes that the module can't read.");
     scripted.truncating = null;
-    await writeFile(path.join(repository.gitFolder, "HEAD"), "ref: refs/heads/none\n");
+    scripted.failing = "diff-index";
     await assert.rejects(new UnstageWriter(scripted, hooks, ["a.txt"]).runAsync(...read), unavailable("diff-index"));
+    scripted.failing = "--index-info";
+    await assert.rejects(new UnstageWriter(scripted, hooks, ["a.txt"]).runAsync(...read), unavailable("update-index"));
 
     assert.equal(await repository.runGitAsync(["show", ":a.txt"]), "changed\n");
-  });
-
-  test("fails with git's output while another git holds the index", async () => {
-    await repository.writeAsync("a.txt", "changed\n");
-    await repository.runGitAsync(["add", "a.txt"]);
-    const read = await readAsync();
-    await writeFile(path.join(repository.gitFolder, "index.lock"), "");
-
-    await assert.rejects(new UnstageWriter(runner, hooks, ["a.txt"]).runAsync(...read), unavailable("update-index"));
   });
 
   test("puts a conflicted file back to HEAD's, and leaves the index as it is for a file with nothing staged", async () => {

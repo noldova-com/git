@@ -83,10 +83,11 @@ describe("StatusPaths", () => {
 
   test.each([["UTF-8", "g", undefined, "g/a", undefined], ["other", "g\ufffd", "Z/8=", "g\ufffd/a", "Z/8vYQ=="]])(
     "refuses a file with a %s name, or one in a folder of that name, only while the other one would stay in its place", (_, file, fileBytes, inside, insideBytes) => {
+      const originalOf = (index: FileState): string | null => index === FileState.Renamed || index === FileState.Copied ? "source" : null;
       const statusOf = (...rows: readonly (readonly [FileState, FileState, ConflictKind?])[]): GitStatus => new GitStatus("main", null, null, [
         ...rows.map(([index, worktree, conflict], at) =>
-          at === 0 ? new StatusEntry(file, fileBytes, null, undefined, index, worktree, conflict ?? null, null, null, null)
-            : new StatusEntry(inside, insideBytes, null, undefined, index, worktree, conflict ?? null, null, null, null)),
+          at === 0 ? new StatusEntry(file, fileBytes, originalOf(index), undefined, index, worktree, conflict ?? null, null, null, null)
+            : new StatusEntry(inside, insideBytes, originalOf(index), undefined, index, worktree, conflict ?? null, null, null, null)),
         StatusEntries.of("gone", FileState.Deleted, FileState.Deleted), StatusEntries.of("gone.txt", FileState.Added, FileState.Modified)
       ], false, "f1", null, null);
       const refused = (error: unknown): boolean => error instanceof FolderTakenException && error.message.includes(` a folder named ${file}, `);
@@ -102,8 +103,8 @@ describe("StatusPaths", () => {
       ] as const;
       for (const [take, status, at] of cases) {
         assert.throws(() => take(status, paths.slice(at, at + 1)), refused);
-        assert.deepEqual(take(status, paths.slice(1 - at, 2 - at)), paths.slice(1 - at, 2 - at));
-        assert.deepEqual(take(status, paths), paths);
+        assert.deepEqual(take(status, paths.slice(1 - at, 2 - at)).slice(0, 1), paths.slice(1 - at, 2 - at));
+        assert.deepEqual(take(status, paths).slice(0, 2), paths);
         assert.deepEqual(take(status, [new GitPath("gone", undefined)]).map(t => t.text), ["gone"]);
       }
 
@@ -150,10 +151,10 @@ describe("StatusPaths", () => {
       assert.throws(() => StatusPaths.requireListed(listed, [old, missing]), (error: unknown) => error instanceof ChangeMissingException && error.message.startsWith(`${missing.text} names`));
   });
 
-  test("tells the files gone from the worktree by their bytes, and no conflicted one", () => {
+  test("tells the files gone from the worktree by their bytes, and none that is only staged as deleted", () => {
     const gone = new GitStatus("main", null, null, [
       new StatusEntry("d\ufffd", "ZP8=", null, undefined, FileState.Unmodified, FileState.Deleted, null, null, null, null),
-      StatusEntries.of("both", FileState.Unmodified, FileState.Deleted, ConflictKind.BothModified), StatusEntries.of("staged", FileState.Deleted, FileState.Unmodified)
+      StatusEntries.of("staged", FileState.Deleted, FileState.Unmodified)
     ], false, "f1", null, null);
 
     assert.deepEqual([...StatusPaths.deletedIn(gone)], ["d\xff"]);

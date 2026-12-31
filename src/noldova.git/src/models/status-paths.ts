@@ -54,7 +54,7 @@ export class StatusPaths {
       if (!selected.has(GitPath.keyOf(entry.originalPath, entry.originalPathBytes)))
         result.push(new GitPath(entry.originalPath, entry.originalPathBytes));
     }
-    return StatusPaths.alone(status, result, StatusPaths.isStaged, t => Object.isNull(t.conflict) && StatusPaths.ADDED.includes(t.index));
+    return StatusPaths.alone(status, result, StatusPaths.isStaged, t => StatusPaths.ADDED.includes(t.index));
   }
 
   // Refuses a path the status doesn't list, such as an ignored file, which git would stage by its exact path.
@@ -164,7 +164,7 @@ export class StatusPaths {
   }
 
   private static isDeleted(this: void, entry: StatusEntry): boolean {
-    return Object.isNull(entry.conflict) && entry.worktree === FileState.Deleted;
+    return entry.worktree === FileState.Deleted;
   }
 
   private static isChange(state: FileState): boolean {
