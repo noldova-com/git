@@ -103,14 +103,15 @@ describe("StatusPaths", () => {
       assert.deepEqual(bytesOf(["again"], false), [["again", undefined]]);
     });
 
-    test("unstages a rename's destination by its bytes with its source", () => {
+    test("unstages a rename's destination by its bytes with its source, also beside a file that has the name the source is shown with", () => {
       const moved = new GitStatus("main", null, null, [
         new StatusEntry("n\ufffd", "bv8=", "o\ufffd", "b/8=", FileState.Renamed, FileState.Unmodified, null, null, null, null),
-        new StatusEntry("m", undefined, "n\ufffd", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null)
+        new StatusEntry("m", undefined, "n\ufffd", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),
+        odd("o\ufffd", undefined, FileState.Added, FileState.Unmodified)
       ], false, "f1", null, null);
 
       assert.deepEqual(StatusPaths.toUnstage(moved, ["n\ufffd"], false).map(t => t.bytes), ["bv8=", "b/8="]);
-      assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => [t.text, t.bytes]), [["n\ufffd", "bv8="], ["m", undefined], ["o\ufffd", "b/8="], ["n\ufffd", undefined]]);
+      assert.deepEqual(StatusPaths.toUnstage(moved, [], true).map(t => [t.text, t.bytes]), [["n\ufffd", "bv8="], ["m", undefined], ["o\ufffd", undefined], ["o\ufffd", "b/8="], ["n\ufffd", undefined]]);
     });
   });
 });
