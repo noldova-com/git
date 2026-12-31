@@ -141,6 +141,12 @@ describe("GitConflictsComponent", () => {
       return Object.isNull(editor) ? [] : [editor.ours(), editor.theirs()];
     }
 
+    // The controls that take one conflict from a side: ours is side 0, theirs side 1.
+    public takes(side: number): readonly HTMLElement[] {
+      return [...this.element.querySelectorAll(".nol-merge-editor-pane")[side]?.querySelectorAll<HTMLElement>(".nol-code-editor-action") ?? []]
+        .filter(t => [...t.childNodes].some(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() === "Take"));
+    }
+
     // Types at the start of a line of the result, as a person who clicks there does.
     public typeAt(line: number, text: string): void {
       const result: HTMLElement = this.find(".nol-merge-editor-result");
@@ -751,25 +757,31 @@ describe("GitConflictsComponent", () => {
   it("keeps the text on the screen when the read after a refused choice fails, says why, and holds every choice until a read succeeds", async () => {
     const screen: Screen = Screen.render({ "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(), "git.resolveConflict": GitFixtures.failure(FailureCode.Stale) },
       GitFixtures.folder, ["git.conflict"]);
-    const choices = (): readonly boolean[] => [".take-ours", ".take-theirs", ".mark-resolved"].map(t => screen.find<HTMLButtonElement>(t).disabled);
-    await screen.held.answerAsync("git.conflict", marked.toJson());
-    await Wait.until(() => (screen.editor()?.unresolvedCount() ?? 0) > 0);
-    screen.editor()?.acceptAll(ConflictChoice.Theirs);
-    await Wait.until(() => !screen.find<HTMLButtonElement>(".mark-resolved").disabled);
+    const conflict: GitConflict = new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "ours 1\nkept\nours 2\n", "theirs 1\nkept\ntheirs 2\n", twice,
+      "main", "feature", null, null, false, false);
+    const choices = (): readonly unknown[] =>
+      [...[".take-ours", ".take-theirs"].map(t => screen.find<HTMLButtonElement>(t).disabled), screen.takes(0).length, screen.takes(1).length];
+    await screen.held.answerAsync("git.conflict", conflict.toJson());
+    await Wait.until(() => screen.takes(0).length === 2 && screen.takes(1).length === 2);
+    screen.takes(1)[0]?.click();
+    await Wait.until(() => screen.editor()?.unresolvedCount() === 1);
+    await screen.fixture.whenStable();
+    const [offered, chosen]: readonly unknown[] = [choices(), screen.editor()?.result()];
 
-    screen.find<HTMLButtonElement>(".mark-resolved").click();
+    screen.find<HTMLButtonElement>(".take-ours").click();
     await Wait.until(() => screen.requested("git.conflict").length === 2);
     await screen.held.answerAsync("git.conflict", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file."));
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".outdated")));
     const failed: readonly unknown[] = [screen.texts(".outdated > span"), screen.editor()?.result(), choices()];
     screen.find<HTMLButtonElement>(".read-again").click();
     await Wait.until(() => screen.requested("git.conflict").length === 3);
-    const reading: readonly boolean[] = choices();
-    await screen.held.answerAsync("git.conflict", marked.toJson());
+    const reading: readonly unknown[] = choices();
+    await screen.held.answerAsync("git.conflict", conflict.toJson());
     await screen.untilAsync(() => Object.isNull(screen.element.querySelector(".outdated")));
+    await Wait.until(() => screen.takes(0).length > 0);
 
-    expect(failed).toEqual([["Git couldn't read the file."], "theirs\n", [true, true, true]]);
-    expect([reading, choices().slice(0, 2)]).toEqual([[true, true, true], [false, false]]);
+    expect([failed, reading]).toEqual([[["Git couldn't read the file."], chosen, [true, true, 0, 0]], [true, true, 0, 0]]);
+    expect([choices(), screen.editor()?.result(), screen.find<HTMLButtonElement>(".mark-resolved").disabled]).toEqual([offered, chosen, true]);
   });
 
   it.each([
@@ -795,11 +807,9 @@ describe("GitConflictsComponent", () => {
       "git.conflict": new GitConflict("a.ts", ConflictKind.BothModified, OperationKind.Merge, "b\n", "same\nkept\nsame\n", "same\nkept\ntheirs\n",
         "same\nkept\n<<<<<<< main\nsame\n=======\ntheirs\n>>>>>>> feature\n", "main", "feature", null, null, false, false, true).toJson()
     });
-    const takes = (side: number): readonly HTMLElement[] => [...screen.element.querySelectorAll(".nol-merge-editor-pane")[side]?.querySelectorAll<HTMLElement>(".nol-code-editor-action") ?? []]
-      .filter(t => [...t.childNodes].some(n => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() === "Take"));
-    await Wait.until(() => takes(0).length === 1 && takes(1).length === 1);
+    await Wait.until(() => screen.takes(0).length === 1 && screen.takes(1).length === 1);
 
-    takes(0)[0]?.click();
+    screen.takes(0)[0]?.click();
     await Wait.until(() => screen.editor()?.unresolvedCount() === 0);
 
     expect(screen.editor()?.result()).toBe("same\nkept\nsame\n");

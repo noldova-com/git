@@ -85,7 +85,7 @@ LICENSE file in the root directory of this source tree.
           }
           @if (merges()) {
             <noldova-merge-editor #editor class="merge" [base]="conflict.base" [ours]="conflict.ours" [theirs]="conflict.theirs" [merged]="conflict.merged"
-              [oursLabel]="conflict.oursLabel" [theirsLabel]="conflict.theirsLabel" [readOnly]="state.busy()" [toolbar]="false" [panels]="true" [showBase]="showsBase()" [language]="language()"
+              [oursLabel]="conflict.oursLabel" [theirsLabel]="conflict.theirsLabel" [readOnly]="isHeld()" [toolbar]="false" [panels]="true" [showBase]="showsBase()" [language]="language()"
               (conflictsChange)="conflictStates.set($event.toArray()); conflictCount.set($event.count()); unresolved.set(editor.result() === null ? null : editor.unresolvedCount()); findMarker(editor.result())"
               (resultChange)="findMarker(editor.result())"
               (markersFailed)="unresolved.set(null)">
