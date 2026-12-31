@@ -46,6 +46,10 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
     this.patience = patience;
   }
 
+  public waitForSignInsAsync(signal: AbortSignal): Promise<void> {
+    return this.tokens.settledAsync(signal);
+  }
+
   public readAsync(host: string, path: string, kind: RepositoryEventKind, since: string | null, signal: AbortSignal): Promise<HostRepositoryEvents> {
     return this.askAsync(host, path, signal, HostRepositoryEvents.signedOut(), HostRepositoryEvents.unseen(), t => this.readSinceAsync(t, kind, since),
       t => GitHubRepositoryEvents.later(t, since), t => !t.isVisible);
