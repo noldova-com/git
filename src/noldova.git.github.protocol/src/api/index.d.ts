@@ -703,9 +703,10 @@ export interface IGitHubRepositoryEvents {
    *
    * A read asks GitHub at most 200 times, redirects and the choice of the account included.
    *
-   * For checks it reads the check runs of open pull requests, no commit statuses, in the order the pull requests were opened. With too many of them for one
-   * read, the next goes on with the others, so only the results within one answer are ordered by time: a later answer can hold an older one. A pull request
-   * whose checks GitHub doesn't answer in full waits until its turn comes again. Whether a person can write is asked of GitHub again for each answer that
+   * For checks it reads the check runs and the commit statuses of open pull requests, in the order the pull requests were opened; a result waits until all of
+   * them have ended, and a commit status that failed or broke is a failed check. With too many of them for one read, the next goes on with the others, so
+   * only the results within one answer are ordered by time: a later answer can hold an older one. A pull request whose checks GitHub doesn't answer in
+   * full, or that has more of them than about 1,000, waits until its turn comes again. Whether a person can write is asked of GitHub again for each answer that
    * holds events, and only when the signed-in account can write itself; otherwise `canWrite` is false. While GitHub's request limit is nearly used up, or
    * once it gets so during a read, the events wait for a later read, and a first read rejects with when to ask again.
    *

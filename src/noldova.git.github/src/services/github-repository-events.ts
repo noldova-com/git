@@ -19,11 +19,13 @@ import { GitHubRateLimitedException } from "../exceptions/github-rate-limited.ex
 import type { IGitHubEventTokens } from "../interfaces/i-github-event-tokens.ts";
 import type { AccountChoice } from "../models/account-choice.ts";
 import { CheckRunState } from "../models/check-run-state.ts";
+import { CommitStatusState } from "../models/commit-status-state.ts";
 import { EventActor } from "../models/event-actor.ts";
 import { EventMark } from "../models/event-mark.ts";
 import { FoundEvent } from "../models/found-event.ts";
 import { FoundEvents } from "../models/found-events.ts";
 import { GitHubRepository } from "../models/github-repository.ts";
+import { WholeList } from "../models/whole-list.ts";
 import { Resources } from "../resources.ts";
 import { EventBudget } from "./event-budget.ts";
 import { EventRequests } from "./event-requests.ts";
@@ -245,21 +247,33 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
 
   private async endedAsync(requests: EventRequests, number: number, pull: JsonReader): Promise<FoundEvent | null> {
     const commit: string = GitHubApi.read(() => pull.readObject(Resources.headField).readString(Resources.shaField));
-    const runs: Map<number, JsonReader> = new Map();
+    const runs: WholeList | null = await this.wholeAsync(requests, Resources.checkRunsField, Resources.eventPages, t => Resources.formatCheckRunsPath(commit, t));
+    if (Object.isNull(runs) || GitHubApi.read(() => runs.rows.map(CheckRunState.of)).some(t => GitHubRepositoryEvents.isWaiting(t)))
+      return null;
+    const statuses: WholeList | null = await this.wholeAsync(requests, Resources.statusesField, Resources.eventCheckPages - runs.pages,
+      t => Resources.formatCommitStatusPath(commit, t));
+    return Object.isNull(statuses) ? null : GitHubApi.read(() => GitHubRepositoryEvents.endedOf(number, commit, pull, runs.rows, statuses.rows));
+  }
+
+  // Every row of a commit's list, or null while GitHub doesn't give as many as it counts, or counts other ones on another page.
+  private async wholeAsync(requests: EventRequests, field: string, pages: number, pathOf: (page: number) => string): Promise<WholeList | null> {
+    const rows: Map<number, JsonReader> = new Map();
     let total: number | null = null;
-    for (let page: number = 1; page <= Resources.eventPages && (Object.isNull(total) || runs.size < total); page++) {
-      const answer: JsonReader | null = await requests.readAsync(Resources.formatCheckRunsPath(commit, page));
+    for (let page: number = 1; page <= pages; page++) {
+      const answer: JsonReader | null = await requests.readAsync(pathOf(page));
       if (Object.isNull(answer))
         return null;
       const count: number = GitHubApi.read(() => answer.readInteger(Resources.totalCountField));
-      const read: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(Resources.checkRunsField));
-      if (read.length === 0 || !Object.isNull(total) && total !== count)
+      const read: readonly JsonReader[] = GitHubApi.read(() => answer.readObjectArray(field));
+      if (read.length === 0 && count > 0 || !Object.isNull(total) && total !== count)
         return null;
       total = count;
-      for (const run of read)
-        runs.set(GitHubRepositoryEvents.idOf(run), run);
+      for (const row of read)
+        rows.set(GitHubRepositoryEvents.idOf(row), row);
+      if (rows.size >= count)
+        return rows.size === count ? new WholeList([...rows.values()], page) : null;
     }
-    return runs.size === total ? GitHubApi.read(() => GitHubRepositoryEvents.endedOf(number, commit, pull, [...runs.values()])) : null;
+    return null;
   }
 
   private async rowsAsync(requests: EventRequests, batch: readonly FoundEvent[], shown: JsonReader, accountId: number): Promise<readonly HostRepositoryEvent[] | null> {
@@ -350,7 +364,7 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
   }
 
   private static hasRoom(requests: EventRequests, news: readonly FoundEvent[]): boolean {
-    const group: number = Resources.listTurns * Resources.eventPages;
+    const group: number = Resources.listTurns * Resources.eventCheckPages;
     return requests.readsLeft >= 2 + group + news.length + Resources.listTurns;
   }
 
@@ -393,16 +407,21 @@ export class GitHubRepositoryEvents implements IGitHubRepositoryEvents {
       Resources.pullUrlPattern.test(url), Date.parse(comment.readString(Resources.createdAtField)), EventActor.userOf(comment), null, null);
   }
 
-  private static endedOf(number: number, commit: string, pull: JsonReader, runs: readonly JsonReader[]): FoundEvent | null {
-    const states: readonly CheckState[] = runs.map(CheckRunState.of);
+  private static endedOf(number: number, commit: string, pull: JsonReader, runs: readonly JsonReader[], statuses: readonly JsonReader[]): FoundEvent | null {
+    const states: readonly CheckState[] = [...runs.map(CheckRunState.of), ...statuses.map(CommitStatusState.of)];
     const isFailed: boolean = states.includes(CheckState.Failed);
-    if (states.some(t => t === CheckState.Queued || t === CheckState.Running) || !isFailed && !states.includes(CheckState.Succeeded))
+    if (states.some(t => GitHubRepositoryEvents.isWaiting(t)) || !isFailed && !states.includes(CheckState.Succeeded))
       return null;
-    const finishedAt: number = Math.max(...runs.map(t => Date.parse(t.readString(Resources.completedAtField))));
+    const finishedAt: number = Math.max(...runs.map(t => Date.parse(t.readString(Resources.completedAtField))),
+      ...statuses.map(t => Date.parse(t.readString(Resources.updatedAtField))));
     const opener: EventActor | null = EventActor.userOf(pull);
     return new FoundEvent(isFailed ? RepositoryEventKind.ChecksFailed : RepositoryEventKind.ChecksPassed,
       Resources.formatChecksEventId(number, commit, finishedAt), number, true, finishedAt, opener, opener,
       GitHubRepositoryEvents.headRepositoryOf(pull), Resources.formatChecksKey(number, commit));
+  }
+
+  private static isWaiting(state: CheckState): boolean {
+    return state === CheckState.Queued || state === CheckState.Running;
   }
 
   private static headRepositoryOf(pull: JsonReader): number | null {

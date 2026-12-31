@@ -132,6 +132,7 @@ export class Resources {
   public static readonly originalCommitIdField: string = "original_commit_id";
   public static readonly numberField: string = "number";
   public static readonly checkRunsField: string = "check_runs";
+  public static readonly statusesField: string = "statuses";
   public static readonly stateField: string = "state";
   public static readonly stateReasonField: string = "state_reason";
   public static readonly headField: string = "head";
@@ -195,6 +196,8 @@ export class Resources {
   public static readonly writingPermissions: readonly string[] = ["admin", "maintain", "write"];
   public static readonly eventsPageSize: number = 100;
   public static readonly eventPages: number = 10;
+  // The pages a pull request's checks may take: all that its check runs may, and one for commit statuses, which also get those the runs leave.
+  public static readonly eventCheckPages: number = Resources.eventPages + 1;
   public static readonly eventRequests: number = 200;
   public static readonly requestsPerRead: number = 1 + Resources.apiRedirects;
   public static readonly checksKeyLength: number = 12;
@@ -339,6 +342,8 @@ export class Resources {
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly runningCheckStatus: string = "in_progress";
   public static readonly completedCheckStatus: string = "completed";
+  public static readonly pendingCommitStatus: string = "pending";
+  public static readonly succeededCommitStatus: string = "success";
   public static readonly checkStatuses: readonly string[] = ["queued", "in_progress", "completed", "waiting", "requested", "pending"];
   public static readonly checkConclusions: readonly string[] = ["success", "failure", "neutral", "cancelled", "skipped", "timed_out", "action_required", "stale",
     "startup_failure"];
@@ -868,6 +873,10 @@ export class Resources {
   public static formatCheckRunsPath(commit: string, page: number): string {
     const path: string = `commits/${commit}/check-runs?per_page=${Resources.checkRunsPageSize}`;
     return page === 1 ? path : `${path}&page=${page}`;
+  }
+
+  public static formatCommitStatusPath(commit: string, page: number): string {
+    return Resources.formatPagePath(`commits/${commit}/status?per_page=${Resources.eventsPageSize}`, page);
   }
 
   public static formatBody(body: string): string {
