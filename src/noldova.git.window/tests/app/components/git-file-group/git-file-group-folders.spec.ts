@@ -11,6 +11,7 @@ import { ConflictKind, FailureCode, FileState, GitJournal, StatusEntry, Submodul
 import { AppearanceFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { Resources } from "../../../../src/resources.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitViewFixture } from "../../../fixtures/git-view.fixture.ts";
@@ -126,5 +127,68 @@ describe("GitFileGroupComponent's folder rows", () => {
       { folder: GitFixtures.folder, paths: ["docs/a.md", "docs/b.md", "docs/c.md"], basedOn: "f2" }
     ]);
     expect([view.context.callsOf("postNotificationAsync"), document.querySelector("nol-git-discard-dialog")]).toEqual([[], null]);
+  });
+
+  const odd = (path: string, bytes: string, isStaged: boolean): StatusEntry => new StatusEntry(path, bytes, null, undefined,
+    isStaged ? FileState.Modified : FileState.Unmodified, isStaged ? FileState.Unmodified : FileState.Modified, null, null, null, null);
+  const oddFiles = (isStaged: boolean): readonly StatusEntry[] => [odd("dir/b\ufffd", "ZGlyL2L/", isStaged), odd("dir/b\ufffd", "ZGlyL2L+", isStaged),
+    isStaged ? GitFileRows.staged("dir/c") : GitFileRows.changed("dir/c")];
+
+  it.each([["Stage", "git.stage", false], ["Unstage", "git.unstage", true]] as const)("%ss each file under a folder, and a file on its own, by its bytes when two are shown the same",
+    async (action, method, isStaged) => {
+      const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, [method]: null, "git.status": GitFixtures.status(oddFiles(isStaged)).toJson() });
+      const rows: GitFileRows = new GitFileRows(view);
+      const writes = [vi.spyOn(view.state, "stageAsync"), vi.spyOn(view.state, "unstageAsync")];
+      await rows.writeAsync(view.find(`.folder-row .move[aria-label='${action} dir']`), writes);
+      await rows.writeAsync(view.find(`.file .move[aria-label='${action} dir/b\ufffd']`), writes);
+      await rows.writeAsync(view.find(`.file .move[aria-label='${action} dir/c']`), writes);
+
+      expect(view.requested(method)).toEqual([
+        expect.objectContaining({ paths: ["dir/b\ufffd", "dir/b\ufffd", "dir/c"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+", ""] }),
+        expect.objectContaining({ paths: ["dir/b\ufffd"], pathBytes: ["ZGlyL2L/"] }),
+        expect.not.objectContaining({ pathBytes: expect.anything() })
+      ]);
+    });
+
+  it.each([["a file", ".file .discard"], ["a folder", ".folder-row .discard"], ["everything", ".discard-all"]] as const)(
+    "asks nothing and discards nothing for %s with a name that isn't UTF-8, and says why", async (_, selector) => {
+      const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.discard": null, "git.status": GitFixtures.status(oddFiles(false)).toJson() });
+      view.find(selector).click();
+      await view.untilAsync(() => view.context.callsOf("postNotificationAsync").length > 0);
+
+      expect(view.context.callsOf("postNotificationAsync").map(t => t[0])).toEqual([GitFixtures.warnedNotice("Discard", Resources.formatDiscardInexact("dir/b\ufffd"))]);
+      expect([document.querySelector("nol-git-discard-dialog"), view.requested("git.discard")]).toEqual([null, []]);
+    });
+
+  it("never discards a file that took the shown name while the question was open", async () => {
+    const plain: StatusEntry = GitFileRows.changed("dir/b\ufffd");
+    const others: readonly StatusEntry[] = [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified), GitFileRows.staged("s.ts")];
+    let shown: readonly StatusEntry[] = [...others, plain];
+    let fingerprint: string = "f1";
+    const view: GitViewFixture = await GitViewFixture.renderAsync({
+      ...GitFixtures.watching, "git.journal": new GitJournal([], true).toJson(), "git.status": () => GitFixtures.status(shown, null, { fingerprint }).toJson(),
+      "git.discard": () => GitFixtures.failure(FailureCode.Stale)
+    });
+    const rows: GitFileRows = new GitFileRows(view);
+    const discards = [vi.spyOn(view.state, "discardAsync")];
+    const askAndMoveAsync = async (entries: readonly StatusEntry[], next: string): Promise<void> => {
+      await rows.askDiscardAsync("dir/b\ufffd");
+      shown = [...others, ...entries];
+      fingerprint = next;
+      await view.state.refreshAsync();
+      await rows.answerDiscardAsync(".discard", discards);
+    };
+
+    await askAndMoveAsync([plain, odd("dir/b\ufffd", "ZGlyL2L/", false)], "f2");
+    await view.untilAsync(() => view.context.callsOf("postNotificationAsync").length > 0);
+    const warned: readonly unknown[] = view.context.callsOf("postNotificationAsync").map(t => t[0]);
+    shown = [...others, plain];
+    fingerprint = "f3";
+    await view.state.refreshAsync();
+    await askAndMoveAsync([odd("dir/b\ufffd", "ZGlyL2L/", false)], "f4");
+
+    expect(warned).toEqual([GitFixtures.warnedNotice("Discard", Resources.formatDiscardInexact("dir/b\ufffd"))]);
+    expect(view.requested("git.discard").map(t => Object(t).basedOn)).toEqual(["f1", "f3"]);
+    expect(document.querySelector("nol-git-discard-dialog")).toBeNull();
   });
 });

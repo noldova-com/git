@@ -309,7 +309,7 @@ export class Resources {
   public static readonly checkoutHooks: readonly string[] = [Resources.postCheckoutHook, Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly moveHooks: readonly string[] = [Resources.postIndexChangeHook, Resources.referenceTransactionHook];
   public static readonly posixSeparator: string = "/";
-  public static readonly trailingSeparatorsPattern: RegExp = /\/+$/u;
+  public static readonly currentFolder: string = ".";
   public static readonly nulByte: number = 0;
   public static readonly spaceByte: number = 0x20;
   public static readonly statusFieldCounts: ReadonlyMap<string, number> = new Map([["1", 8], ["2", 9], ["u", 10], ["?", 1], ["!", 1]]);
@@ -1369,7 +1369,7 @@ export class Resources {
   }
 
   public static formatNameShared(path: string): string {
-    return `More than one changed file is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
+    return `More than one changed file or folder is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
   }
 
   public static formatDiscardRefused(path: string): string {

@@ -897,6 +897,23 @@ describe("RuntimePart", () => {
       });
     }
 
+    for (const method of [GitNames.stageMethod, GitNames.unstageMethod])
+      it(`takes with ${method} exactly the files a folder's row names by their bytes, though two are shown the same`, async () => {
+        const folder = repository.folder;
+        for (const name of ["dir/b\\377", "dir/b\\376", "dir/b\\375"])
+          await repository.stageQuotedAsync(name, "odd\n");
+        const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "diff", "--cached", "--name-only"]);
+        const call = { folder, paths: ["dir/b\ufffd", "dir/b\ufffd"], pathBytes: ["ZGlyL2L/", "ZGlyL2L+"] };
+
+        await assert.rejects(writeAsync(method, { folder, paths: call.paths, basedOn: await basedOnAsync() }), failure(DesktopCode.Refused, FailureCode.Refused));
+        await assert.rejects(writeAsync(method, { ...call, pathBytes: ["ZGlyL2L/", ""], basedOn: await basedOnAsync() }), failure(DesktopCode.Conflict, FailureCode.Stale));
+        const before = await stagedAsync();
+        await writeAsync(method, { ...call, basedOn: await basedOnAsync() });
+
+        // The files aren't in the working folder, so staging them takes them out of the index as unstaging them does.
+        assert.deepEqual([before, await stagedAsync()], ['"dir/b\\375"\n"dir/b\\376"\n"dir/b\\377"\n', '"dir/b\\375"\n']);
+      });
+
     it("returns no commit id when a post-commit hook switches to another branch at the same commit", async () => {
       const folder = repository.folder;
       const hook = path.join(repository.gitFolder, "hooks", "post-commit");

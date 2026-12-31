@@ -77,12 +77,13 @@ describe("UnstageWriter", () => {
     && error.message === `git ${command} failed; its output comes with the failure as untrusted text.`
     && error.output?.source === UntrustedSource.Repository && error.output.text.length > 0;
 
-  test("never refuses, and never asks while no hook of the repository would run: unstaging is a person's to undo", async () => {
+  test("refuses no file of its own name, and never asks while no hook of the repository would run: unstaging is a person's to undo", async () => {
     await hookAsync("pre-commit");
     const write = new UnstageWriter(runner, hooks, ["a.txt"]);
 
-    assert.doesNotThrow(() => write.refuse());
-    assert.equal(await write.requestAsync(...await readAsync(), call), null);
+    const [folders, status] = await readAsync();
+    assert.doesNotThrow(() => write.refuse(status));
+    assert.equal(await write.requestAsync(folders, status, call), null);
   });
 
   test("may run on the status the change monitor vouches for, since its undo puts the index back", () => {

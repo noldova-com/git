@@ -888,6 +888,42 @@ describe("GitDiffDocumentComponent", () => {
     expect([asked.includes("src/a.ts"), afterCancel, screen.requested("git.discard")]).toEqual([true, 0, [expect.objectContaining({ paths: ["src/a.ts"] })]]);
   });
 
+  it("never discards by a path that isn't UTF-8: at once, or when such a file took the shown name while the question was open", async () => {
+    const other: StatusEntry = new StatusEntry("src/a.ts", "c3JjL2H/LnRz", null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
+    let shown: StatusEntry = other;
+    let fingerprint: string = "f1";
+    const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.journal": new GitJournal([]).toJson(), "git.discard": () => GitFixtures.failure(FailureCode.Stale),
+      "git.status": () => GitFixtures.status([shown], null, { fingerprint }).toJson() });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    const dialog = (): HTMLElement | null => document.querySelector("nol-git-discard-dialog");
+    const pressAsync = async (): Promise<void> => {
+      screen.find(".more").click();
+      await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=discard]")));
+      document.querySelector<HTMLElement>("button[nol-menu-item][data-action=discard]")?.click();
+    };
+    const warnings = (): readonly unknown[] => screen.context.callsOf("postNotificationAsync").map(t => t[0]);
+    const moveAsync = async (entry: StatusEntry, next: string): Promise<void> => {
+      shown = entry;
+      fingerprint = next;
+      await screen.state.refreshAsync();
+    };
+
+    await pressAsync();
+    await Wait.until(() => warnings().length === 1);
+    const atOnce: readonly unknown[] = [dialog(), screen.requested("git.discard")];
+    await moveAsync(GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified), "f2");
+    await pressAsync();
+    await Wait.until(() => (dialog()?.querySelector(".text")?.textContent ?? "") !== "");
+    await moveAsync(other, "f3");
+    dialog()?.querySelector<HTMLElement>(".discard")?.click();
+    await Wait.until(() => warnings().length === 2);
+
+    const warned: unknown = GitFixtures.warnedNotice("Discard", Resources.formatDiscardInexact("src/a.ts"));
+    expect([atOnce, warnings(), dialog()]).toEqual([[null, []], [warned, warned], null]);
+    expect(screen.requested("git.discard").map(t => Object(t).basedOn)).toEqual(["f2"]);
+  });
+
   it.each([["Discard", "discard", false], ["Unstage", "unstage", true]] as const)("refuses %s with a warning once the Git view shows another repository", async (name, action, staged) => {
     const active: WritableSignal<boolean> = signal(true);
     const screen: Screen = Screen.render({ "git.fileTexts": changed.toJson(), "git.discard": null, "git.unstage": null }, staged, [], active);

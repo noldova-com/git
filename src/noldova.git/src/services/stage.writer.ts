@@ -36,7 +36,7 @@ export class StageWriter implements IGitWrite {
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
   private readonly filters: FilterOptionsReader;
-  private readonly paths: readonly string[];
+  private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
   private readonly onProgress: ((done: number, total: number) => void) | null;
   private readonly isCancelled: () => boolean;
@@ -45,7 +45,7 @@ export class StageWriter implements IGitWrite {
     runner: ProgramRunner,
     hooks: HooksReader,
     filters: FilterOptionsReader,
-    paths: readonly string[],
+    paths: readonly (string | GitPath)[],
     all: boolean = false,
     onProgress: ((done: number, total: number) => void) | null = null,
     isCancelled: () => boolean = () => false) {
@@ -58,7 +58,10 @@ export class StageWriter implements IGitWrite {
     this.isCancelled = isCancelled;
   }
 
-  public refuse(): void {}
+  // Refuses a name more than one file or folder is shown as before anything is sent, so an agent's tool learns that nothing ran.
+  public refuse(status: GitStatus): void {
+    this.pathsOf(status);
+  }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.indexHooks, signal);

@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { FileState, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 
 import { NameSharedException } from "../exceptions/name-shared.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { Resources } from "../resources.ts";
 import { GitPath } from "./git-path.ts";
 
@@ -31,7 +32,7 @@ export class StatusPaths {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
   }
 
-  public static toUnstage(status: GitStatus, paths: readonly string[], all: boolean): readonly GitPath[] {
+  public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
     const selected = new Map(StatusPaths.resolve(status, paths, all, StatusPaths.isStaged).map(t => [GitPath.keyOf(t.text, t.bytes), t]));
     const result = [...selected.values()];
     for (const entry of status.entries) {
@@ -43,26 +44,56 @@ export class StatusPaths {
     return result;
   }
 
-  // The files the paths name, each with its own bytes when its path isn't UTF-8. A path's text that two files of the status share names neither.
-  public static resolve(status: GitStatus, paths: readonly string[], all: boolean, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
+  // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
+  // folder, however it is spelled, and is refused when the status holds more than one that reads so.
+  public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
     if (all)
       return status.entries.filter(belongs).map(t => StatusPaths.pathOf(t));
-    const listed = new Map<string, GitPath>();
-    const shared = new Set<string>();
-    for (const entry of status.entries) {
-      const known = listed.get(entry.path);
-      if (Object.isUndefined(known))
-        listed.set(entry.path, StatusPaths.pathOf(entry));
-      else if (known.bytes !== entry.pathBytes)
-        shared.add(entry.path);
-    }
+    const texts = new Map(status.entries.map(t => [t.path, StatusPaths.pathOf(t)]));
+    const keys = new Set(status.entries.map(t => GitPath.keyOf(t.path, t.pathBytes)));
+    const shared = StatusPaths.sharedNames(status);
 
     return paths.flatMap(path => {
-      if (shared.has(path))
-        throw new NameSharedException(path);
-      const known = listed.get(path);
-      return Object.isUndefined(known) ? StatusPaths.under(status, path, belongs) : [known];
+      if (path instanceof GitPath) {
+        if (!keys.has(GitPath.keyOf(path.text, path.bytes)))
+          throw new StatusMovedException();
+        return [path];
+      }
+      for (const name of new Set([path, StatusPaths.plainOf(path), StatusPaths.plainOf(path.replaceAll(Resources.backslash, Resources.posixSeparator))])) {
+        if (shared.has(name))
+          throw new NameSharedException(path);
+        const known = texts.get(name);
+        const found = Object.isUndefined(known) ? StatusPaths.under(status, name, belongs) : [known];
+        if (found.length > 0)
+          return found;
+      }
+      return [new GitPath(path, undefined)];
     });
+  }
+
+  // The texts that more than one file or folder of the status is shown as. Only a text with the character that stands for invalid bytes can be one.
+  private static sharedNames(status: GitStatus): ReadonlySet<string> {
+    const bytes = new Map<string, string>();
+    const shared = new Set<string>();
+    for (const entry of status.entries) {
+      if (!entry.path.includes(Resources.replacementCharacter))
+        continue;
+      const raw = GitPath.toBytes(entry.path, entry.pathBytes).toString(Resources.latin1Encoding).split(Resources.posixSeparator);
+      const names = entry.path.split(Resources.posixSeparator);
+      for (let count = 1; count <= names.length; count++) {
+        const name = names.slice(0, count).join(Resources.posixSeparator);
+        const own = raw.slice(0, count).join(Resources.posixSeparator);
+        if ((bytes.get(name) ?? own) !== own)
+          shared.add(name);
+        bytes.set(name, own);
+      }
+    }
+    return shared;
+  }
+
+  // The path without the parts that lead nowhere, such as "./a//b/" for "a/b".
+  private static plainOf(path: string): string {
+    return path.split(Resources.posixSeparator).filter(t => t !== "" && t !== Resources.currentFolder).join(Resources.posixSeparator);
   }
 
   private static pathOf(entry: StatusEntry): GitPath {
@@ -70,10 +101,9 @@ export class StatusPaths {
   }
 
   private static under(status: GitStatus, folder: string, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
-    const prefix: string = `${folder.replaceAll(Resources.backslash, Resources.posixSeparator).replace(Resources.trailingSeparatorsPattern, "")}${Resources.posixSeparator}`;
-    const found: readonly GitPath[] = status.entries.filter(t => belongs(t) && t.path.startsWith(prefix)).map(t => StatusPaths.pathOf(t));
+    const prefix: string = `${folder}${Resources.posixSeparator}`;
 
-    return found.length === 0 ? [new GitPath(folder, undefined)] : found;
+    return status.entries.filter(t => belongs(t) && t.path.startsWith(prefix)).map(t => StatusPaths.pathOf(t));
   }
 
   private static isChange(state: FileState): boolean {

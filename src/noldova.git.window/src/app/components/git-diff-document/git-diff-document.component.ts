@@ -288,6 +288,11 @@ export class GitDiffDocumentComponent {
     return this.status()?.entries.find(t => t.path === this.target().path);
   }
 
+  // Whether the document's path names one file: a path that isn't UTF-8 only reads like its file's name, which another file can really have.
+  private isExact(): boolean {
+    return this.status()?.entries.some(t => t.path === this.target().path && !Object.isUndefined(t.pathBytes)) !== true;
+  }
+
   private entryIs(test: (entry: StatusEntry) => boolean): boolean {
     const entry: StatusEntry | undefined = this.entry();
 
@@ -452,7 +457,7 @@ export class GitDiffDocumentComponent {
 
   private async discardFileAsync(target: GitDiffTarget): Promise<void> {
     await GitDiscards.askAsync(this.state, this.dialogs, () => this.entryIs(() => true)
-      ? { paths: [target.path], path: target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0, formats: [] } : null, target.folder);
+      ? { paths: [target.path], path: target.path, inexact: this.isExact() ? null : target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0, formats: [] } : null, target.folder);
   }
 
   // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.

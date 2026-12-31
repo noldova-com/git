@@ -17,6 +17,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import type { GitPath } from "../models/git-path.ts";
 import { PathBatches } from "../models/path-batches.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -36,7 +37,7 @@ export class DiscardWriter implements IGitWrite {
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreWorktreeArguments);
   private static readonly CLEAN: GitArguments = new GitArguments(Resources.cleanArguments);
   private readonly runner: ProgramRunner;
-  private readonly paths: readonly string[];
+  private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
@@ -45,7 +46,7 @@ export class DiscardWriter implements IGitWrite {
   public readonly times: StepTimes;
   public checkpoint: IWriteCheckpoint | null = null;
 
-  public constructor(runner: ProgramRunner, paths: readonly string[], checkpoints: CheckpointStore, log: StepLog, all: boolean = false) {
+  public constructor(runner: ProgramRunner, paths: readonly (string | GitPath)[], checkpoints: CheckpointStore, log: StepLog, all: boolean = false) {
     this.runner = runner;
     this.paths = paths;
     this.all = all;

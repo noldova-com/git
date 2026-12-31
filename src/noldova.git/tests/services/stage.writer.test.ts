@@ -82,12 +82,13 @@ describe("StageWriter", () => {
     && error.message === `git ${command} failed; its output comes with the failure as untrusted text.`
     && error.output?.source === UntrustedSource.Repository && error.output.text.length > 0;
 
-  test("never refuses, and never asks while no hook of the repository would run: staging is a person's to undo", async () => {
+  test("refuses no file of its own name, and never asks while no hook of the repository would run: staging is a person's to undo", async () => {
     await hookAsync("pre-commit");
     const write = new StageWriter(runner, hooks, filters, ["a.txt"]);
 
-    assert.doesNotThrow(() => write.refuse());
-    assert.equal(await (await readAsync()).requestAsync(write, call), null);
+    const read = await readAsync();
+    assert.doesNotThrow(() => write.refuse(read.status));
+    assert.equal(await read.requestAsync(write, call), null);
   });
 
   test("may run on the status the change monitor vouches for, since its undo puts the index back", () => {

@@ -22,6 +22,7 @@ export class Resources {
   public static readonly avatarImageExpected: string = "a PNG, JPEG, GIF or WebP image as a base64 data address of at most 90000 characters, or null";
   public static readonly positiveExpected: string = "a whole number above zero";
   public static readonly pathBytesExpected: string = "the path's bytes in base64";
+  public static readonly pathBytesCountExpected: string = "one text for each path";
   public static readonly modeExpected: string = "a file mode of six octal digits";
   public static readonly nullExpected: string = "null";
   public static readonly absentExpected: string = "no value";

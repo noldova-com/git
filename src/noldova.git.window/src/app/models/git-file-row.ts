@@ -18,6 +18,7 @@ import { GitFormatChange } from "./git-format-change.ts";
 export class GitFileRow {
   public readonly group: GitFileGroupKind;
   public readonly path: string;
+  public readonly pathBytes: string | undefined;
   public readonly directory: string;
   public readonly fileName: string;
   public readonly letter: string;
@@ -38,6 +39,7 @@ export class GitFileRow {
 
     this.group = group;
     this.path = entry.path;
+    this.pathBytes = entry.pathBytes;
     this.directory = GitFileRow.shortFolderOf(entry.path.slice(0, slash + 1));
     this.fileName = entry.path.slice(slash + 1);
     this.letter = Object.isNull(entry.conflict) ? Resources.stateLetters[state] : Resources.conflictLetter;
@@ -53,6 +55,11 @@ export class GitFileRow {
 
   public get key(): string {
     return Resources.formatRowKey(this.group, this.path);
+  }
+
+  // Each row's own bytes, empty for a path that is UTF-8, when one of the paths can be shown for another file's too, or null when their texts are enough.
+  public static bytesOf(rows: readonly GitFileRow[]): readonly string[] | null {
+    return rows.some(t => t.path.includes(Resources.replacementCharacter)) ? rows.map(t => t.pathBytes ?? "") : null;
   }
 
   private static shortFolderOf(directory: string): string {

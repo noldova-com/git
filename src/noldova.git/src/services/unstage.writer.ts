@@ -33,17 +33,20 @@ export class UnstageWriter implements IGitWrite {
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
-  private readonly paths: readonly string[];
+  private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly string[], all: boolean = false) {
+  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false) {
     this.runner = runner;
     this.hooks = hooks;
     this.paths = paths;
     this.all = all;
   }
 
-  public refuse(): void {}
+  // Refuses a name more than one file or folder is shown as before anything is sent, so an agent's tool learns that nothing ran.
+  public refuse(status: GitStatus): void {
+    this.pathsOf(status);
+  }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.indexHooks, signal);

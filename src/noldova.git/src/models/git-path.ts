@@ -9,6 +9,7 @@
 import { TextDecoder } from "node:util";
 
 import "@noldova/context.core";
+import type { GitPathsParams } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
 
@@ -22,6 +23,13 @@ export class GitPath {
   public constructor(text: string, bytes: string | undefined) {
     this.text = text;
     this.bytes = bytes;
+  }
+
+  // The files a call names: by their exact bytes when it has them, or else by text, as a person or an agent writes them.
+  public static namedBy(params: GitPathsParams): readonly (string | GitPath)[] {
+    const bytes = params.pathBytes;
+
+    return Object.isNull(bytes) ? params.paths : params.paths.map((path, index) => new GitPath(path, bytes[index] === "" ? undefined : bytes[index]));
   }
 
   // Tells every two paths apart, also ones whose texts are the same because their bytes aren't UTF-8; no path holds a NUL.

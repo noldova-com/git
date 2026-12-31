@@ -11,6 +11,8 @@ import { TextDecoder } from "node:util";
 
 import { describe, onTestFinished, test, vi } from "vitest";
 
+import { GitPathsParams } from "@noldova/git.protocol";
+
 import { GitPath } from "../../src/models/git-path.ts";
 
 describe("GitPath", () => {
@@ -42,6 +44,12 @@ describe("GitPath", () => {
   test("gives paths whose texts are the same a key each, and a UTF-8 path its text", () => {
     assert.deepEqual([GitPath.keyOf("a\ufffdb", undefined), GitPath.keyOf("a\ufffdb", "Yf9i"), GitPath.keyOf("a\ufffdb", "Yf5i"), GitPath.keyOf("Yf9i", undefined)],
       ["a\ufffdb", "\0Yf9i", "\0Yf5i", "Yf9i"]);
+  });
+
+  test("names a call's files by text alone, or each by its exact bytes when the call has them", () => {
+    assert.deepEqual(GitPath.namedBy(new GitPathsParams("/repo", ["a\ufffdb", "dir"], "f1")), ["a\ufffdb", "dir"]);
+    assert.deepEqual(GitPath.namedBy(new GitPathsParams("/repo", ["a\ufffdb", "a\ufffdb"], "f1", false, null, undefined, ["Yf9i", ""])),
+      [new GitPath("a\ufffdb", "Yf9i"), new GitPath("a\ufffdb", undefined)]);
   });
 
   test("carries the text and bytes it is given", () => {

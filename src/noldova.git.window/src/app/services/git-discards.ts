@@ -19,12 +19,16 @@ import type { GitViewStateService } from "./git-view-state.service.ts";
 export class GitDiscards {
   // Asks before it discards what `read` finds in the status shown now, and asks again with what it finds then when that status moved meanwhile.
   // Once the view shows another repository, nothing is asked or discarded, and a warning says so. `folder` is the repository a repeated question or a document
-  // is bound to; the rows, the target and that check are of one moment, with no wait between them.
+  // is bound to; a file whose path isn't UTF-8, or reads like one, is never asked about, since a later status can have another file of that text. The rows, the target and that check are of one moment, with no wait between them.
   public static async askAsync(state: GitViewStateService, dialogs: DialogService, read: () => IGitDiscardAsk | null, folder: string | null = null): Promise<void> {
     const asked: IGitDiscardAsk | null = read();
     const shown: GitWriteTarget | null = state.target();
     if (!Object.isNull(folder) && await state.hasLeftAsync(folder, Resources.discardLabel) || Object.isNull(asked))
       return;
+    if (!Object.isNull(asked.inexact)) {
+      await state.sayInexactAsync(asked.inexact);
+      return;
+    }
     await shown?.askAsync(async target => {
       const undoable: boolean = await state.canUndoDiscardAsync();
       if (await state.hasLeftAsync(target.folder, Resources.discardLabel))

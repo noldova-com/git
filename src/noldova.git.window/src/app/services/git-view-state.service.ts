@@ -221,6 +221,11 @@ export class GitViewStateService {
     return true;
   }
 
+  // Says that nothing was discarded, since the path can be shown for more than one file.
+  public async sayInexactAsync(path: string): Promise<void> {
+    await this.notices.warnAsync(Resources.discardLabel, Resources.formatDiscardInexact(path));
+  }
+
   // Says, titled by the action the person tried, that it waits for the write already running, naming that write.
   public async sayRunningAsync(action: string): Promise<void> {
     await this.notices.warnAsync(action, Resources.formatWriteRunning(this.titleOf(this.running, this.writing())));
@@ -360,13 +365,14 @@ export class GitViewStateService {
     return this.writeAsync(Resources.skipOperationTitle, (folder, basedOn) => this.client.skipOperationAsync(folder, basedOn));
   }
 
-  public stageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths),
-      (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress)));
+  public stageAsync(paths: readonly string[], pathBytes: readonly string[] | null = null): Promise<boolean> {
+    return this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths, pathBytes),
+      (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress, pathBytes)));
   }
 
-  public unstageAsync(paths: readonly string[]): Promise<boolean> {
-    return this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, paths), (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn));
+  public unstageAsync(paths: readonly string[], pathBytes: readonly string[] | null = null): Promise<boolean> {
+    return this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, paths, pathBytes),
+      (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn, pathBytes));
   }
 
   public setGroupOpen(kind: GitFileGroupKind, isOpen: boolean): void {

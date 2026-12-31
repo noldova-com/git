@@ -61,6 +61,27 @@ describe("GitWriteTool", () => {
 
   const callAsync = (name: string, input: JsonObject): Promise<ToolResult | ToolFailure> => session.callAsync(name, input);
 
+  for (const tool of ["git_stage", "git_unstage"])
+    it(`refuses a name more than one file or folder is shown as before ${tool} sends anything, in every spelling, and takes one that names a single file`, async () => {
+      for (const name of ["a\\377", "a\\376", "d\\377/x", "d\\376/y", "one\\377"])
+        await repository.stageQuotedAsync(name, "odd\n");
+      const indexAsync = async (): Promise<string> => await repository.runGitAsync(["-c", "core.quotePath=true", "ls-files", "--stage"]);
+      const before = await indexAsync();
+
+      for (const paths of [["a\ufffd"], ["a\ufffd", "a\ufffd"], ["./a\ufffd"], ["d\ufffd"], ["d\ufffd//"], ["one\ufffd", "./d\ufffd"]]) {
+        const refused = await callAsync(tool, { paths });
+        assert.ok(refused instanceof ToolFailure, paths.join());
+        assert.equal(refused.code, ToolFailureCode.Refused, paths.join());
+      }
+      const kept = await indexAsync();
+      const taken = await callAsync(tool, { paths: ["./one\ufffd"] });
+
+      assert.equal(kept, before);
+      assert.ok(taken instanceof ToolResult, taken instanceof ToolFailure ? `${taken.code} ${taken.message}` : "");
+      assert.equal((await indexAsync()).includes("one"), false);
+      assert.deepEqual(answerer.requests, []);
+    });
+
   it("answers a write that ran as done, telling the agent to read the status, when the status after it can't be read", async () => {
     await repository.writeAsync("c.txt", "new\n");
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");
