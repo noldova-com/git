@@ -1372,6 +1372,10 @@ export class Resources {
     return `More than one changed file or folder is shown as ${path}, since a name isn't UTF-8, so Git can't tell which one is meant. Nothing was changed. Rename one of them first.`;
   }
 
+  public static formatFolderTaken(path: string): string {
+    return `Git would also take the other changes under ${path}, which is a folder now. Nothing was changed. Choose those changes too, or take them first.`;
+  }
+
   public static formatDiscardRefused(path: string): string {
     return `${path} has no change in the working folder that a discard can put back: it is unchanged, conflicted or a submodule. Read the status again.`;
   }

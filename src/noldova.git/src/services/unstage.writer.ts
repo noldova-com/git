@@ -43,7 +43,7 @@ export class UnstageWriter implements IGitWrite {
     this.all = all;
   }
 
-  // Refuses a name more than one file or folder is shown as before anything is sent, so an agent's tool learns that nothing ran.
+  // Refuses a name more than one file or folder is shown as, or a file that is now a folder with other changes, before anything is sent, so an agent's tool learns that nothing ran.
   public refuse(status: GitStatus): void {
     this.pathsOf(status);
   }

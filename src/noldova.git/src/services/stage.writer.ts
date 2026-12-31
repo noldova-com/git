@@ -58,7 +58,7 @@ export class StageWriter implements IGitWrite {
     this.isCancelled = isCancelled;
   }
 
-  // Refuses a name more than one file or folder is shown as before anything is sent, so an agent's tool learns that nothing ran.
+  // Refuses a name more than one file or folder is shown as, or a file that is now a folder with other changes, before anything is sent, so an agent's tool learns that nothing ran.
   public refuse(status: GitStatus): void {
     this.pathsOf(status);
   }
@@ -126,6 +126,6 @@ export class StageWriter implements IGitWrite {
   }
 
   private pathsOf(status: GitStatus): readonly GitPath[] {
-    return StatusPaths.resolve(status, this.paths, this.all, StatusPaths.isChanged);
+    return StatusPaths.toStage(status, this.paths, this.all);
   }
 }

@@ -11,6 +11,7 @@ import { describe, test } from "vitest";
 
 import { ConflictKind, FileState, GitStatus, StatusEntry, SubmoduleStatus } from "@noldova/git.protocol";
 
+import { FolderTakenException } from "../../src/exceptions/folder-taken.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { GitPath } from "../../src/models/git-path.ts";
@@ -79,6 +80,45 @@ describe("StatusPaths", () => {
     assert.deepEqual(textsOf(status, ["src"], false, () => false), ["src"]);
   });
 
+  test.each([["UTF-8", "g", undefined, "g/a", undefined], ["other", "g\ufffd", "Z/8=", "g\ufffd/a", "Z/8vYQ=="]])(
+    "refuses a file with a %s name that a folder with other changes replaced, unless they are taken too, and takes them without it", (_, file, fileBytes, inside, insideBytes) => {
+      const replaced = (index: FileState, worktree: FileState, conflict: ConflictKind | null = null): GitStatus => new GitStatus("main", null, null, [
+        new StatusEntry(file, fileBytes, null, undefined, FileState.Deleted, FileState.Deleted, null, null, null, null),
+        new StatusEntry(inside, insideBytes, null, undefined, index, worktree, conflict, null, null, null),
+        StatusEntries.of("gone", FileState.Deleted, FileState.Deleted), StatusEntries.of("gone.txt", FileState.Added, FileState.Modified)
+      ], false, "f1", null, null);
+      const taken = (error: unknown): boolean => error instanceof FolderTakenException && error.message.includes(` under ${file}, `);
+      const textsBy = (paths: readonly GitPath[]): readonly string[] => paths.map(t => t.text);
+      const toStage = (status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] => StatusPaths.toStage(status, paths, all);
+      const toUnstage = (status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] => StatusPaths.toUnstage(status, paths, all);
+      const both = [new GitPath(file, fileBytes), new GitPath(inside, insideBytes)];
+
+      for (const named of [file, new GitPath(file, fileBytes)]) {
+        assert.throws(() => toStage(replaced(FileState.Untracked, FileState.Untracked), ["gone", named], false), taken);
+        assert.throws(() => toUnstage(replaced(FileState.Added, FileState.Unmodified), ["gone", named], false), taken);
+        for (const take of [toStage, toUnstage])
+          assert.throws(() => take(replaced(FileState.Unmodified, FileState.Unmodified, ConflictKind.BothAdded), [named], false), taken);
+        assert.deepEqual(textsBy(toStage(replaced(FileState.Added, FileState.Unmodified), [named], false)), [file]);
+        assert.deepEqual(textsBy(toUnstage(replaced(FileState.Unmodified, FileState.Modified), [named], false)), [file]);
+      }
+      for (const [take, status] of [[toStage, replaced(FileState.Untracked, FileState.Untracked)], [toUnstage, replaced(FileState.Added, FileState.Unmodified)]] as const) {
+        assert.deepEqual(textsBy(take(status, both, false)), [file, inside]);
+        assert.deepEqual(textsBy(take(status, both.slice(1), false)), [inside]);
+        assert.deepEqual(textsBy(take(status, ["gone"], false)), ["gone"]);
+        assert.deepEqual(textsBy(take(status, [], true)), [file, inside, "gone", "gone.txt"]);
+      }
+    });
+
+  test("refuses to unstage a rename whose source is now a folder with another staged change", () => {
+    const moved = new GitStatus("main", null, null, [
+      new StatusEntry("g/new", undefined, "g", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),
+      StatusEntries.of("g/other", FileState.Added, FileState.Unmodified)
+    ], false, "f1", null, null);
+
+    assert.throws(() => StatusPaths.toUnstage(moved, ["g/new"], false), (error: unknown) => error instanceof FolderTakenException);
+    assert.deepEqual(StatusPaths.toUnstage(moved, ["g"], false).map(t => t.text), ["g/new", "g/other", "g"]);
+  });
+
   describe("with paths that aren't UTF-8", () => {
     const odd = (path: string, bytes: string | undefined, index: FileState, worktree: FileState): StatusEntry =>
       new StatusEntry(path, bytes, null, undefined, index, worktree, null, null, null, null);
@@ -109,7 +149,7 @@ describe("StatusPaths", () => {
       const named = [new GitPath("dir/b\ufffd", "ZGlyL2L/"), new GitPath("dir/b\ufffd", "ZGlyL2L+"), new GitPath("a\ufffd", undefined)];
 
       assert.deepEqual(bytesOf(named, false), named.map(t => [t.text, t.bytes]));
-      for (const gone of [new GitPath("dir/b\ufffd", undefined), new GitPath("a\ufffd", "Yf4="), new GitPath("dir", undefined)])
+      for (const gone of [new GitPath("dir/b\ufffd", undefined), new GitPath("a\ufffd", "Yf4="), new GitPath("dir", undefined), new GitPath("a\ufffd", "ZGlyL2L/"), new GitPath("again", "Yf8=")])
         assert.throws(() => bytesOf([gone], false), (error: unknown) => error instanceof StatusMovedException);
     });
 

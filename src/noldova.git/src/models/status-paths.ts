@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { FileState, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 
+import { FolderTakenException } from "../exceptions/folder-taken.exception.ts";
 import { NameSharedException } from "../exceptions/name-shared.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { Resources } from "../resources.ts";
@@ -32,6 +33,10 @@ export class StatusPaths {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
   }
 
+  public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
+    return StatusPaths.alone(status, StatusPaths.resolve(status, paths, all, StatusPaths.isChanged), t => t.worktree);
+  }
+
   public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
     const selected = new Map(StatusPaths.resolve(status, paths, all, StatusPaths.isStaged).map(t => [GitPath.keyOf(t.text, t.bytes), t]));
     const result = [...selected.values()];
@@ -41,7 +46,7 @@ export class StatusPaths {
       if (!selected.has(GitPath.keyOf(entry.originalPath, entry.originalPathBytes)))
         result.push(new GitPath(entry.originalPath, entry.originalPathBytes));
     }
-    return result;
+    return StatusPaths.alone(status, result, t => t.index);
   }
 
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
@@ -50,12 +55,12 @@ export class StatusPaths {
     if (all)
       return status.entries.filter(belongs).map(t => StatusPaths.pathOf(t));
     const texts = new Map(status.entries.map(t => [t.path, StatusPaths.pathOf(t)]));
-    const keys = new Set(status.entries.map(t => GitPath.keyOf(t.path, t.pathBytes)));
+    const names = new Map(status.entries.map(t => [GitPath.keyOf(t.path, t.pathBytes), t.path]));
     const shared = StatusPaths.sharedNames(status);
 
     return paths.flatMap(path => {
       if (path instanceof GitPath) {
-        if (!keys.has(GitPath.keyOf(path.text, path.bytes)))
+        if (names.get(GitPath.keyOf(path.text, path.bytes)) !== path.text)
           throw new StatusMovedException();
         return [path];
       }
@@ -71,6 +76,27 @@ export class StatusPaths {
     });
   }
 
+  // Git takes a path with everything under it, as when a folder has replaced a file, so one with a change under it that isn't taken too is refused.
+  private static alone(status: GitStatus, paths: readonly GitPath[], sideOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
+    const taken = new Map(paths.map(t => [StatusPaths.rawOf(t.text, t.bytes), t.text]));
+    for (const entry of status.entries) {
+      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes);
+      if (taken.has(raw) || (Object.isNull(entry.conflict) && !StatusPaths.isChange(sideOf(entry))))
+        continue;
+      for (let end = raw.indexOf(Resources.posixSeparator); end >= 0; end = raw.indexOf(Resources.posixSeparator, end + 1)) {
+        const above = taken.get(raw.slice(0, end));
+        if (!Object.isUndefined(above))
+          throw new FolderTakenException(above);
+      }
+    }
+    return paths;
+  }
+
+  // The path's bytes, one character each, which tells every two paths apart and keeps the separators.
+  private static rawOf(text: string, bytes: string | undefined): string {
+    return GitPath.toBytes(text, bytes).toString(Resources.latin1Encoding);
+  }
+
   // The texts that more than one file or folder of the status is shown as. Only a text with the character that stands for invalid bytes can be one.
   private static sharedNames(status: GitStatus): ReadonlySet<string> {
     const bytes = new Map<string, string>();
@@ -78,7 +104,7 @@ export class StatusPaths {
     for (const entry of status.entries) {
       if (!entry.path.includes(Resources.replacementCharacter))
         continue;
-      const raw = GitPath.toBytes(entry.path, entry.pathBytes).toString(Resources.latin1Encoding).split(Resources.posixSeparator);
+      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes).split(Resources.posixSeparator);
       const names = entry.path.split(Resources.posixSeparator);
       for (let count = 1; count <= names.length; count++) {
         const name = names.slice(0, count).join(Resources.posixSeparator);

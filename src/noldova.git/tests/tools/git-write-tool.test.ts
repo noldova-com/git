@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { chmod, writeFile } from "node:fs/promises";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
@@ -80,6 +80,26 @@ describe("GitWriteTool", () => {
       assert.ok(taken instanceof ToolResult, taken instanceof ToolFailure ? `${taken.code} ${taken.message}` : "");
       assert.equal((await indexAsync()).includes("one"), false);
       assert.deepEqual(answerer.requests, []);
+    });
+
+  for (const [tool, isStaged] of [["git_stage", false], ["git_unstage", true]] as const)
+    it(`refuses with ${tool} a file that a folder replaced while a change in the folder isn't named too, and then takes both`, async () => {
+      await rm(path.join(repository.folder, "a.txt"));
+      await repository.writeAsync("a.txt/new.txt", "new\n");
+      if (isStaged)
+        await repository.runGitAsync(["add", "--all"]);
+      const indexAsync = async (): Promise<string> => await repository.runGitAsync(["ls-files", "--stage"]);
+      const before = await indexAsync();
+
+      const refused = await callAsync(tool, { paths: ["a.txt"] });
+      const kept = await indexAsync();
+      const taken = await callAsync(tool, { paths: ["a.txt", "a.txt/new.txt"] });
+
+      assert.ok(refused instanceof ToolFailure, "a ToolFailure");
+      assert.equal(refused.code, ToolFailureCode.Refused);
+      assert.equal(kept, before);
+      assert.ok(taken instanceof ToolResult, taken instanceof ToolFailure ? `${taken.code} ${taken.message}` : "");
+      assert.equal((await indexAsync()).includes("a.txt/new.txt"), !isStaged);
     });
 
   it("answers a write that ran as done, telling the agent to read the status, when the status after it can't be read", async () => {
