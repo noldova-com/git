@@ -52,6 +52,13 @@ describe("GitPath", () => {
       [new GitPath("a\ufffdb", "Yf9i"), new GitPath("a\ufffdb", undefined)]);
   });
 
+  test("gives a path's bytes one character each, and paths as git reads them, without the separator at a repository's end", () => {
+    const paths = [new GitPath("a\ufffdb", "Yf9i"), new GitPath("Æ/c", undefined), new GitPath("sub/", undefined)];
+
+    assert.deepEqual(paths.map(t => t.raw), ["a\xffb", "\xc3\x86/c", "sub/"]);
+    assert.deepEqual([GitPath.toInput(paths), GitPath.toInput([])], [Buffer.from("a\xffb\0\xc3\x86/c\0sub\0", "latin1"), Buffer.alloc(0)]);
+  });
+
   test("carries the text and bytes it is given", () => {
     assert.deepEqual({ ...new GitPath("a", "YQ==") }, { text: "a", bytes: "YQ==" });
   });

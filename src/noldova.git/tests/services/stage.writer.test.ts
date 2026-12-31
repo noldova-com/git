@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -15,6 +15,7 @@ import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FailureCode, FileState, UntrustedSource } from "@noldova/git.protocol";
 
+import { ChangeMissingException } from "../../src/exceptions/change-missing.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { NameSharedException } from "../../src/exceptions/name-shared.exception.ts";
 import { Resources } from "../../src/resources.ts";
@@ -83,12 +84,11 @@ describe("StageWriter", () => {
     && error.message === `git ${command} failed; its output comes with the failure as untrusted text.`
     && error.output?.source === UntrustedSource.Repository && error.output.text.length > 0;
 
-  test("refuses no file of its own name, and never asks while no hook of the repository would run: staging is a person's to undo", async () => {
+  test("never asks while no hook of the repository would run: staging is a person's to undo", async () => {
     await hookAsync("pre-commit");
     const write = new StageWriter(runner, hooks, filters, ["a.txt"]);
 
     const read = await readAsync();
-    assert.doesNotThrow(() => write.refuse(read.status));
     assert.equal(await read.requestAsync(write, call), null);
   });
 
@@ -209,12 +209,11 @@ describe("StageWriter", () => {
   test("keeps a batch git staged when a later batch fails, saying it has written, and reports no progress past the batch that failed", async () => {
     const names = Array.from({ length: Resources.stageBatchPaths }, (_, i) => `n${String(i).padStart(5, "0")}.txt`);
     await Promise.all(names.map(t => repository.writeAsync(t, "new\n")));
-    await repository.writeAsync(".gitignore", "*.log\n");
-    await repository.writeAsync("x.log", "ignored\n");
+    await repository.runGitAsync(["init", "--quiet", "sub"]);
     const reports: [number, number][] = [];
 
-    const writer = new StageWriter(runner, hooks, filters, [...names, "x.log"], false, (done, total) => reports.push([done, total]));
-    await assert.rejects((await readAsync()).runAsync(writer), unavailable("add"));
+    const writer = new StageWriter(runner, hooks, filters, [...names, "sub"], false, (done, total) => reports.push([done, total]));
+    await assert.rejects((await readAsync()).runAsync(writer), unavailable("update-index"));
 
     assert.equal((await stagedAsync()).split("\n").filter(t => t.startsWith("A  ")).length, names.length);
     assert.deepEqual([reports.at(-1), writer.hasWritten], [[names.length, names.length + 1], true]);
@@ -256,13 +255,40 @@ describe("StageWriter", () => {
     assert.deepEqual([afterEarly, await stagedCount(), writer.hasWritten], [[0, false], Resources.stageBatchPaths, true]);
   });
 
-  test("fails with git's output when git refuses to stage, such as an ignored file", async () => {
+  test("fails with git's output when git refuses to stage, such as a repository without a commit inside this one", async () => {
+    await repository.runGitAsync(["init", "--quiet", "sub"]);
+
+    const writer = new StageWriter(runner, hooks, filters, ["sub/"]);
+    await assert.rejects((await readAsync()).runAsync(writer), unavailable("update-index"));
+    assert.equal(writer.hasWritten, false);
+  });
+
+  test("refuses a file the status doesn't list, such as an ignored one, before anything runs", async () => {
     await repository.writeAsync(".gitignore", "*.log\n");
     await repository.writeAsync("x.log", "ignored\n");
+    const { status } = await readAsync();
 
-    const writer = new StageWriter(runner, hooks, filters, ["x.log"]);
-    await assert.rejects((await readAsync()).runAsync(writer), unavailable("add"));
-    assert.equal(writer.hasWritten, false);
+    for (const missing of ["x.log", "missing.txt"])
+      assert.throws(() => new StageWriter(runner, hooks, filters, [".gitignore", missing]).refuse(status),
+        (error: unknown) => error instanceof ChangeMissingException && error.message.startsWith(`${missing} names no change`));
+    assert.doesNotThrow(() => new StageWriter(runner, hooks, filters, ["."]).refuse(status));
+  });
+
+  test("stages a conflicted file as it stands, a file behind a link that took its folder's place, and a repository inside this one", async () => {
+    await repository.writeAsync("dir/f.txt", "one\n");
+    await repository.runGitAsync(["add", "--all"]);
+    await repository.runGitAsync(["commit", "--quiet", "--message", "A folder"]);
+    const blob = (await repository.runGitAsync(["rev-parse", "HEAD:a.txt"])).trim();
+    await repository.runGitAsync(["update-index", "--index-info"], `0 ${"0".repeat(blob.length)}\ta.txt\n${[1, 2, 3].map(t => `100644 ${blob} ${t}\ta.txt\n`).join("")}`);
+    await repository.writeAsync("a.txt", "resolved\n");
+    await rename(path.join(repository.folder, "dir"), path.join(repository.root, "moved"));
+    await symlink(path.join(repository.root, "moved"), path.join(repository.folder, "dir"), "junction");
+    await repository.runGitAsync(["init", "--quiet", "sub"]);
+    await repository.runGitAsync(["-C", "sub", "commit", "--quiet", "--allow-empty", "--message", "Inside"]);
+
+    await (await readAsync()).runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "dir/f.txt", "sub"]));
+
+    assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status", "--no-renames"]), "M\ta.txt\nD\tdir/f.txt\nA\tsub\n");
   });
 
   // Only Linux's file systems take a name that isn't UTF-8.
@@ -288,7 +314,7 @@ describe("StageWriter", () => {
     await writeFile(placeOf(name), "The whole text of file 4.\n");
     const toFile = await writes.takenAsync();
 
-    assert.deepEqual(toFolder, ["Deleted , Untracked /a, Untracked /b"]);
+    assert.deepEqual(toFolder, ["Deleted ", "Deleted , Untracked /a", "Deleted , Untracked /b", "Deleted , Untracked /a, Untracked /b"]);
     assert.deepEqual(toFile, ["Deleted /a", "Deleted /b", "Deleted /a, Deleted /b", "Deleted /a, Deleted /b, Untracked "]);
   });
 });

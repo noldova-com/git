@@ -13,7 +13,7 @@ import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/gi
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
-import type { GitPath } from "../models/git-path.ts";
+import { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -31,7 +31,8 @@ export class StageWriter implements IGitWrite {
   public readonly isVouchable: boolean = true;
   public hasWritten: boolean = false;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
-  private static readonly ARGUMENTS: GitArguments = new GitArguments(Resources.stageArguments);
+  private static readonly PRESENT: GitArguments = new GitArguments(Resources.stageArguments);
+  private static readonly DELETED: GitArguments = new GitArguments(Resources.stageDeletedArguments);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
@@ -58,9 +59,10 @@ export class StageWriter implements IGitWrite {
     this.isCancelled = isCancelled;
   }
 
-  // Refuses a name more than one file or folder is shown as, or a part of the changes where a file and a folder replaced each other, before anything is sent, so an agent's tool learns that nothing ran.
+  // Refuses a name more than one file or folder is shown as, one the status doesn't list, or a part of the changes where a file and a folder replaced each other, before
+  // anything is sent, so an agent's tool learns that nothing ran.
   public refuse(status: GitStatus): void {
-    this.pathsOf(status);
+    StatusPaths.requireListed(status, this.pathsOf(status));
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
@@ -88,34 +90,44 @@ export class StageWriter implements IGitWrite {
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const paths = this.pathsOf(status);
-    if (paths.length === 0)
-      return;
-    for (let start = 0; start < paths.length; start += Resources.stageBatchPaths) {
+    const deleted = StatusPaths.deletedIn(status);
+    // The deleted files go first, since a new one may take the place of a folder they were in.
+    const batches = [
+      ...StageWriter.batchesOf(StageWriter.DELETED, paths.filter(t => deleted.has(t.raw))), ...StageWriter.batchesOf(StageWriter.PRESENT, paths.filter(t => !deleted.has(t.raw)))
+    ];
+    let done = 0;
+    for (const [gitArguments, batch] of batches) {
       // A cancel, or the call's signal, such as an agent tool's deadline, stops the stage between batches, never git itself, which would leave index.lock.
-      if (signal?.aborted === true && start === 0)
+      if (signal?.aborted === true && done === 0)
         throw signal.reason;
-      if (this.isCancelled() && start === 0)
+      if (this.isCancelled() && done === 0)
         throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
       if (signal?.aborted === true || this.isCancelled())
         return;
-      const batch = paths.slice(start, start + Resources.stageBatchPaths);
-      await this.stageAsync(folders, batch, start, paths.length);
+      await this.stageAsync(folders, gitArguments, batch, done, paths.length);
       this.hasWritten = true;
-      this.onProgress?.(start + batch.length, paths.length);
+      done += batch.length;
+      this.onProgress?.(done, paths.length);
     }
   }
 
-  // Stages one batch; git add --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
-  private async stageAsync(folders: RepositoryFolders, batch: readonly GitPath[], done: number, total: number): Promise<void> {
+  private static batchesOf(gitArguments: GitArguments, paths: readonly GitPath[]): readonly (readonly [GitArguments, readonly GitPath[]])[] {
+    return Array.from({ length: Math.ceil(paths.length / Resources.stageBatchPaths) },
+      (_, i) => [gitArguments, paths.slice(i * Resources.stageBatchPaths, (i + 1) * Resources.stageBatchPaths)] as const);
+  }
+
+  // Stages one batch; git's --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
+  private async stageAsync(folders: RepositoryFolders, gitArguments: GitArguments, batch: readonly GitPath[], done: number, total: number): Promise<void> {
     let lines = 0;
-    const run = ProgramRun.writeGitPaths(StageWriter.ARGUMENTS, batch, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS)
+    const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS.forPaths(batch.length))
+      .withInput(GitPath.toInput(batch))
       .watchingOutput(chunk => {
         lines += StageWriter.linesIn(chunk);
         this.onProgress?.(done + Math.min(lines, batch.length), total);
       });
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.addCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
   private static linesIn(chunk: Buffer): number {

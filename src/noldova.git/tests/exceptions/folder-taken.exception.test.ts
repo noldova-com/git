@@ -20,7 +20,7 @@ describe("FolderTakenException", () => {
     const error = new FolderTakenException("docs");
 
     assert.equal(error.name, "FolderTakenException");
-    assert.equal(error.message, "Git would also change other files at or under docs, which was a file and is a folder now, or the other way round. Nothing was changed. Choose all the changes there together.");
+    assert.equal(error.message, "Git can't keep both a file and a folder named docs, and only a part of the changes there was chosen. Nothing was changed. Choose all the changes there together.");
     assert.equal(error.code, FailureCode.Refused);
     assert.equal(error.gitCode, null);
     assert.equal(error.output, null);

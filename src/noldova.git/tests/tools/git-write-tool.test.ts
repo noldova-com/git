@@ -127,7 +127,7 @@ describe("GitWriteTool", () => {
     supervisor.context.answer("startProcessAsync", request => {
       if (isWritten && request.arguments.includes("status"))
         return Promise.reject(failure);
-      isWritten ||= request.arguments.includes("add");
+      isWritten ||= request.arguments.includes("update-index");
       return processes.startProcessAsync(request);
     });
     answerer.answerNext(PermissionDecision.AllowedOnce, PermissionDecision.AllowedOnce);
@@ -151,7 +151,7 @@ describe("GitWriteTool", () => {
     supervisor.context.answer("startProcessAsync", request => {
       if (isWritten && request.arguments.includes("status"))
         cancel.abort();
-      isWritten ||= request.arguments.includes("add");
+      isWritten ||= request.arguments.includes("update-index");
       return processes.startProcessAsync(request);
     });
     answerer.answerNext(PermissionDecision.AllowedOnce);

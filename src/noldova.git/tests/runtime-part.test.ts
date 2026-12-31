@@ -1390,7 +1390,7 @@ describe("RuntimePart", () => {
       await writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() });
 
       const log = GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder }));
-      assert.deepEqual(log.commands.map(t => [t.line.split(" ").slice(0, 2).join(" "), t.exitCode]), [["git add", 0], ["git commit", 0]]);
+      assert.deepEqual(log.commands.map(t => [t.line.split(" ").slice(0, 2).join(" "), t.exitCode]), [["git update-index", 0], ["git commit", 0]]);
       assert.ok(log.commands.every(t => !t.line.includes("core.fsmonitor")));
     });
 

@@ -400,9 +400,15 @@ describe("Resources", () => {
     assert.equal(Resources.unknownLinePart, "a hunk line it can't read");
     assert.equal(Resources.refusedValuesPart, "values the diff model refuses");
     assert.deepEqual(Resources.indexHooks, [Resources.postIndexChangeHook]);
-    assert.deepEqual(Resources.restoreStagedArguments, ["restore", "--staged"]);
-    assert.deepEqual(Resources.removeCachedArguments, ["rm", "--cached", "-r", "--quiet", "--force"]);
-    assert.deepEqual(Resources.stageArguments, ["add", "--all", "--verbose"]);
+    assert.deepEqual(Resources.stagedEntriesArguments, ["diff-index", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "HEAD"]);
+    assert.deepEqual(Resources.stagedEntryPattern, /:(\d{6}) \d{6} ([0-9a-f]+) [0-9a-f]+ [A-Z]\0([^\0]+)\0/gv);
+    assert.equal(Resources.stagedEntriesPart, "a list of staged changes");
+    assert.deepEqual([Resources.diffIndexCommand, Resources.updateIndexCommand], ["diff-index", "update-index"]);
+    assert.deepEqual(Resources.trailingSeparatorPattern, /\/$/v);
+    assert.deepEqual(Resources.unstageArguments, ["update-index", "-z", "--index-info"]);
+    assert.deepEqual(Resources.unstageFirstArguments, ["update-index", "--force-remove", "-z", "--stdin"]);
+    assert.deepEqual(Resources.stageArguments, ["update-index", "--add", "--remove", "--verbose", "-z", "--stdin"]);
+    assert.deepEqual(Resources.stageDeletedArguments, ["update-index", "--force-remove", "--verbose", "-z", "--stdin"]);
     assert.equal(Resources.addCommand, "add");
     assert.deepEqual(Resources.createBranchArguments, ["switch", "--no-track", "--create"]);
     assert.deepEqual(Resources.remoteBranchArguments, ["for-each-ref", "--count=1", "--format=%(refname)"]);

@@ -25,6 +25,11 @@ export class GitPath {
     this.bytes = bytes;
   }
 
+  // The path's bytes, one character each, which tells every two paths apart and keeps the separators.
+  public get raw(): string {
+    return GitPath.toBytes(this.text, this.bytes).toString(Resources.latin1Encoding);
+  }
+
   // The files a call names: by their exact bytes when it has them, or else by text, as a person or an agent writes them.
   public static namedBy(params: GitPathsParams): readonly (string | GitPath)[] {
     const bytes = params.pathBytes;
@@ -39,6 +44,11 @@ export class GitPath {
 
   public static toBytes(text: string, bytes: string | undefined): Buffer {
     return Object.isUndefined(bytes) ? Buffer.from(text) : Buffer.from(bytes, Resources.base64Encoding);
+  }
+
+  // The paths as git reads them from its input. Git lists a repository inside this one with a separator at its end, and takes it without.
+  public static toInput(paths: readonly GitPath[]): Buffer {
+    return Buffer.from(paths.map(t => `${t.raw.replace(Resources.trailingSeparatorPattern, "")}${Resources.nulCharacter}`).join(""), Resources.latin1Encoding);
   }
 
   public static fromBytes(path: Uint8Array): GitPath {

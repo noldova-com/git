@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { FileState, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 
+import { ChangeMissingException } from "../exceptions/change-missing.exception.ts";
 import { FolderTakenException } from "../exceptions/folder-taken.exception.ts";
 import { NameSharedException } from "../exceptions/name-shared.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
@@ -16,6 +17,9 @@ import { Resources } from "../resources.ts";
 import { GitPath } from "./git-path.ts";
 
 export class StatusPaths {
+  // The kinds of a staged change whose path HEAD doesn't have.
+  private static readonly ADDED: readonly FileState[] = [FileState.Added, FileState.Renamed, FileState.Copied];
+
   public static isChanged(this: void, entry: StatusEntry): boolean {
     return Object.isNull(entry.conflict) && StatusPaths.isChange(entry.worktree);
   }
@@ -33,12 +37,16 @@ export class StatusPaths {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
   }
 
+  // The changed files of the worktree the paths name, refused when a file or a folder among them needs the place of one that isn't.
   public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    return StatusPaths.alone(status, StatusPaths.resolve(status, paths, all, StatusPaths.isChanged), false);
+    const chosen = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isChanged);
+
+    return StatusPaths.alone(status, chosen, StatusPaths.isChanged, StatusPaths.isDeleted);
   }
 
+  // The staged files the paths name, each rename with the file it came from, refused as `toStage` does.
   public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    const selected = new Map(StatusPaths.resolve(status, paths, all, StatusPaths.isStaged).map(t => [GitPath.keyOf(t.text, t.bytes), t]));
+    const selected = new Map(StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isStaged).map(t => [GitPath.keyOf(t.text, t.bytes), t]));
     const result = [...selected.values()];
     for (const entry of status.entries) {
       if (entry.index !== FileState.Renamed || Object.isNull(entry.originalPath) || !selected.has(GitPath.keyOf(entry.path, entry.pathBytes)))
@@ -46,14 +54,22 @@ export class StatusPaths {
       if (!selected.has(GitPath.keyOf(entry.originalPath, entry.originalPathBytes)))
         result.push(new GitPath(entry.originalPath, entry.originalPathBytes));
     }
-    return StatusPaths.alone(status, result, true);
+    return StatusPaths.alone(status, result, StatusPaths.isStaged, t => Object.isNull(t.conflict) && StatusPaths.ADDED.includes(t.index));
   }
 
-  // The paths without those under another of them. Git takes them with it, and when it puts a file back over a folder it finds nothing at their own paths and fails.
-  public static outermost(paths: readonly GitPath[]): readonly GitPath[] {
-    const taken = new Map(paths.map(t => [StatusPaths.rawOf(t.text, t.bytes), t.text]));
+  // Refuses a path the status doesn't list, such as an ignored file, which git would stage by its exact path.
+  public static requireListed(status: GitStatus, paths: readonly GitPath[]): void {
+    const listed = new Set(status.entries.flatMap(t => [
+      GitPath.keyOf(t.path, t.pathBytes), ...Object.isNull(t.originalPath) ? [] : [GitPath.keyOf(t.originalPath, t.originalPathBytes)]
+    ]));
+    const missing = paths.find(t => !listed.has(GitPath.keyOf(t.text, t.bytes)));
+    if (!Object.isUndefined(missing))
+      throw new ChangeMissingException(missing.text);
+  }
 
-    return paths.filter(t => Object.isUndefined(StatusPaths.aboveOf(StatusPaths.rawOf(t.text, t.bytes), taken)));
+  // The paths of the files that are gone from the worktree, by their bytes.
+  public static deletedIn(status: GitStatus): ReadonlySet<string> {
+    return new Set(status.entries.filter(t => StatusPaths.isDeleted(t)).map(t => StatusPaths.pathOf(t).raw));
   }
 
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
@@ -83,50 +99,33 @@ export class StatusPaths {
     });
   }
 
-  // The index can't hold a file and a folder of the same name, and git takes a path with everything under it. So when one has replaced the other, taking some of the
-  // changes there can change others that aren't taken: those under a taken path, and those above a path the write puts into the index. Such a choice is refused.
-  private static alone(status: GitStatus, paths: readonly GitPath[], isUnstage: boolean): readonly GitPath[] {
-    const taken = new Map(paths.map(t => [StatusPaths.rawOf(t.text, t.bytes), t.text]));
-    const others = new Map<string, string>();
-    const added: string[] = [];
-    for (const entry of status.entries) {
-      const state = isUnstage ? entry.index : entry.worktree;
-      if (Object.isNull(entry.conflict) && !StatusPaths.isChange(state))
-        continue;
-      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes);
-      const original = state === FileState.Renamed && !Object.isNull(entry.originalPath) ? entry.originalPath : null;
-      const isTaken = taken.has(raw);
-      if (!isTaken)
-        others.set(raw, entry.path);
-      else if (!Object.isNull(entry.conflict) || isUnstage === (state === FileState.Deleted))
-        added.push(raw);
-      if (Object.isNull(original))
-        continue;
-      const rawOriginal = StatusPaths.rawOf(original, entry.originalPathBytes);
-      if (!isTaken)
-        others.set(rawOriginal, original);
-      else if (isUnstage)
-        added.push(rawOriginal);
-    }
-    const above = [...others.keys()].map(t => StatusPaths.aboveOf(t, taken)).find(t => !Object.isUndefined(t))
-      ?? added.map(t => StatusPaths.aboveOf(t, others)).find(t => !Object.isUndefined(t));
-    if (!Object.isUndefined(above))
-      throw new FolderTakenException(above);
+  // The index can't hold a file and a folder of the same name. Every chosen path is written by itself, so the only other paths a write could change are those above or
+  // below one it puts into the index. A choice is refused while such a path stays there.
+  private static alone(status: GitStatus, paths: readonly GitPath[], belongs: (entry: StatusEntry) => boolean, isTakenOut: (entry: StatusEntry) => boolean): readonly GitPath[] {
+    const chosen = new Set(paths.map(t => t.raw));
+    const rows = status.entries.map(t => [StatusPaths.pathOf(t).raw, t] as const);
+    const staying = new Map(rows.filter(([raw, t]) => !chosen.has(raw) && (!Object.isNull(t.conflict) || belongs(t))).map(([raw, t]) => [raw, t.path]));
+    const takenOut = new Set(rows.filter(t => isTakenOut(t[1])).map(t => t[0]));
+    const put = new Map(paths.filter(t => !takenOut.has(t.raw)).map(t => [t.raw, t.text]));
+    const shared = [...put.keys()].map(t => StatusPaths.aboveOf(t, staying)).find(t => !Object.isUndefined(t))
+      ?? [...staying.keys()].map(t => StatusPaths.aboveOf(t, put)).find(t => !Object.isUndefined(t));
+    if (!Object.isUndefined(shared))
+      throw new FolderTakenException(shared);
     return paths;
   }
 
-  private static aboveOf(raw: string, taken: ReadonlyMap<string, string>): string | undefined {
+  private static aboveOf(raw: string, others: ReadonlyMap<string, string>): string | undefined {
     for (let end = raw.indexOf(Resources.posixSeparator); end >= 0; end = raw.indexOf(Resources.posixSeparator, end + 1)) {
-      const above = taken.get(raw.slice(0, end));
+      const above = others.get(raw.slice(0, end));
       if (!Object.isUndefined(above))
         return above;
     }
     return undefined;
   }
 
-  // The path's bytes, one character each, which tells every two paths apart and keeps the separators.
-  private static rawOf(text: string, bytes: string | undefined): string {
-    return GitPath.toBytes(text, bytes).toString(Resources.latin1Encoding);
+  // Whether one of the texts names the repository's own folder, such as ".", which holds every change.
+  private static nameAll(paths: readonly (string | GitPath)[]): boolean {
+    return paths.some(t => Object.isString(t) && StatusPaths.plainOf(t) === "");
   }
 
   // The texts that more than one file or folder of the status is shown as. Only a text with the character that stands for invalid bytes can be one.
@@ -136,7 +135,7 @@ export class StatusPaths {
     for (const entry of status.entries) {
       if (!entry.path.includes(Resources.replacementCharacter))
         continue;
-      const raw = StatusPaths.rawOf(entry.path, entry.pathBytes).split(Resources.posixSeparator);
+      const raw = StatusPaths.pathOf(entry).raw.split(Resources.posixSeparator);
       const names = entry.path.split(Resources.posixSeparator);
       for (let count = 1; count <= names.length; count++) {
         const name = names.slice(0, count).join(Resources.posixSeparator);
@@ -162,6 +161,10 @@ export class StatusPaths {
     const prefix: string = `${folder}${Resources.posixSeparator}`;
 
     return status.entries.filter(t => belongs(t) && t.path.startsWith(prefix)).map(t => StatusPaths.pathOf(t));
+  }
+
+  private static isDeleted(this: void, entry: StatusEntry): boolean {
+    return Object.isNull(entry.conflict) && entry.worktree === FileState.Deleted;
   }
 
   private static isChange(state: FileState): boolean {
