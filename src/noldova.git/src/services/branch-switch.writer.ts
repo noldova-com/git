@@ -48,6 +48,8 @@ export class BranchSwitchWriter implements IGitWrite {
   private readonly refs: RefIdReader;
   // What the person was asked about, which is what the switch then goes to.
   private asked: SwitchTarget | null = null;
+  // The commit git was told to switch to.
+  private reached: string | null = null;
 
   public constructor(runner: ProgramRunner, risks: CheckoutRisksReader, name: string, commit: string | null = null, remoteBranch: string | null = null) {
     this.runner = runner;
@@ -66,7 +68,7 @@ export class BranchSwitchWriter implements IGitWrite {
   }
 
   public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
-    return RefSnapshot.isSwitch(before, after, this.name, this.asked?.branch.id ?? null);
+    return RefSnapshot.isSwitch(before, after, this.name, this.reached);
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
@@ -140,7 +142,8 @@ export class BranchSwitchWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const target = this.asked ??= await this.targetAsync(folders.top, signal);
+    const target = this.asked ?? await this.targetAsync(folders.top, signal);
+    this.reached = target.branch.id;
     const gitArguments = new GitArguments(Object.isNull(target.tracked) ? [Resources.switchCommand, this.name]
       : [Resources.switchCommand, Resources.createOption, this.name, Resources.trackOption, target.branch.ref]);
     // Git takes the branch by its name, so which one that is, and its commit, are compared right before.

@@ -19,6 +19,7 @@ import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
+import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
 import { SwitchNoBranchException } from "../../src/exceptions/switch-no-branch.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
@@ -989,6 +990,18 @@ export class LastMoments {
         assert.ok(failure instanceof GitFailedException, String(failure));
         assert.deepEqual([startedWrites(), await pictureAsync()], [0, before]);
       });
+
+    test.each([GitNames.stashApplyMethod, GitNames.stashDropMethod])("takes no other stash for one that is gone: %s", async method => {
+      const write = await stashEntryAsync(method);
+      await gitAsync("stash", "store", "-m", "Later", await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later"));
+      await gitAsync("stash", "drop", "--quiet", "stash@{1}");
+      const before = await pictureAsync();
+
+      const failure = await runAsync(write);
+
+      assert.ok(failure instanceof StashGoneException, String(failure));
+      assert.deepEqual([startedWrites(), await pictureAsync()], [0, before]);
+    });
 
     test("counts a popped stash as dropped when another program dropped it once it was applied", async () => {
       const pop = await stashEntryAsync(GitNames.stashPopMethod);

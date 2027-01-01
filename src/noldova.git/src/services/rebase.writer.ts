@@ -47,7 +47,7 @@ export class RebaseWriter implements IGitWrite {
   private readonly onto: string;
   private readonly steps: readonly RebaseStep[];
   private readonly updateRefs: boolean;
-  // The other branches the rebase moves along.
+  // The other branches on its steps' commits, which the rebase moves along.
   private moved: readonly string[] = [];
 
   public constructor(runner: ProgramRunner, hooks: HooksReader, onto: string, steps: readonly RebaseStep[], updateRefs: boolean) {
@@ -94,7 +94,7 @@ export class RebaseWriter implements IGitWrite {
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     await this.requireRangeAsync(folders.top, String(status.head), signal);
     const stacked = await this.readStackedAsync(folders.top, status.branch, signal);
-    this.moved = [...stacked.values()].flat().map(t => t.slice(Resources.branchRefsPrefix.length));
+    this.moved = this.steps.flatMap(t => stacked.get(t.id) ?? []).map(t => t.slice(Resources.branchRefsPrefix.length));
     const todo = await this.todoAsync(folders, stacked, signal);
     const options = [...Resources.rebaseArguments, ...this.updateRefs ? [Resources.rebaseUpdateRefsOption] : []];
     const gitArguments = new GitArguments(options, [this.onto]).withSettings([...Resources.sequenceEditorSettings, ...Resources.acceptEditorSettings]);

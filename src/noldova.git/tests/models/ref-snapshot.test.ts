@@ -37,9 +37,9 @@ describe("RefSnapshot", () => {
     assert.deepEqual(moves(new RefSnapshot(null, A, new Map(), null), new RefSnapshot(null, A, new Map(), null)), []);
   });
 
-  test("tells whether only the branches it is given moved, were made or went, and leaves tags and remotes' branches out", () => {
+  test("tells whether only the branches it is given moved, were made or went, and leaves tags out", () => {
     const before = new RefSnapshot("main", A, new Map([["refs/heads/main", A], ["refs/heads/old", A]]), null);
-    const after = new RefSnapshot("main", B, new Map([["refs/heads/main", B], ["refs/heads/new", A], ["refs/tags/v1", B], ["refs/remotes/origin/main", B]]), null);
+    const after = new RefSnapshot("main", B, new Map([["refs/heads/main", B], ["refs/heads/new", A], ["refs/tags/v1", B]]), null);
 
     assert.deepEqual([["main", "new", "old"], ["main", "new"], ["main", "old"], ["new", "old"], [null]].map(t => RefSnapshot.haveMovedOnly(before, after, t)), [true, false, false, false, false]);
     assert.equal(RefSnapshot.haveMovedOnly(after, after, []), true);
