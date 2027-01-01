@@ -104,7 +104,7 @@ describe("UnstageWriter", () => {
       title: "Unstage 2 paths",
       details: [
         { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt\ndir/b\ufffd.txt", isBare: true },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-index-change" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "post-index-change" }
       ],
       risk: ToolRisk.Low,
       options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny],
@@ -120,7 +120,7 @@ describe("UnstageWriter", () => {
 
     const asked = await write.requestAsync(folders, status, call);
     assert.equal(asked?.risk, ToolRisk.Low);
-    assert.deepEqual(asked?.details.at(-1), { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
+    assert.deepEqual(asked?.details.at(-1), { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
   });
 
   test("unstages from HEAD, keeping the worktree's change", async () => {

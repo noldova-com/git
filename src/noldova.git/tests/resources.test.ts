@@ -24,7 +24,7 @@ describe("Resources", () => {
   });
 
   test("hold the texts people read", () => {
-    assert.equal(Resources.indexLocked, "Another process holds the repository's index.lock. Let it finish, then try again.");
+    assert.equal(Resources.indexLocked, "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again. Otherwise a stopped one left the file behind.");
     assert.equal(Resources.outputLimitInvalid, "The output limit must be a whole number of bytes above zero.");
     assert.equal(Resources.timeLimitInvalid, "The time limit must be a whole number of milliseconds above zero.");
     assert.equal(Resources.lineCountsPart, "line counts");
@@ -62,7 +62,7 @@ describe("Resources", () => {
     assert.equal(Resources.messageLabel, "Message");
     assert.equal(Resources.filesLabel, "Files");
     assert.equal(Resources.authorLabel, "Author");
-    assert.equal(Resources.hooksLabel, "Hooks that will run");
+    assert.equal(Resources.hooksLabel, "Hooks that may run");
     assert.equal(Resources.noHooks, "None");
     assert.equal(Resources.unknownHooks, "Unknown: the hooks couldn't be read, so any of them may run");
     assert.equal(Resources.hooksUnreadable, "The repository's hooks couldn't be read.");

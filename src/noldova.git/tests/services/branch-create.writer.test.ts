@@ -122,7 +122,7 @@ describe("BranchCreateWriter", () => {
       action: "git.createBranch",
       subject: folders.top,
       title: "Create the branch feature and switch to it",
-      details: [{ label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-checkout, reference-transaction" }],
+      details: [{ label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "post-checkout, reference-transaction" }],
       risk: ToolRisk.Low,
       options: always,
       labels: { [PermissionOption.AllowAlways]: "Always allow in this repository" }
@@ -133,7 +133,7 @@ describe("BranchCreateWriter", () => {
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");
     await symlink(hook, hook, "junction");
     const { folders, status } = await readAsync();
-    const hooksDetail = { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" };
+    const hooksDetail = { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" };
 
     assert.deepEqual((await new BranchCreateWriter(runner, hooks, "feature", new SessionBranches(), "session-1").requestAsync(folders, status, call))?.details, [hooksDetail]);
   });

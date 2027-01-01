@@ -147,7 +147,6 @@ export class Resources {
   public static readonly pushLabel: string = "Push";
   public static readonly pullLabel: string = "Pull";
   public static readonly pullDescription: string = "Fetches and fast-forwards only";
-  public static readonly pullHooksUnread: string = "Fetches and fast-forwards only, running the repository's hooks";
   public static readonly noUpstream: string = "No upstream yet";
   public static readonly stageAllLabel: string = "Stage all";
   public static readonly unstageAllLabel: string = "Unstage all";
@@ -284,8 +283,8 @@ export class Resources {
 
   public static formatPullHooks(hooks: readonly string[] | null): string {
     if (Object.isNull(hooks))
-      return Resources.pullHooksUnread;
-    return `${Resources.pullDescription}. Hooks that will run: ${hooks.length === 0 ? "None" : hooks.join(", ")}`;
+      return Resources.pullDescription;
+    return `${Resources.pullDescription}. Hooks that may run: ${hooks.length === 0 ? "None" : hooks.join(", ")}`;
   }
 
   public static formatWatchFailed(reason: string): string {
@@ -2096,7 +2095,7 @@ export class Resources {
   }
 
   public static formatThreadWriteUnanswered(host: string): string {
-    return `${host} didn't answer, so nothing changed. Try again.`;
+    return `${host} didn't answer, so this may have gone through. Refresh before you try again.`;
   }
 
   public static formatOlderComments(host: string): string {

@@ -483,7 +483,7 @@ describe("GitPullRequestThreadsComponent", () => {
     await threads.settleAsync();
 
     expect([threads.notices(), threads.texts("[role=alert]")]).toEqual([[GitFixtures.failedNotice("Reply", cannotWrite),
-      GitFixtures.failedNotice("Resolve", "Example didn't answer, so nothing changed. Try again.")], []]);
+      GitFixtures.failedNotice("Resolve", "Example didn't answer, so this may have gone through. Refresh before you try again.")], []]);
     expect([threads.draft().value, threads.texts(".thread-state"), threads.texts(".comment").length]).toEqual(["Local times apply.", ["Active"], 2]);
     expect(threads.requests.methods.slice(1)).toEqual([TestPullRequestHost.replyMethod, TestPullRequestHost.changeMethod]);
     const logs: string[] = threads.context.callsOf("log").map(t => String(t[0]));

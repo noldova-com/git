@@ -106,7 +106,7 @@ describe("StageWriter", () => {
       title: "Stage 2 paths",
       details: [
         { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt\ndir/b\ufffd.txt", isBare: true },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-index-change" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "post-index-change" }
       ],
       risk: ToolRisk.Low,
       options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny],
@@ -123,7 +123,7 @@ describe("StageWriter", () => {
 
     const asked = await write.requestAsync(folders, status, call);
     assert.equal(asked?.risk, ToolRisk.Low);
-    assert.deepEqual(asked?.details.at(-1), { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
+    assert.deepEqual(asked?.details.at(-1), { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
   });
 
   test("asks an agent's stage at low risk when the repository's own configuration names a clean or process filter, and names it", async () => {
@@ -141,7 +141,7 @@ describe("StageWriter", () => {
     assert.equal(unasked, null);
     assert.deepEqual([request?.risk, request?.details], [ToolRisk.Low, [
       { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt", isBare: true },
-      { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
+      { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" },
       { label: "Filters that will run", kind: PermissionDetailKind.Text, value: "crypt, lfs" }
     ]]);
   });

@@ -483,7 +483,7 @@ describe("AzureDevOpsCompleteComponent", () => {
     await panel.untilAsync(() => !panel.isDisabled(".complete-merge"));
 
     expect([ActionNotices.posted(panel.context), panel.element.querySelector(".failure"), panel.completions.length, panel.host.completions(), panel.isDisabled(".complete-merge")])
-      .toEqual([[ActionNotices.failed("Complete", stale), ActionNotices.failed("Complete", "Azure DevOps didn't answer, so nothing changed. Try again.")], null, 2, 0, false]);
+      .toEqual([[ActionNotices.failed("Complete", stale), ActionNotices.failed("Complete", "Azure DevOps didn't answer, so this may have gone through. Refresh before you try again.")], null, 2, 0, false]);
     expect(panel.context.callsOf("log").map(t => t[0])).toEqual([
       `The Azure DevOps module's git-azure-devops.completePullRequest request failed: RuntimeRequestException: ${stale}`,
       "The Azure DevOps module's git-azure-devops.completePullRequest request failed: WindowFailure: The runtime stopped."]);

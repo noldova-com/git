@@ -19,7 +19,7 @@ import { GitVersion } from "./models/git-version.ts";
 import { OperationHead } from "./models/operation-head.ts";
 
 export class Resources {
-  public static readonly indexLocked: string = "Another process holds the repository's index.lock. Let it finish, then try again.";
+  public static readonly indexLocked: string = "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again. Otherwise a stopped one left the file behind.";
   public static readonly outputLimitInvalid: string = "The output limit must be a whole number of bytes above zero.";
   public static readonly timeLimitInvalid: string = "The time limit must be a whole number of milliseconds above zero.";
   public static readonly lineCountsPart: string = "line counts";
@@ -64,7 +64,7 @@ export class Resources {
   public static readonly messageLabel: string = "Message";
   public static readonly filesLabel: string = "Files";
   public static readonly authorLabel: string = "Author";
-  public static readonly hooksLabel: string = "Hooks that will run";
+  public static readonly hooksLabel: string = "Hooks that may run";
   public static readonly noHooks: string = "None";
   public static readonly unknownHooks: string = "Unknown: the hooks couldn't be read, so any of them may run";
   public static readonly hooksUnreadable: string = "The repository's hooks couldn't be read.";
@@ -120,11 +120,11 @@ export class Resources {
   public static readonly switchBranchToolTitle: string = "Switch branches";
   public static readonly switchBranchToolDescription: string = "Switches to another branch, keeping the worktree's changes; git refuses a switch that would overwrite one. A name only a remote has makes a local branch tracking that remote's branch, which the request names; a name no remote has, or several have with no checkout.defaultRemote naming one, is refused. It asks the person first, at medium risk, naming the hooks and the smudge or process filters that would run. Answers the status after the write.";
   public static readonly commitToolTitle: string = "Commit";
-  public static readonly commitToolDescription: string = "Commits what is staged with the message as written, with the person's identity, signing settings and hooks; it never amends, and refuses while a merge, rebase, cherry-pick or revert is in progress. It asks the person first, at medium risk, with the message, the files, the author and the hooks that will run. Answers the status after the write.";
+  public static readonly commitToolDescription: string = "Commits what is staged with the message as written, with the person's identity, signing settings and hooks; it never amends, and refuses while a merge, rebase, cherry-pick or revert is in progress. It asks the person first, at medium risk, with the message, the files, the author and the hooks that may run. Answers the status after the write.";
   public static readonly pushToolTitle: string = "Push";
-  public static readonly pushToolDescription: string = "Pushes the current branch's commit to the branch of its own name on its remote, publishing it there when it is new, never forced and with no tags; it refuses a branch whose upstream has another name. It asks the person first, at high risk, or at medium risk with an Always allow for this session when the branch is one this session made and not the repository's default, with the remote, the branch, the commits and the hooks that will run. Answers the status after the write.";
+  public static readonly pushToolDescription: string = "Pushes the current branch's commit to the branch of its own name on its remote, publishing it there when it is new, never forced and with no tags; it refuses a branch whose upstream has another name. It asks the person first, at high risk, or at medium risk with an Always allow for this session when the branch is one this session made and not the repository's default, with the remote, the branch, the commits and the hooks that may run. Answers the status after the write.";
   public static readonly pullToolTitle: string = "Pull";
-  public static readonly pullToolDescription: string = "Fetches the current branch's upstream and fast-forwards the branch to it, never merging or rebasing; it refuses a detached HEAD, a branch with no upstream, a merge in progress and a branch that has diverged. It asks the person first, at medium risk, with the branch, its upstream and the hooks that will run. Answers the status after the write.";
+  public static readonly pullToolDescription: string = "Fetches the current branch's upstream and fast-forwards the branch to it, never merging or rebasing; it refuses a detached HEAD, a branch with no upstream, a merge in progress and a branch that has diverged. It asks the person first, at medium risk, with the branch, its upstream and the hooks that may run. Answers the status after the write.";
   public static readonly pathsArgument: string = "paths";
   public static readonly stagedArgument: string = "staged";
   public static readonly limitArgument: string = "limit";

@@ -1429,7 +1429,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     await page.untilAsync(() => page.payloadsOf(AzureDevOpsNames.voteMethod).length === 3 && !page.find(".vote-menu").hasAttribute("disabled"));
 
     expect([ActionNotices.posted(page.context), page.query("[role=alert]")]).toEqual([[ActionNotices.failed("Reject", cannotVote),
-      ActionNotices.failed("Reset vote", "Azure DevOps didn't answer, so nothing changed. Try again.")], null]);
+      ActionNotices.failed("Reset vote", "Azure DevOps didn't answer, so this may have gone through. Refresh before you try again.")], null]);
   });
 
   it.each([["answer", false], ["failure", true]] as const)("drops a vote's %s for a document instance it left", async (_, isFailure) => {
