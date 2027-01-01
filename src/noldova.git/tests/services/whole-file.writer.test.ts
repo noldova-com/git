@@ -160,6 +160,15 @@ describe("WholeFileWriter", () => {
     assert.deepEqual(await leftAsync(), []);
   });
 
+  test("refuses a file that can't be read again right before it would be replaced", async () => {
+    await assert.rejects(writeAsync(true, () => {
+      vi.mocked(readFile).mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO", syscall: "read" }));
+      return Promise.resolve();
+    }), t => t instanceof FileChangedException);
+
+    assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
+  });
+
   test("puts the old content back when a write in place stops midway, and says the save failed", async () => {
     failWrites(1);
 

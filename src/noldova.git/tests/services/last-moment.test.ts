@@ -19,6 +19,7 @@ import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
+import { PickEmptyException } from "../../src/exceptions/pick-empty.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
@@ -585,17 +586,20 @@ describe("A value a write relies on that changes right before git starts", () =>
       assert.equal(startedWrites(), 0);
     });
 
-  test("ends the rebase it started itself, which a failed one left", async () => {
+  test.each(["a branch", "no branch"])("ends the rebase it started itself, which a failed one left, with %s checked out", async checkedOut => {
     const onto = await commitAsync("Topic");
     await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
     const start = await gitAsync("rev-parse", "HEAD");
+    if (checkedOut === "no branch")
+      await gitAsync("switch", "--quiet", "--detach");
+    const name = checkedOut === "no branch" ? "detached HEAD" : await gitAsync("symbolic-ref", "HEAD");
     const folder = path.join(repository.gitFolder, "rebase-merge");
     const isFailing = (run: ProgramRun): boolean => run.access === Access.Write && run.arguments.includes("rebase") && !run.arguments.includes("--abort");
     runner.onAnswered = async run => {
       if (!isFailing(run))
         return;
       await mkdir(folder);
-      await writeFile(path.join(folder, "head-name"), `${await gitAsync("symbolic-ref", "HEAD")}\n`);
+      await writeFile(path.join(folder, "head-name"), `${name}\n`);
       await writeFile(path.join(folder, "orig-head"), `${start}\n`);
       await writeFile(path.join(folder, "onto"), `${onto}\n`);
     };
@@ -606,6 +610,31 @@ describe("A value a write relies on that changes right before git starts", () =>
 
     assert.ok(failure instanceof GitFailedException);
     assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await readdir(repository.gitFolder).then(t => t.includes("rebase-merge"))], [1, start, false]);
+  });
+
+  test("ends the cherry-pick it started itself, which one that changes nothing left, and only while the branch is at the commit it was", async () => {
+    const empty = await commitAsync("Empty");
+    const pick = (): PickWriter => new PickWriter(runner, hooks, GitNames.cherryPickMethod, empty);
+
+    const ended = await runAsync(pick());
+    const isLeft = (await readdir(repository.gitFolder)).includes("CHERRY_PICK_HEAD");
+    runner.onAnswered = async run => {
+      if (run.access === Access.Write && run.arguments.includes("cherry-pick") && !run.arguments.includes("--abort"))
+        await gitAsync("update-ref", "HEAD", empty);
+    };
+    const failure = await runAsync(pick());
+
+    assert.ok(ended instanceof PickEmptyException && !isLeft);
+    assert.ok(failure instanceof OperationLeftException);
+    assert.equal(failure.message, Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick));
+  });
+
+  test("passes on git's failure to put back what was staged after an applied stash's files", async () => {
+    const undo = await undoAsync(new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.stashApplyMethod, await stashAsync()));
+    runner.answer = run => run.arguments.includes("read-tree") ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
+
+    assert.ok(await runAsync(undo) instanceof GitFailedException);
+    assert.equal(fake.restores.length, 1);
   });
 
   test.each([["fails", 1, false], ["is cut", 0, true]] as const)("changes no branch or tag when git's answer on what it names %s", async (_, code, isCut) => {

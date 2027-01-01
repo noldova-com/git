@@ -194,8 +194,8 @@ export class UndoWriter implements IGitWrite {
     const refused: string[] = [];
     const errors: string[] = [];
     let stopped: number | null = null;
-    for (const [index, branch] of branches.entries()) {
-      const result = await this.removeSectionAsync(folders, branch, settings.get(branch) ?? [], signal);
+    for (const [index, [branch, held]] of [...settings].entries()) {
+      const result = await this.removeSectionAsync(folders, branch, held, signal);
       if (Object.isNull(result)) {
         stopped = index;
         break;
