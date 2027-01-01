@@ -102,7 +102,7 @@ describe("GitViewCommands", () => {
     await answerAsync(".create", "feature/kit");
     await created;
 
-    expect([none, view.requested("git.createBranch")]).toEqual([[], [{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1" }]]);
+    expect([none, view.requested("git.createBranch")]).toEqual([[], [{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1", seen: GitFixtures.seen() }]]);
   });
 
   it.each([

@@ -20,6 +20,15 @@ describe("GitPushDestination", () => {
     assert.deepEqual(GitPushDestination.fromJson(JSON.parse(JSON.stringify(destination.toJson()))), destination);
   });
 
+  it("carries the places it goes to only when there are any to show, one of them empty for an address without a host", () => {
+    const destination = new GitPushDestination("9c1e", undefined, ["host.example:2222/team/repo", ""]);
+
+    assert.deepEqual([destination.places, new GitPushDestination("9c1e").places], [["host.example:2222/team/repo", ""], []]);
+    assert.deepEqual(destination.toJson(), { id: "9c1e", places: ["host.example:2222/team/repo", ""] });
+    assert.deepEqual(GitPushDestination.fromJson(JSON.parse(JSON.stringify(destination.toJson()))), destination);
+    assert.throws(() => GitPushDestination.fromJson({ id: "9c1e", places: [1] }), { name: "JsonException", path: "$.places.0" });
+  });
+
   it("refuses an empty, missing or non-text mark and an unknown field, naming its path", () => {
     assert.throws(() => new GitPushDestination(""), { name: "ProtocolFieldException", field: "id" });
     assert.throws(() => GitPushDestination.fromJson({ id: "" }, "$.answer"), { name: "ProtocolFieldException", field: "$.answer.id" });

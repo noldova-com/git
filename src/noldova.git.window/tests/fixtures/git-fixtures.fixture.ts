@@ -16,7 +16,7 @@ import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
   type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
-  GitPushDestination, type GitRemote, GitRepositoryScan, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
+  GitPushDestination, type GitRemote, GitRepositoryScan, GitSeenRepository, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
 } from "@noldova/git.protocol";
 import { onTestFinished } from "vitest";
 
@@ -53,6 +53,7 @@ export interface IFixtureStatusOptions {
   readonly fingerprint?: string;
   readonly uncheckedLfsFiles?: number;
   readonly fetchedAt?: string | null;
+  readonly repository?: string | null;
 }
 
 export class GitFixtures {
@@ -77,7 +78,12 @@ export class GitFixtures {
     return new GitStatus(Object.isUndefined(options.branch) ? "main" : options.branch,
       Object.isUndefined(options.head) ? "0123456789abcdef0123456789abcdef01234567" : options.head, upstream, entries,
       options.truncated ?? false, options.fingerprint ?? "f1", options.operation ?? null, options.remote ?? null,
-      options.uncheckedLfsFiles ?? 0, options.fetchedAt ?? null);
+      options.uncheckedLfsFiles ?? 0, options.fetchedAt ?? null, false, undefined, options.repository ?? null);
+  }
+
+  // The repository, branch and commit an action carries when it was asked for on `status()`.
+  public static seen(): JsonValue {
+    return GitSeenRepository.of(GitFixtures.status()).toJson();
   }
 
   public static branches(current: string | null, branches: readonly string[], remoteBranches: readonly string[] = [], tracks: readonly GitBranchTrack[] = []): GitBranches {

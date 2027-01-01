@@ -682,6 +682,11 @@ describe("GitViewStateService", () => {
         new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", "0".repeat(40), made, "after", "to").toJson()))])], true],
     ["pushes nothing once its branch changed", null, () => GitFixtures.status([], isAhead, { head: made, branch: "other", remote }).toJson(),
       [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
+    ["pushes nothing once another repository came in its place", null, () => GitFixtures.status([], isAhead, { head: made, remote, repository: "r2" }).toJson(),
+      [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
+    ["pushes nothing once its remote's address changed", null,
+      () => GitFixtures.status([], isAhead, { head: made, remote: new GitRemote("origin", "example.com", "team/project", RemoteTransport.Https, undefined, "other") }).toJson(),
+      [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
     ["says that the commit isn't pushed when its status can't be read", null, () => GitFixtures.failure(FailureCode.TimedOut),
       [GitFixtures.warnedNotice("Push: project", "The commit is made, but not pushed yet. Show project in the Git view to push it.")], false]
   ];
@@ -847,7 +852,7 @@ describe("GitViewStateService", () => {
     await creating;
 
     expect(asked).toEqual(["project", "project"]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")).toEqual([["git.createBranch", expect.objectContaining({ folder, name: "topic", basedOn: "f1" })]]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")).toEqual([["git.createBranch", { folder, name: "topic", basedOn: "f1", seen: GitFixtures.seen() }]]);
   });
 
   it.each([["in the history's repository", "/work/parent/child"], ["around it", "/work"], ["that is that repository itself", "/work/parent"]])(

@@ -26,6 +26,7 @@ describe("GitRepositorySummary", () => {
       GitFixtures.entry("d.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)
     ], new StatusUpstream("origin/main", 2, 1, false), { remote, truncated: true, fetchedAt: "2026-11-20T14:02:00Z" });
 
+    expect(new GitRepositorySummary("/work/site", status, false, null).status).toBe(status);
     expect(partsOf(new GitRepositorySummary("/work/site", status, false, null))).toEqual([
       "/work/site", "main", "0123456789abcdef0123456789abcdef01234567", "origin/main", remote, 2, 1, false, 2, 2, 1, 4, true, "2026-11-20T14:02:00Z", false, null, false
     ]);

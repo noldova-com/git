@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 
 import { GitBranchParams } from "../../src/models/git-branch-params.ts";
+import { GitSeenRepository } from "../../src/models/git-seen-repository.ts";
 
 describe("GitBranchParams", () => {
   it("keeps its folder, branch name and the fingerprint it is based on, and reads back the same", () => {
@@ -33,6 +34,27 @@ describe("GitBranchParams", () => {
     const names: readonly string[] = ["feature/view", "b".repeat(255), "", "b".repeat(256), "-f", "@", "HEAD", "a..b", "a@{1", "a.", "a/.b", "a//b", "x.lock", "a b", "a~1"];
 
     assert.deepEqual(names.map(t => GitBranchParams.isBranchName(t)), [true, true, false, false, false, false, false, false, false, false, false, false, false, false, false]);
+  });
+
+  it("carries what the person saw only when the caller has it, and refuses one that isn't a record of it", () => {
+    const seen = new GitSeenRepository("r1", "main", "a".repeat(40));
+    const params = new GitBranchParams("/repo", "main", "f1", undefined, null, seen);
+    const json = { folder: "/repo", name: "main", basedOn: "f1" };
+
+    assert.deepEqual([params.seen, new GitBranchParams("/repo", "main", "f1").seen], [seen, null]);
+    assert.deepEqual(params.toJson(), { ...json, seen: seen.toJson() });
+    assert.deepEqual(GitBranchParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitBranchParams.fromJson({ ...json, seen: { ...seen.toJson(), branch: "" } }), { name: "ProtocolFieldException", field: "$.seen.branch" });
+  });
+
+  it("carries the commit the branch was shown at only when the caller has it, and refuses a shortened one", () => {
+    const commit = "a".repeat(40);
+    const params = new GitBranchParams("/repo", "main", "f1", undefined, commit);
+
+    assert.deepEqual([params.commit, new GitBranchParams("/repo", "main", "f1").commit], [commit, null]);
+    assert.deepEqual(params.toJson(), { folder: "/repo", name: "main", basedOn: "f1", commit });
+    assert.deepEqual(GitBranchParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitBranchParams.fromJson({ folder: "/repo", name: "main", basedOn: "f1", commit: "abc" }), { name: "ProtocolFieldException", field: "$.commit" });
   });
 
   it("refuses a relative folder, an empty or missing fingerprint and an unknown field, naming its path", () => {

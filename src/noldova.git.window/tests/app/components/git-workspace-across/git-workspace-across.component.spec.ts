@@ -45,9 +45,9 @@ describe("GitWorkspaceAcrossComponent", () => {
   const behind: StatusUpstream = new StatusUpstream("origin/main", 0, 4, false);
   const pull = (failing: number): GitBranchPullRequest => GitBranchPullRequest.of(new GitPullRequestRow("1046", "#1046", "Kit 0.0.25",
     "https://github.com/example-owner/ui/pull/1046", false, 0, 3, failing, 0, "feature/kit"), GitPullRequestState.Open, false);
-  const statusOf = (branch: string, upstream: StatusUpstream | null, conflicts: number = 0, place: GitRemote = remote, fingerprint: string = "f1"): GitStatus =>
+  const statusOf = (branch: string, upstream: StatusUpstream | null, conflicts: number = 0, place: GitRemote = remote): GitStatus =>
     GitFixtures.status(Array.from({ length: conflicts }, (_, i) => GitFixtures.entry(`c${i}.ts`, FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)),
-      upstream, { branch, remote: place, fingerprint });
+      upstream, { branch, remote: place });
   const rowOf = (folder: string, status: GitStatus, pullRequest: GitBranchPullRequest = none): GitWorkspaceRow =>
     new GitWorkspaceRow(folder, signal(new GitRepositorySummary(folder, status, false, null)), signal(pullRequest), signal(false));
   const agents = (open: (folder: string, row: GitAgentRow) => void = () => undefined): IGitAgents => ({ listFor: () => signal([]), open });
@@ -72,19 +72,18 @@ describe("GitWorkspaceAcrossComponent", () => {
       return this.fixture.nativeElement;
     }
 
-    public static render(rows: readonly GitWorkspaceRow[], runs: readonly GitWorkspaceRun[] = [], statuses: Readonly<Record<string, GitStatus>> = {},
-      writes: Readonly<Record<string, Error | null>> = {}): Panel {
+    public static render(rows: readonly GitWorkspaceRow[], runs: readonly GitWorkspaceRun[] = [], writes: Readonly<Record<string, Error | null>> = {}): Panel {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       context.answer("requestAsync", async (method, params) => {
         const folder: string = JsonReader.fromValue(params).readString("folder");
         if (method === "git.pushDestination")
-          return new GitPushDestination(`of ${folder}`).toJson();
-        const answer: GitStatus | Error | null | undefined = method === "git.status" ? statuses[folder] : writes[folder];
+          return new GitPushDestination(`of ${folder}`, undefined, folder === "/work/ui" ? ["github.com/example-owner/fork"] : []).toJson();
+        const answer: Error | null | undefined = writes[folder];
         if (Object.isUndefined(answer))
           throw new Error(`No ${method} for ${folder}.`);
         if (answer instanceof Error)
           throw answer;
-        return Object.isNull(answer) ? null : answer.toJson();
+        return answer;
       });
       const errors: ErrorHandler = new ErrorHandler();
       GitFixtures.setUp(context, [{ provide: ErrorHandler, useValue: errors }]);
@@ -250,9 +249,7 @@ describe("GitWorkspaceAcrossComponent", () => {
   it("asks once before Push all, pushes nothing on Cancel, and on Push pushes what the confirm named, saying what it pushed, skipped and failed", async () => {
     const rows: readonly GitWorkspaceRow[] = [rowOf("/work/ui", statusOf("feature/kit", kitUpstream), pull(0)), rowOf("/work/git", statusOf("feature/kit", null)),
       rowOf("/work/terminal", statusOf("feature/kit", kitUpstream, 0, bare))];
-    const panel: Panel = Panel.render(rows, [], {
-      "/work/ui": statusOf("feature/kit", kitUpstream, 0, remote, "u1"), "/work/terminal": statusOf("feature/kit", kitUpstream, 0, bare, "t1")
-    }, { "/work/ui": null, "/work/terminal": GitFixtures.failure(FailureCode.Git, null, "The remote refused it.") });
+    const panel: Panel = Panel.render(rows, [], { "/work/ui": null, "/work/terminal": GitFixtures.failure(FailureCode.Git, null, "The remote refused it.") });
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-bulk-push-dialog");
     const textsOf = (selector: string): string[] => [...document.querySelectorAll(selector)].map(t => (t.textContent ?? "").replace(/\s+/gu, " ").trim());
     await panel.fixture.whenStable();
@@ -271,7 +268,7 @@ describe("GitWorkspaceAcrossComponent", () => {
     dialog()?.querySelector<HTMLElement>(".push")?.click();
     await panel.writtenAsync(1);
 
-    expect(asked).toEqual(["Push feature/kit?", "ui: feature/kit to origin/feature/kit on github.com/example-owner/git", "git: skipped, since feature/kit has no upstream on its remote",
+    expect(asked).toEqual(["Push feature/kit?", "ui: feature/kit to origin/feature/kit on github.com/example-owner/fork", "git: skipped, since feature/kit has no upstream on its remote",
       "terminal: feature/kit to origin/feature/kit"]);
     expect([read, cancelled]).toEqual([["/work/terminal", "/work/ui"], [null, [], [], 0]]);
     expect([dialog(), [...panel.requested("git.push")].sort(), panel.requested("git.forcePush"), panel.written]).toEqual([null, ["/work/terminal", "/work/ui"], [],
@@ -280,17 +277,16 @@ describe("GitWorkspaceAcrossComponent", () => {
     expect(panel.find<HTMLButtonElement>(".push-all").disabled).toBe(false);
   });
 
-  it("pulls the repositories only behind in one click, skipping one that is no longer only behind when its turn comes", async () => {
-    const panel: Panel = Panel.render([rowOf("/work/desktop", statusOf("main", behind)), rowOf("/work/site", statusOf("main", behind))], [], {
-      "/work/desktop": statusOf("main", behind, 0, remote, "d1"), "/work/site": statusOf("main", new StatusUpstream("origin/main", 1, 4, false))
-    }, { "/work/desktop": null });
+  it("pulls the repositories only behind in one click, skipping one the runtime finds changed since its row showed it", async () => {
+    const panel: Panel = Panel.render([rowOf("/work/desktop", statusOf("main", behind)), rowOf("/work/site", statusOf("main", behind))], [],
+      { "/work/desktop": null, "/work/site": GitFixtures.failure(FailureCode.Stale, null, "It changed.") });
     await panel.fixture.whenStable();
 
     panel.click(".behind button");
     await panel.writtenAsync(1);
 
-    expect([panel.requested("git.pull"), panel.written]).toEqual([["/work/desktop"], [["/work/desktop", "/work/site"]]]);
-    expect(panel.texts(".result p")).toEqual(["Pulled desktop.", "Skipped site: it is no longer only behind its upstream."]);
+    expect([panel.requested("git.status"), panel.requested("git.pull"), panel.written]).toEqual([[], ["/work/desktop", "/work/site"], [["/work/desktop", "/work/site"]]]);
+    expect(panel.texts(".result p")).toEqual(["Pulled desktop.", "Skipped site: its branch, last commit, upstream or remote changed since you chose Pull."]);
   });
 
   it("lists each pull request asking for the person's review after the agents waiting, before the conflicts, with a note when the host listed only some, and opens the one chosen once from its button, its number's link or the rest of its row",

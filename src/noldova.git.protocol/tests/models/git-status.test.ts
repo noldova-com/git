@@ -45,6 +45,15 @@ describe("GitStatus", () => {
     assert.deepEqual(GitStatus.fromJson(JSON.parse(JSON.stringify(status.toJson()))), status);
   });
 
+  it("carries the mark of its repository only when it has one, and refuses an empty one", () => {
+    const status = new GitStatus("main", head, null, [], false, "f", null, null, 0, null, false, undefined, "r1");
+
+    assert.deepEqual([status.repository, GitStatus.fromJson(json).repository], ["r1", null]);
+    assert.deepEqual(status.toJson(), { ...json, repository: "r1" });
+    assert.deepEqual(GitStatus.fromJson(JSON.parse(JSON.stringify(status.toJson()))), status);
+    assert.throws(() => GitStatus.fromJson({ ...json, repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+  });
+
   it("converts its message to JSON values once, whatever its entries hold", () => {
     const counts = { added: 1, removed: 2 };
     const entry = { path: "a", originalPath: null, index: "Modified", worktree: "Modified", conflict: null, indexCounts: counts, worktreeCounts: counts,

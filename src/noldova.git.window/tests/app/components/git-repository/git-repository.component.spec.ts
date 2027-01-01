@@ -378,7 +378,7 @@ describe("GitRepositoryComponent", () => {
     await requests.answerAsync("git.createBranch", null);
 
     expect([newBranch.disabled, cancelled]).toEqual([false, []]);
-    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1" }]);
+    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1", seen: GitFixtures.seen() }]);
   });
 
   it("fetches every remote from Fetch all on the status it read, holding the button while the fetch runs", async () => {

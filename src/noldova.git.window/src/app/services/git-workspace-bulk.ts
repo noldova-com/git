@@ -14,8 +14,6 @@ import { Resources } from "../../resources.ts";
 import { GitBulkOutcome } from "../models/git-bulk-outcome.ts";
 import { GitBulkResult } from "../models/git-bulk-result.ts";
 import type { GitBulkTarget } from "../models/git-bulk-target.ts";
-import { GitRepositorySummary } from "../models/git-repository-summary.ts";
-import { GitWorkspaceOverview } from "../models/git-workspace-overview.ts";
 import { GitRepositorySummaries } from "./git-repository-summaries.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
 import { GitViewStateService } from "./git-view-state.service.ts";

@@ -233,7 +233,7 @@ describe("GitBranchCardComponent", () => {
 
     expect(stillOpen).toBe(1);
     expect(view.requested("git.switchBranch")).toEqual([]);
-    expect(view.requested("git.createBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature/new", basedOn: "f1" }]);
+    expect(view.requested("git.createBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature/new", basedOn: "f1", seen: GitFixtures.seen() }]);
   });
 
   it("closes the menu on Escape, returning focus to the name, on a click outside, and from the name again", async () => {

@@ -163,7 +163,7 @@ describe("Git actions that ask before they write", () => {
     await Wait.until(() => document.querySelector<HTMLButtonElement>("nol-git-bulk-branch-dialog .create")?.disabled === false);
     await pressAsync("nol-git-bulk-branch-dialog .create");
   };
-  const branch: readonly unknown[] = [["git.createBranch", { folder: first, name: "topic-2", basedOn }]];
+  const branch: readonly unknown[] = [["git.createBranch", { folder: first, name: "topic-2", basedOn, seen: GitFixtures.seen() }]];
   const asks: readonly (readonly [string, Ask, string, () => Promise<void>, readonly unknown[], readonly unknown[]])[] = [
     ...discards.map(([name, ask]) => [name, ask, "nol-git-discard-dialog", () => pressAsync("nol-git-discard-dialog .discard"), [], left] as const),
     ["New branch in the Git view", async t => void (await t.mountViewAsync()).newBranchAsync(), "nol-git-bulk-branch-dialog", nameAsync, branch, []],
@@ -190,7 +190,7 @@ describe("Git actions that ask before they write", () => {
       chip("topic")?.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true }));
       await pressAsync(".option.merge");
     }, "nol-git-switch-merge-dialog", () => pressAsync("nol-git-switch-merge-dialog .switch-merge"),
-    [["git.switchBranch", { folder: first, name: "topic", basedOn }], ["git.merge", { folder: first, id: "b".repeat(40), basedOn }]], []],
+    [["git.switchBranch", { folder: first, name: "topic", basedOn, commit: "c".repeat(40) }], ["git.merge", { folder: first, id: "b".repeat(40), basedOn }]], []],
     ["Force push", async t => {
       const state: GitViewStateService = await t.mountViewAsync();
       const offer: GitForcePushOffer | null = GitForcePushOffer.of(first, state.status(), "to");

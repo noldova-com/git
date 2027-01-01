@@ -316,8 +316,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, null, seen).toJson());
   }
 
-  public async switchBranchAsync(folder: string, name: string, basedOn: string, commit: string | null = null, seen: GitSeenRepository | null = null): Promise<void> {
-    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit, seen).toJson());
+  public async switchBranchAsync(folder: string, name: string, basedOn: string, commit: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit).toJson());
   }
 
   public async commitAsync(folder: string, message: string, basedOn: string): Promise<string | null> {

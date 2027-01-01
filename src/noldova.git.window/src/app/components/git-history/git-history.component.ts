@@ -397,12 +397,13 @@ export class GitHistoryComponent {
 
   protected switchMergeDropped({ drop, target }: DroppedBranch): void {
     this.dropped.set(null);
-    if ((this.status() ?? target.status).entries.length > 0) {
+    if (target.status.entries.length > 0) {
       this.fail(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target));
       return;
     }
     void target.askAsync(() => this.confirmSwitchMergeAsync(drop), confirmed => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
-      await this.client.switchBranchAsync(folder, drop.target, basedOn, drop.targetId, target.seen);
+      // Held to the files too, since a switch would carry changed ones along.
+      await this.client.switchBranchAsync(folder, drop.target, basedOn, drop.targetId);
       const switched: GitStatus = await this.client.statusAsync(folder);
       if (switched.repository !== target.status.repository || switched.branch !== drop.target || switched.head !== drop.targetId)
         await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeMoved(drop.target));

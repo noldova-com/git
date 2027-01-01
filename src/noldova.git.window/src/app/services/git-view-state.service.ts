@@ -30,7 +30,6 @@ import { GitRunningUndo } from "../models/git-running-undo.ts";
 import type { GitShownChange } from "../models/git-shown-change.ts";
 import { GitStatusCounts } from "../models/git-status-counts.ts";
 import { GitStatusMoves } from "../models/git-status-moves.ts";
-import { GitWorkspaceOverview } from "../models/git-workspace-overview.ts";
 import { GitWriteTarget } from "../models/git-write-target.ts";
 import { Resources } from "../../resources.ts";
 import { GitActionNotices } from "./git-action-notices.ts";
