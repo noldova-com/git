@@ -9,18 +9,21 @@
 import { createHash } from "node:crypto";
 
 import "@noldova/context.core";
+import type { StatusEntry } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
 
-// Files of one status by their paths' keys, each with a text that tells its version: what was staged, or what was changed in the working folder. A status's fingerprint
+// Files of one status by their paths' keys, each with a text that tells its version: what was staged, or every listed file with its states and its entry. A status's fingerprint
 // names them by a hash, and the last ones stay known by that hash, for a write that compares or takes only some of them.
 export class KeptFiles {
   private static readonly KEPT: Map<string, KeptFiles> = new Map();
   public readonly hash: string;
+  public readonly entries: readonly StatusEntry[];
   private readonly versions: ReadonlyMap<string, string>;
 
-  public constructor(versions: ReadonlyMap<string, string>) {
+  public constructor(versions: ReadonlyMap<string, string>, entries: readonly StatusEntry[] = []) {
     this.versions = versions;
+    this.entries = entries;
     this.hash = createHash(Resources.digestAlgorithm).update(JSON.stringify([...versions])).digest(Resources.hexEncoding);
   }
 
@@ -40,14 +43,6 @@ export class KeptFiles {
         KeptFiles.KEPT.delete(kept.hash);
     }
     return this;
-  }
-
-  public has(path: string): boolean {
-    return this.versions.has(path);
-  }
-
-  public isVersion(path: string, version: string): boolean {
-    return this.versions.get(path) === version;
   }
 
   public isSameFor(paths: readonly string[], other: KeptFiles): boolean {

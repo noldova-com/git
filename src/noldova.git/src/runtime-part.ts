@@ -444,7 +444,7 @@ export class RuntimePart implements IRuntimePart {
           const folders = await repositories.readBoundAsync(params);
           await writes.runAsync(folders, params.basedOn,
             new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false),
-              StatusFingerprint.changedIn(params.basedOn)), null, request.signal, undefined,
+              StatusFingerprint.listedIn(params.basedOn)), null, request.signal, undefined,
             await boundToAsync(params, folders));
         });
         return null;
@@ -457,7 +457,8 @@ export class RuntimePart implements IRuntimePart {
         return null;
       })
     });
-    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true)));
+    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true),
+      StatusFingerprint.listedIn(t.basedOn)));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, GitPath.namedBy(t), checkpoints, steps, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));
     registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name, t.commit, t.remoteBranch));

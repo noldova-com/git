@@ -1328,6 +1328,57 @@ describe("RuntimePart", () => {
 
         assert.equal(await stagedAsync(), "R100\ta.txt\tb.txt\n");
       });
+
+      it("refuses a file by its name once only a folder of that name is left, or once it has no change any more, and a name that was never listed as Refused", async () => {
+        await repository.writeAsync("late", "late\n");
+        await repository.runGitAsync(["add", "late"]);
+        await rm(path.join(repository.folder, "late"));
+        await mkdir(path.join(repository.folder, "late"));
+        await repository.writeAsync("late/one", "one\n");
+        await repository.writeAsync("a.txt", "changed\n");
+        const basedOn = await basedOnAsync();
+        await repository.runGitAsync(["rm", "--quiet", "--cached", "late"]);
+        await repository.writeAsync("a.txt", "a\n");
+
+        for (const named of ["late", "a.txt", "./a.txt"])
+          await refusesAsync(basedOn, [named]);
+        await assert.rejects(stageAsync(basedOn, ["never.txt"]), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+        await stageAsync(basedOn, ["late/one"]);
+        assert.equal(await stagedAsync(), "A\tlate/one\n");
+      });
+
+      // Windows allows no backslash in a file's name.
+      it.skipIf(process.platform === "win32").each([["a file", "dir\\item", "dir/item", "dir\\item"], ["a folder", "dir\\sub/item", "dir/sub/item", "dir\\sub"]])(
+        "stages and unstages %s whose name has a backslash only while it is listed, never another one with a slash there", async (_, literal, other, named) => {
+          for (const file of [literal, other]) {
+            await mkdir(path.dirname(path.join(repository.folder, file)), { recursive: true });
+            await repository.writeAsync(file, "new\n");
+          }
+          const unstaged = await basedOnAsync();
+          await rm(path.join(repository.folder, literal));
+          await refusesAsync(unstaged, [named]);
+
+          await repository.writeAsync(literal, "new\n");
+          await repository.runGitAsync(["add", "."]);
+          const staged = await basedOnAsync();
+          await repository.runGitAsync(["rm", "--quiet", "--force", "--", literal]);
+          await assert.rejects(writeAsync(GitNames.unstageMethod, { folder: repository.folder, paths: [named], basedOn: staged }), failure(DesktopCode.Conflict, FailureCode.Stale));
+          assert.equal(await stagedAsync(), `A\t${other}\n`);
+        });
+
+      it("stages and unstages a file named with a backslash for a slash, while other files change", async () => {
+        await mkdir(path.join(repository.folder, "dir"));
+        await repository.writeAsync("dir/item", "new\n");
+        const unstaged = await basedOnAsync();
+        await repository.writeAsync("late.txt", "late\n");
+        await stageAsync(unstaged, ["dir\\item"]);
+        assert.equal(await stagedAsync(), "A\tdir/item\n");
+
+        const staged = await basedOnAsync();
+        await repository.writeAsync("late.txt", "later\n");
+        await writeAsync(GitNames.unstageMethod, { folder: repository.folder, paths: ["dir\\item"], basedOn: staged });
+        assert.equal(await stagedAsync(), "");
+      });
     });
 
     it("stages and unstages chosen lines for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {

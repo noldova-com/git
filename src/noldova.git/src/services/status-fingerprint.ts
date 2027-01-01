@@ -12,6 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import type { GitRemote, StatusEntry } from "@noldova/git.protocol";
 
+import type { IListedFiles } from "../interfaces/i-listed-files.ts";
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import { StatusPaths } from "../models/status-paths.ts";
 import { Resources } from "../resources.ts";
@@ -19,7 +20,7 @@ import { KeptFiles } from "./kept-files.ts";
 import { StatusMarks } from "./status-marks.ts";
 
 // The fingerprint of a status: four hashes in one text that only this class takes apart. The first moves with everything the status was read from, the second with the
-// repository, the branch, its commit and the operation in progress, the third with what is staged, and the fourth with which files are changed in the working folder, for a write other files don't matter to.
+// repository, the branch, its commit and the operation in progress, the third with what is staged, and the fourth with which files are listed and their states, for a write other files don't matter to.
 export class StatusFingerprint {
   public static async readAsync(gitFolder: string, output: Buffer, status: ParsedStatus, marks: StatusMarks, submoduleHeads: Buffer): Promise<string> {
     const hash = createHash(Resources.digestAlgorithm).update(output).update(String(status.truncated)).update(submoduleHeads);
@@ -36,11 +37,11 @@ export class StatusFingerprint {
     entries: readonly StatusEntry[]): string {
     const whole = StatusFingerprint.hashOf([files, repository, remote?.location ?? null, upstreamId, operation]);
     // A list that was cut doesn't name every file, so it is taken for the same only when all of it is.
-    const [staged, changed] = status.truncated ? [whole, whole] : [
+    const [staged, listed] = status.truncated ? [whole, whole] : [
       new KeptFiles(status.staged).keep().hash,
-      new KeptFiles(StatusPaths.changesIn(entries)).keep().hash
+      new KeptFiles(StatusPaths.statesIn(entries), entries).keep().hash
     ];
-    return [whole, StatusFingerprint.hashOf([repository, status.branch, status.head, operation]), staged, changed].join(Resources.fingerprintSeparator);
+    return [whole, StatusFingerprint.hashOf([repository, status.branch, status.head, operation]), staged, listed].join(Resources.fingerprintSeparator);
   }
 
   // Whether the repository, the branch, its commit and the operation in progress are the same in both, and what is staged for the paths, or everything that is for null.
@@ -54,10 +55,11 @@ export class StatusFingerprint {
     return !Object.isNull(paths) && !Object.isNull(before) && !Object.isNull(after) && before.isSameFor(paths, after);
   }
 
-  // The files that were changed in the working folder in the status, or null when its list was cut or they are forgotten.
-  public static changedIn(shown: string): KeptFiles | null {
-    const [, , , changed = ""] = shown.split(Resources.fingerprintSeparator);
-    return KeptFiles.find(changed);
+  // The files the status listed, or null when its list was cut or they are forgotten.
+  public static listedIn(shown: string): IListedFiles | null {
+    const [, , , listed = ""] = shown.split(Resources.fingerprintSeparator);
+    const files = KeptFiles.find(listed);
+    return Object.isNull(files) ? null : { entries: files.entries, truncated: false };
   }
 
   private static hashOf(values: readonly (string | null)[]): string {

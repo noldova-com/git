@@ -22,14 +22,14 @@ describe("KeptFiles", () => {
 
     assert.deepEqual([isKept(first), new KeptFiles(new Map([["a.txt", "1"], ["b.txt", "1"]])).hash === first.hash, new KeptFiles(new Map([["a.txt", "1"], ["b.txt", "2"]])).hash === first.hash],
       [true, true, false]);
-    assert.deepEqual([first.has("a.txt"), first.has("c.txt")], [true, false]);
 
     for (let count = 0; count < 63; count++)
       keep(`${String(count)}.txt`);
     assert.equal(isKept(first), true);
     keep("a.txt", "b.txt");
     keep("63.txt");
-    assert.deepEqual([KeptFiles.find(first.hash)?.hash, KeptFiles.find(keep("0.txt").hash)?.has("0.txt")], [first.hash, true]);
+    assert.equal(KeptFiles.find(first.hash)?.hash, first.hash);
+    keep("0.txt");
     for (let count = 0; count < 64; count++)
       keep(`${String(count)}.later.txt`);
     assert.equal(KeptFiles.find(first.hash), null);
