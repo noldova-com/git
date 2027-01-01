@@ -297,14 +297,14 @@ describe("GitRepositoryComponent reads and writes", () => {
     const { element, handled } = mount(context);
     await domAsync(element, () => alert(element) === "The history couldn't be read.");
 
-    status = GitFixtures.failure(FailureCode.Git, null, "Not a repository.");
+    status = GitFixtures.failure(FailureCode.Git, null, "Not a repository.", null, "c1");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await domAsync(element, () => alert(element) === "Not a repository.");
+    await domAsync(element, () => alert(element) === "Not a repository.Show details");
     status = new Error("read broke");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await GitFixtures.untilAsync(() => handled().length > 0);
 
-    expect([handled(), alert(element), element.querySelector(".row.reading")]).toEqual([["Error: read broke"], "Not a repository.", null]);
+    expect([handled(), alert(element), element.querySelector(".row.reading")]).toEqual([["Error: read broke"], "Not a repository.Show details", null]);
   });
 
   it("shows the kit's spinner under Branches while the first read runs, hidden for the kit's delay so a fast read never flashes it, then the branches in its place", async () => {

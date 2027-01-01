@@ -76,7 +76,7 @@ LICENSE file in the root directory of this source tree.
       <div class="banner" role="status">
         <span class="banner-icon warning material-symbols-rounded" aria-hidden="true">{{ resources.watchFailedIcon }}</span>
         <span class="banner-text">{{ watchFailure.message }}</span>
-        <nol-git-show-details [failure]="watchFailure" />
+        <nol-git-show-details class="banner-details" [failure]="watchFailure" [size]="normal" />
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="followAgain()">{{ resources.checkAgainLabel }}</button>
       </div>
     }
@@ -91,7 +91,7 @@ LICENSE file in the root directory of this source tree.
       <div class="banner" role="alert">
         <span class="banner-icon failed material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>
         <span class="banner-text">{{ failure.message }}</span>
-        <nol-git-show-details [failure]="failure" />
+        <nol-git-show-details class="banner-details" [failure]="failure" [size]="normal" />
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="dismissFailure()">{{ resources.dismissLabel }}</button>
       </div>
     }

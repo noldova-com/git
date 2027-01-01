@@ -11,7 +11,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, E
   type WritableSignal } from "@angular/core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonSize, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitPart } from "../../enums/git-part.ts";
@@ -60,6 +60,7 @@ export class GitViewComponent {
   protected readonly phases: typeof GitViewPhase = GitViewPhase;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly normal: ButtonSize = ButtonSize.Normal;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly showsBranch: Signal<boolean> = GitViewOptions.showsBranch;

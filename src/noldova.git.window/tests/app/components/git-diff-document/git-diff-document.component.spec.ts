@@ -252,17 +252,17 @@ describe("GitDiffDocumentComponent", () => {
     await Wait.until(() => !Object.isNull(screen.state.status()));
 
     screen.type("x");
-    await screen.held.answerAsync("git.saveFile", GitFixtures.failure(FailureCode.Refused, null, "The disk is full."));
+    await screen.held.answerAsync("git.saveFile", GitFixtures.failure(FailureCode.Refused, null, "The disk is full.", null, "c1"));
     await Wait.drainedAsync();
     await screen.fixture.whenStable();
-    expect(screen.texts(".save-failure")).toEqual(["Not saved. The disk is full."]);
+    expect(screen.texts(".save-failure")).toEqual(["Not saved. The disk is full.Show details"]);
     const retry = screen.find(".retry");
     retry.focus();
     retry.click();
     const reject = await screen.held.nextAsync("git.saveFile");
     await screen.fixture.whenStable();
     expect([screen.element.querySelector(".retry") === retry, document.activeElement === retry, screen.texts(".save-failure")])
-      .toEqual([true, true, ["Not saved. The disk is full."]]);
+      .toEqual([true, true, ["Not saved. The disk is full.Show details"]]);
     reject(GitFixtures.failure(FailureCode.Refused, null, "The disk is full."));
     await Wait.drainedAsync();
     await screen.fixture.whenStable();

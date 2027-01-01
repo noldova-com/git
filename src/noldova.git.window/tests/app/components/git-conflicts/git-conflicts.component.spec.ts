@@ -656,7 +656,7 @@ describe("GitConflictsComponent", () => {
     const screen: Screen = Screen.render({
       "git.status": () => statusOf([conflictEntry("a.ts")], `f${++reads}`).toJson(), "git.conflict": marked.toJson()
     }, GitFixtures.folder, ["git.markerCheck"]);
-    const failure: Error = GitFixtures.failure(FailureCode.Git, null, "Git couldn't check.");
+    const failure: Error = GitFixtures.failure(FailureCode.Git, null, "Git couldn't check.", null, "c1");
     const first: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.markerCheck");
     void screen.state.refreshAsync();
     const second: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.markerCheck");
@@ -673,7 +673,7 @@ describe("GitConflictsComponent", () => {
     fourth(failure);
     await screen.untilAsync(() => screen.texts(".markers .check-text")[0] !== shown[0]);
 
-    expect([shown, screen.texts(".markers .check-text")]).toEqual([["Conflict markers left in x.ts"], ["The check for conflict markers failed: Git couldn't check."]]);
+    expect([shown, screen.texts(".markers .check-text"), screen.texts(".markers .show-details")]).toEqual([["Conflict markers left in x.ts"], ["The check for conflict markers failed: Git couldn't check."], ["Show details"]]);
   });
 
   it("lists the first two files merged cleanly with a row that shows the rest", async () => {
@@ -734,12 +734,12 @@ describe("GitConflictsComponent", () => {
     let refuse: boolean = true;
     const screen: Screen = Screen.render({
       "git.status": statusOf([conflictEntry("a.ts")], "f1").toJson(),
-      "git.conflict": () => refuse ? GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file.") : both.toJson(),
+      "git.conflict": () => refuse ? GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file.", null, "c1") : both.toJson(),
       "git.resolveConflict": GitFixtures.failure(FailureCode.Git, null, "Git refused the resolution.")
     });
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".sides .failure")));
 
-    expect(screen.texts(".sides .failure")).toEqual(["Git couldn't read the file."]);
+    expect(screen.texts(".sides .failure")).toEqual(["Git couldn't read the file.Show details"]);
     refuse = false;
     screen.find<HTMLButtonElement>(".file.conflicted").click();
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".take-ours")));
@@ -773,7 +773,7 @@ describe("GitConflictsComponent", () => {
 
     screen.find<HTMLButtonElement>(button).click();
     await Wait.until(() => screen.requested("git.conflict").length === 2);
-    await screen.held.answerAsync("git.conflict", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file."));
+    await screen.held.answerAsync("git.conflict", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the file.", null, "c1"));
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".outdated")));
     const failed: readonly unknown[] = [screen.texts(".outdated > span"), screen.editor()?.result(), choices()];
     screen.find<HTMLButtonElement>(".read-again").click();
@@ -783,7 +783,7 @@ describe("GitConflictsComponent", () => {
     await screen.untilAsync(() => Object.isNull(screen.element.querySelector(".outdated")));
     await Wait.until(() => JSON.stringify(choices()) === JSON.stringify(offered));
 
-    expect([failed, reading]).toEqual([[["Git couldn't read the file."], chosen, [true, true, true, 0, 0]], [true, true, true, 0, 0]]);
+    expect([failed, reading]).toEqual([[["Git couldn't read the file.Show details"], chosen, [true, true, true, 0, 0]], [true, true, true, 0, 0]]);
     expect([choices(), choices().slice(0, 3), screen.editor()?.result()]).toEqual([offered, [false, false, isOpen], chosen]);
   });
 

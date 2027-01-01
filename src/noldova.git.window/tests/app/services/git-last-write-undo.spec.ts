@@ -105,12 +105,12 @@ describe("GitLastWriteUndo", () => {
 
     const first: Promise<void> | undefined = undo?.undoAsync();
     await undo?.undoAsync();
-    await held.answerAsync("git.undo", GitFixtures.failure(FailureCode.Stale, null, "Something the write changed has moved since, so undoing it would lose that change."));
+    await held.answerAsync("git.undo", GitFixtures.failure(FailureCode.Stale, null, "Something the write changed has moved since, so undoing it would lose that change.", null, "c1"));
     await first;
     await Wait.until(() => callsOf(context, "git.journal") === 2 && undo?.canUndo() === true);
 
     expect([undoCalls(context).length, context.callsOf("postNotificationAsync")]).toEqual([1,
-      [[GitFixtures.failedNotice("Undo", "Something the write changed has moved since, so undoing it would lose that change.")]]]);
+      [[GitFixtures.failedNotice("Undo", "Something the write changed has moved since, so undoing it would lose that change.", [GitFixtures.showDetails("c1")])]]]);
   });
 
   it("lets an undo's error that isn't the runtime's through to the window, posting nothing, and reads the journal again", async () => {

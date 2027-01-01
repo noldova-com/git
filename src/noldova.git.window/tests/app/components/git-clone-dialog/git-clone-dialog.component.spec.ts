@@ -299,7 +299,7 @@ describe("GitCloneDialogComponent", () => {
     GitCloneFolders.remember("/work");
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     context.answer("postNotificationAsync", async () => await Promise.resolve(new NotificationHandle("n1", () => undefined)));
-    const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository."),
+    const failures: Error[] = [GitFixtures.failure(FailureCode.Git, GitCode.RepositoryNotFound, "The host says there is no such repository.", null, "c1"),
       GitFixtures.failure(FailureCode.Git, GitCode.GitMissing, "git isn't found or can't be started."),
       GitFixtures.failure(FailureCode.Git, GitCode.CredentialsNeeded, "Sign in to the host to clone this repository."), new Error("The runtime went away.")];
     new Requests(context, { "git.clone": () => failures.shift() ?? null });
@@ -313,7 +313,7 @@ describe("GitCloneDialogComponent", () => {
 
     expect([context.callsOf("postNotificationAsync"), dialog.has("[role=alert]"), dialog.has("nol-progress"), dialog.answers]).toEqual([
       ["The host says there is no such repository.", "git isn't found or can't be started.", "Sign in to the host to clone this repository.", "The runtime went away."]
-        .map(t => [GitFixtures.failedNotice("Clone", t)]), false, false, []]);
+        .map((t, index) => [GitFixtures.failedNotice("Clone", t, index === 0 ? [GitFixtures.showDetails("c1", "/work/gone")] : [])]), false, false, []]);
   });
 
   it("cancels the running clone by its progress id and stays open without a reason, and logs a cancel that fails", async () => {

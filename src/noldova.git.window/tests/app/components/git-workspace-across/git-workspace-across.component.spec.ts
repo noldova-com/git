@@ -249,7 +249,7 @@ describe("GitWorkspaceAcrossComponent", () => {
   it("asks once before Push all, pushes nothing on Cancel, and on Push pushes what the confirm named, saying what it pushed, skipped and failed", async () => {
     const rows: readonly GitWorkspaceRow[] = [rowOf("/work/ui", statusOf("feature/kit", kitUpstream), pull(0)), rowOf("/work/git", statusOf("feature/kit", null)),
       rowOf("/work/terminal", statusOf("feature/kit", kitUpstream, 0, bare))];
-    const panel: Panel = Panel.render(rows, [], { "/work/ui": null, "/work/terminal": GitFixtures.failure(FailureCode.Git, null, "The remote refused it.") });
+    const panel: Panel = Panel.render(rows, [], { "/work/ui": null, "/work/terminal": GitFixtures.failure(FailureCode.Git, null, "The remote refused it.", null, "c1") });
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-bulk-push-dialog");
     const textsOf = (selector: string): string[] => [...document.querySelectorAll(selector)].map(t => (t.textContent ?? "").replace(/\s+/gu, " ").trim());
     await panel.fixture.whenStable();
@@ -273,7 +273,7 @@ describe("GitWorkspaceAcrossComponent", () => {
     expect([read, cancelled]).toEqual([["/work/terminal", "/work/ui"], [null, [], [], 0]]);
     expect([dialog(), [...panel.requested("git.push")].sort(), panel.requested("git.forcePush"), panel.written]).toEqual([null, ["/work/terminal", "/work/ui"], [],
       [["/work/ui", "/work/git", "/work/terminal"]]]);
-    expect(panel.texts(".result p")).toEqual(["Pushed ui.", "Skipped git: it has no upstream on its remote.", "terminal failed: The remote refused it."]);
+    expect(panel.texts(".result p")).toEqual(["Pushed ui.", "Skipped git: it has no upstream on its remote.", "terminal failed: The remote refused it.Show details"]);
     expect(panel.find<HTMLButtonElement>(".push-all").disabled).toBe(false);
   });
 

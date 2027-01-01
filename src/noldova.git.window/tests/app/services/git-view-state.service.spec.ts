@@ -613,7 +613,7 @@ describe("GitViewStateService", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.commit").map(t => t[1])).toEqual([expect.objectContaining({ folder: "/work/other", message: "For the other one" })]);
   });
 
-  const refused: Error = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.");
+  const refused: Error = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.", null, "c1");
   const stale: Error = GitFixtures.failure(FailureCode.Stale);
   const moved: Error = GitFixtures.failure(FailureCode.Stale, null, "The repository changed.");
   const stageMovedNote: string = "The repository changed since this list was shown, so nothing was staged. Check the list and try again.";
@@ -624,11 +624,11 @@ describe("GitViewStateService", () => {
     ["a Stage all that the runtime refuses as stale", t => t.stageAllAsync(), "git.stage", moved, "Fix one", [GitFixtures.warnedNotice("Stage: project", stageMovedNote)]],
     ["a Push that the runtime refuses as stale", t => t.pushAsync(), "git.push", moved, "Fix one", [GitFixtures.failedNotice("Push: project", "The repository changed.")]],
     ["a Discard that the runtime refuses as stale", t => t.discardAsync(["a.ts"]), "git.discard", moved, "Fix one", [GitFixtures.failedNotice("Discard: project", "The repository changed.")]],
-    ["a Stage all that fails", t => t.stageAllAsync(), "git.stage", refused, "Fix one", [GitFixtures.failedNotice("Stage: project", "The hook refused.")]],
+    ["a Stage all that fails", t => t.stageAllAsync(), "git.stage", refused, "Fix one", [GitFixtures.failedNotice("Stage: project", "The hook refused.", [GitFixtures.showDetails("c1")])]],
     ["a Commit that ends", t => t.commitAsync("Fix one"), "git.commit", null, "", []],
-    ["a Commit that fails", t => t.commitAsync("Fix one"), "git.commit", refused, "Fix one", [GitFixtures.failedNotice("Commit: project", "The hook refused.")]],
+    ["a Commit that fails", t => t.commitAsync("Fix one"), "git.commit", refused, "Fix one", [GitFixtures.failedNotice("Commit: project", "The hook refused.", [GitFixtures.showDetails("c1")])]],
     ["a Commit whose changes moved", t => t.commitAsync("Fix one"), "git.commit", stale, "Fix one", [GitFixtures.warnedNotice("Commit: project", movedNote)]],
-    ["a Push that fails", t => t.pushAsync(), "git.push", refused, "Fix one", [GitFixtures.failedNotice("Push: project", "The hook refused.")]]
+    ["a Push that fails", t => t.pushAsync(), "git.push", refused, "Fix one", [GitFixtures.failedNotice("Push: project", "The hook refused.", [GitFixtures.showDetails("c1")])]]
   ];
 
   const listMoves: readonly (readonly [string, (state: GitViewStateService) => Promise<boolean>, string, string, string])[] = [
@@ -701,7 +701,7 @@ describe("GitViewStateService", () => {
   const pushes: readonly (readonly [string, JsonValue | Error, () => JsonValue | Error, readonly unknown[], boolean])[] = [
     ["pushes the commit", null, () => GitFixtures.status([], isAhead, { head: made, fingerprint: "after", remote }).toJson(), [], true],
     ["says that the push was refused", refused, () => GitFixtures.status([], isAhead, { head: made, fingerprint: "after", remote }).toJson(),
-      [GitFixtures.failedNotice("Push: project", "The hook refused.")], true],
+      [GitFixtures.failedNotice("Push: project", "The hook refused.", [GitFixtures.showDetails("c1")])], true],
     ["says that the repository moved before the push ran", GitFixtures.failure(FailureCode.Stale, null, "The repository changed."),
       () => GitFixtures.status([], isAhead, { head: made, fingerprint: "after", remote }).toJson(), [GitFixtures.failedNotice("Push: project", "The repository changed.")], true],
     ["offers the force push for that repository", behind, () => GitFixtures.status([], isBehind, { head: made, fingerprint: "after", remote }).toJson(),
@@ -949,7 +949,7 @@ describe("GitViewStateService", () => {
     commit = GitFixtures.failure(FailureCode.Stale);
     const isStaleCommitted: boolean = await state.commitAsync("Fix it");
     const afterStale: readonly unknown[] = [state.message(), context.callsOf("postNotificationAsync").length];
-    commit = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.");
+    commit = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.", null, "c1");
     const isRefusedCommitted: boolean = await state.commitAsync("Fix it");
     const afterRefusal: string = state.message();
     commit = GitFixtures.lost("The runtime stopped.");
@@ -961,7 +961,7 @@ describe("GitViewStateService", () => {
       .toEqual([false, ["Fix it", 1], false, "Fix it", true, "", null]);
     expect(context.callsOf("postNotificationAsync")).toEqual([
       [GitFixtures.warnedNotice("Commit", "The changes moved since the view showed them, so nothing was committed. Check them and commit again.")],
-      [GitFixtures.failedNotice("Commit", "The hook refused.")], [GitFixtures.failedNotice("Commit", "The runtime stopped.")]]);
+      [GitFixtures.failedNotice("Commit", "The hook refused.", [GitFixtures.showDetails("c1")])], [GitFixtures.failedNotice("Commit", "The runtime stopped.")]]);
   });
 
   it("posts why an undo was refused when the status or a ref it would put back moved, so an Undo never looks done when nothing was undone", async () => {
@@ -1838,5 +1838,16 @@ describe("GitViewStateService", () => {
     await read;
 
     expect(state.recentActions()).toEqual([]);
+  });
+
+  it("keeps the failed command with a read's failure", async () => {
+    const answers: Readonly<Record<string, JsonValue | Error>> = { ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the repository.", null, "c1") };
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, answers);
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.failure()));
+
+    expect([state.failure(), state.readFailure()].map(t => [t?.message, t?.folder, t?.commandId]))
+      .toEqual([["Git couldn't read the repository.", GitFixtures.folder, "c1"], ["Git couldn't read the repository.", GitFixtures.folder, "c1"]]);
   });
 });

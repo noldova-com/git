@@ -87,7 +87,7 @@ LICENSE file in the root directory of this source tree.
             </span>
           }
           @else if (row.failure(); as failure) {
-            <span role="cell" class="failure small" [title]="failure.message">{{ failure.message }}<nol-git-show-details [failure]="failure" /></span>
+            <span role="cell" class="failure small" [title]="failure.message"><span class="ellipsis">{{ failure.message }}</span><nol-git-show-details [failure]="failure" /></span>
           }
           @else {
             <span role="cell" class="ic branch">

@@ -285,7 +285,7 @@ describe("GitFileGroupComponent", () => {
     GitFileRows.partOf(row, ".expand").click();
     await view.fixture.whenStable();
     const reading: string | undefined = GitFileRows.diffTextOf(row);
-    await held.answerAsync("git.diff", GitFixtures.lost("The diff timed out."));
+    await held.answerAsync("git.diff", GitFixtures.failure(FailureCode.TimedOut, null, "The diff timed out.", null, "c1"));
     await view.untilAsync(() => GitFileRows.diffTextOf(row) !== reading);
     const failed: string | undefined = GitFileRows.diffTextOf(row);
     fingerprint = "f2";
@@ -293,7 +293,7 @@ describe("GitFileGroupComponent", () => {
     await held.answerAsync("git.diff", GitFixtures.diff("other.ts", new FixtureLine(LineKind.Added, "x")).toJson());
     await view.untilAsync(() => GitFileRows.diffTextOf(row) !== failed);
 
-    expect([reading, failed, GitFileRows.diffTextOf(row)]).toEqual(["Reading the diff…", "The diff timed out.", "Git shows no lines for this file."]);
+    expect([reading, failed, GitFileRows.diffTextOf(row)]).toEqual(["Reading the diff…", "The diff timed out.Show details", "Git shows no lines for this file."]);
     expect(view.requested("git.diff")).toEqual([
       { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }, { folder: GitFixtures.folder, scope: { kind: "Staged" }, path: "src/b.ts" }
     ]);

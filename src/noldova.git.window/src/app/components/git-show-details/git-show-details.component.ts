@@ -26,9 +26,9 @@ export class GitShowDetailsComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly compact: ButtonSize = ButtonSize.Compact;
 
   public readonly failure: InputSignal<GitShownFailure> = input.required<GitShownFailure>();
+  public readonly size: InputSignal<ButtonSize> = input<ButtonSize>(ButtonSize.Compact);
 
   protected show(folder: string, commandId: string): void {
     GitCommandLogs.openAt(this.context, folder, commandId);
