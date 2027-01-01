@@ -52,6 +52,6 @@ describe("LeftOperation", () => {
     const failure = await requireNoneAsync();
 
     assert.ok(failure instanceof OperationLeftException);
-    assert.equal(failure.message, "The merge failed. Couldn't check whether a merge, rebase, cherry-pick or revert is in progress. Refresh before you go on.");
+    assert.equal(failure.message, "The merge failed. Couldn't check the repository's state. Refresh before you go on.");
   });
 });

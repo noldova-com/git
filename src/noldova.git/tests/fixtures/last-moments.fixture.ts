@@ -1196,7 +1196,7 @@ export class LastMoments {
       };
       runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from("error: it failed\n"), false) : null;
       const other = command === "rebase" ? "merge" : "rebase";
-      const text = left === "that can't be read" ? `The ${command} failed. Couldn't check whether a merge, rebase, cherry-pick or revert is in progress. Refresh before you go on.`
+      const text = left === "that can't be read" ? `The ${command} failed. Couldn't check the repository's state. Refresh before you go on.`
         : `The ${command} failed, and a ${left === "of the same commits" ? command : other} is in progress. Continue or abort it yourself.`;
 
       const failure = await runAsync(write);
