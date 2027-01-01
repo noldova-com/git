@@ -5,9 +5,11 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import type { GitStatus, UndoMode } from "@noldova/git.protocol";
 
+import type { WriteComparison } from "../enums/write-comparison.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { StepTimes } from "../models/step-times.ts";
 import type { IWriteCheckpoint } from "./i-write-checkpoint.ts";
@@ -24,11 +26,8 @@ export interface IGitWrite {
   /** True when the write may take the status the change monitor vouches for, in place of reading it again: one the undo journal can put back. */
   readonly isVouchable?: boolean;
 
-  /**
-   * True when the write compares each of its paths itself right before it changes them, so one that moved doesn't hold back the others. Right before it changes anything,
-   * only its repository is compared again then.
-   */
-  readonly comparesPaths?: boolean;
+  /** What the write compares once more right before it changes anything: the whole status, unless it says that less is enough. */
+  readonly comparison?: WriteComparison;
 
   refuse(status: GitStatus): void;
 

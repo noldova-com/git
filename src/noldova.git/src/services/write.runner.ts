@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDecision, type PermissionOutcome } from "@noldova/desktop.runtime";
 import { FailureCode, type GitJournalEntry, type GitSeenRepository, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { RequestDeniedException } from "../exceptions/request-denied.exception.ts";
 import { RequestExpiredException } from "../exceptions/request-expired.exception.ts";
@@ -26,6 +27,7 @@ import type { IWriteCall } from "../interfaces/i-write-call.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
+import { IndexCopies } from "./index-copies.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
@@ -68,14 +70,20 @@ export class WriteRunner {
         if (this.isRestoring(folders.top))
           throw new RestoreRunningException();
         const readAsync = (): Promise<GitStatus> => this.readAsync(folders, basedOn, write, stoppable, write.isVouchable === true, seen);
+        const indexBefore = await IndexCopies.markAsync(folders.gitFolder);
         const status = await readAsync();
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
+        // Reading the index's tree may write the index, though nothing in it changes.
+        const index = RefSnapshot.readsIndex(write.undo) ? await IndexCopies.markAsync(folders.gitFolder) : indexBefore;
         await write.prepareAsync?.(folders, status, stoppable);
         let isSending = false;
         const requireSeenAsync = async (): Promise<void> => {
-          if (write.comparesPaths !== true && (!Object.isNull(seen) || WriteRunner.isBasedOnStatus(write, folders)))
+          const comparison = !Object.isNull(seen) ? WriteComparison.Status : WriteRunner.isBasedOnStatus(write, folders) ? write.comparison : WriteComparison.Repository;
+          if (comparison === WriteComparison.Head)
+            await this.requireHeadAsync(folders, status, index, stoppable);
+          else if (comparison !== WriteComparison.Repository)
             await readAsync();
         };
         try {
@@ -163,6 +171,12 @@ export class WriteRunner {
     write.refuse(status);
 
     return status;
+  }
+
+  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null, signal?: AbortSignal): Promise<void> {
+    const [{ branch, head }, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal), IndexCopies.markAsync(folders.gitFolder)]);
+    if (branch !== status.branch || head !== status.head || now !== index)
+      throw new StatusMovedException();
   }
 
   private static isBasedOnStatus(write: IGitWrite, folders: RepositoryFolders): boolean {

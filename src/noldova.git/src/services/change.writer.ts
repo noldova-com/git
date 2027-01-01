@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { type GitChangeParams, GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { FileChangedException } from "../exceptions/file-changed.exception.ts";
 import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
@@ -29,6 +30,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 // Puts one side's lines of a change in the place of the other's in the index, and leaves every other line of it as it is.
 export class ChangeWriter implements IGitWrite {
   public readonly method: string;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly texts: FileTextsReader;

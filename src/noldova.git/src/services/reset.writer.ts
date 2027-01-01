@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, ResetMode, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { ResetDuringOperationException } from "../exceptions/reset-during-operation.exception.ts";
 import { ResetNoCommitException } from "../exceptions/reset-no-commit.exception.ts";
@@ -25,6 +26,7 @@ import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class ResetWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];

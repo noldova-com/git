@@ -9,6 +9,7 @@
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { BranchExistsException } from "../exceptions/branch-exists.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -21,6 +22,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class BranchAtWriter implements IGitWrite {
   public readonly method: string = GitNames.createBranchAtMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Refs;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private readonly runner: ProgramRunner;

@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { AmendNoCommitException } from "../exceptions/amend-no-commit.exception.ts";
 import { AmendPushedException } from "../exceptions/amend-pushed.exception.ts";
 import { CommitConflictsException } from "../exceptions/commit-conflicts.exception.ts";
@@ -30,6 +31,7 @@ import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class CommitWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Refs;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly IDENT_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);

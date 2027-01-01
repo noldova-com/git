@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, RebaseAction, type RebaseStep, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
 import { RebasePlanMovedException } from "../exceptions/rebase-plan-moved.exception.ts";
@@ -30,6 +31,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class RebaseWriter implements IGitWrite {
   public readonly method: string = GitNames.rebaseMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Keep;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);

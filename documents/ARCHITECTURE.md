@@ -344,12 +344,15 @@ They are the person's own clicks: each answers `Unauthorized` to any caller but 
 
 Every write `WriteRunner` runs compares once more right before it changes anything, in one place, `WriteGuard`, which no writer can leave out or order otherwise:
 1. What takes time comes first: the writer's own reads, such as the hooks, whether a branch is behind or a remote's addresses, and the wait for the repository's turn.
-2. Then the program runner asks the guard, for each run of git that changes the repository (`ProgramRun.writeGit`). The first time it reads the status again and compares it with what the person saw. Each time it awaits what that run alone compares (`ProgramRun.compare`), such as the commit of a branch to switch to, and last which repository the folder is in. A writer that changes files itself, as a save, a conflict resolved with its text and an undo from a checkpoint do, asks the guard itself right before that.
+2. Then the program runner asks the guard, for each run of git that changes the repository (`ProgramRun.writeGit`). The first time it compares what the person saw again, as the write's `WriteComparison` says. Each time it awaits what that run alone compares (`ProgramRun.compare`), such as the commit of a branch to switch to, and last which repository the folder is in. A writer that changes files itself, as a save, a conflict resolved with its text and an undo from a checkpoint do, asks the guard itself right before that.
 3. Git starts right after it, with the values that were compared.
 4. Whatever moved or can't be read refuses the write: `Stale` for the status, `Refused` for another repository than the one shown, or than the one the call found when it named none (`RepositoryReader.boundToAsync`), since a linked worktree's `.git` file can name another one while every folder found before is still there.
 
 A write of several runs changes the status itself, so from its second run on only the run's own comparison and the repository count, and a refusal there says that the write stopped before it was finished.
-A discard (`comparesPaths`) compares each of its paths itself right before the run that changes it, so one that moved doesn't hold back the others, and a save and a discard's undo compare the files they write; for those the guard compares the repository alone.
+`WriteComparison` has three values, and a write that names none gets the first:
+- `Status` reads the whole status again: a stash, a resolved conflict, the end of an operation, and the writes that carry `seen` or act on the upstream or the branch that is checked out, such as a merge, a switch, a pull and a push.
+- `Head` reads the branch, its commit and the index file's size, times and number, which is as quick in a large repository as in a small one: a stage and an unstage, which also compare the paths or lines they change, a commit, a reset, a rebase, a fetch, a write on another branch, a tag or a stash entry, and an undo, which compares the refs and the index it puts back itself.
+- `Repository` compares nothing else: a discard, which compares each of its paths right before the run that changes it, so one that moved doesn't hold back the others, and a save and a discard's undo, which compare the files they write.
 
 The git command names exact things rather than names to look up again:
 - a push sends the commit, a force push also the commit it replaces, New branch starts at the commit, and a merge takes the merged commit;

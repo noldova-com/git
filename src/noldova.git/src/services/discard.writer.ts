@@ -13,6 +13,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { DiscardChangedException } from "../exceptions/discard-changed.exception.ts";
 import { DiscardNameException } from "../exceptions/discard-name.exception.ts";
 import { DiscardRefusedException } from "../exceptions/discard-refused.exception.ts";
@@ -42,7 +43,7 @@ import { WorktreeRoom } from "./worktree-room.ts";
 
 export class DiscardWriter implements IGitWrite {
   public readonly method: string = GitNames.discardMethod;
-  public readonly comparesPaths: boolean = true;
+  public readonly comparison: WriteComparison = WriteComparison.Repository;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreWorktreeArguments);
   private static readonly CLEAN: GitArguments = new GitArguments(Resources.cleanArguments);

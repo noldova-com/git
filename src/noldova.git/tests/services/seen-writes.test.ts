@@ -112,7 +112,7 @@ class PreparingSnapshots extends RefSnapshotReader {
 }
 
 // What a person can have on the screen when they choose an action, each with a change of it by another program and its way back.
-const CHANGES = ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "branch to switch to", "file"] as const;
+const CHANGES = ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "branch to switch to", "file", "index"] as const;
 const ACTIONS: Readonly<Record<string, readonly (typeof CHANGES)[number][]>> = {
   "merge": ["commit", "branch", "repository"],
   "new branch": ["commit", "branch", "repository"],
@@ -227,6 +227,10 @@ describe("A write held to what the person saw", () => {
       case "file":
         await repository.writeAsync("new.txt", "new\n");
         return () => gitAsync("clean", "--quiet", "--force", "new.txt");
+      case "index":
+        await repository.writeAsync("staged.txt", "staged\n");
+        await gitAsync("add", "staged.txt");
+        return () => gitAsync("rm", "--quiet", "--force", "staged.txt");
     }
   };
 
@@ -461,13 +465,15 @@ describe("A write held to what the person saw", () => {
       .then(() => null, (error: unknown) => error);
   };
 
-  test.each([...WRITES, ...DISCARDS, ...Object.keys(ACTIONS)])("compares last, whatever writes: %s starts nothing when the repository or its commit changes once it has read all it reads", async name => {
+  test.each([...WRITES, ...DISCARDS, ...Object.keys(ACTIONS)])("compares last, whatever writes: %s starts nothing when the repository, its commit or what is staged changes once it has read all it reads", async name => {
     const named = [...WRITES, ...DISCARDS].find(t => t === name);
     const isDiscard = DISCARDS.some(t => t === name);
     const action = Object.isUndefined(named) ? await prepareAsync(name) : null;
     const write = Object.isUndefined(named) ? null : await writeOfAsync(named);
     const outcomes: unknown[] = [];
-    for (const change of isDiscard ? ["repository"] as const : ["repository", "commit"] as const) {
+    // An action of a menu doesn't take what is staged, and is held to the record of what was seen.
+    const changes: readonly (typeof CHANGES)[number][] = isDiscard ? ["repository"] : Object.isNull(write) ? ["repository", "commit"] : ["repository", "commit", "index"];
+    for (const change of changes) {
       let undo: Step = () => Promise.resolve();
       let changed: readonly string[] = [];
       const [made, seen] = Object.isNull(action) ? [write, null] : await action(await statuses.readAsync(folders));
@@ -484,7 +490,7 @@ describe("A write held to what the person saw", () => {
       await undo();
     }
 
-    assert.deepEqual(outcomes, isDiscard ? [["repository", FailureCode.Refused, true]] : [["repository", FailureCode.Stale, true], ["commit", FailureCode.Stale, true]]);
+    assert.deepEqual(outcomes, changes.map(t => [t, isDiscard ? FailureCode.Refused : FailureCode.Stale, true]));
   });
 
   test("starts no second command once another repository is in the folder, and says what was done before", async () => {
@@ -504,7 +510,7 @@ describe("A write held to what the person saw", () => {
     await rename(path.join(repository.root, "gone"), folders.gitFolder);
 
     assert.ok(discarded instanceof RepositoryMovedException);
-    assert.equal(discarded.message, `${folders.top} isn't in the repository this started in any more, so it stopped before it was finished.`);
+    assert.equal(discarded.message, `Another repository is in ${folders.top} now, so this stopped partway. Look at what changed before you try again.`);
     assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), edited);
     assert.ok(pushed instanceof UpstreamNotSetException);
     assert.deepEqual([await gitAsync("-C", remote, "rev-parse", "topic"), await gitAsync("for-each-ref", "--format=%(upstream)", "refs/heads/topic")], [head, ""]);

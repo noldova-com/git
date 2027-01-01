@@ -10,6 +10,7 @@ import { Failure, FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IPermissionRequest, MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -28,6 +29,7 @@ import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   public hasWritten: boolean = false;

@@ -11,6 +11,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
 import { StashGoneException } from "../exceptions/stash-gone.exception.ts";
@@ -30,6 +31,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 import { StoredNamesReader } from "./stored-names.reader.ts";
 
 export class StashEntryWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);

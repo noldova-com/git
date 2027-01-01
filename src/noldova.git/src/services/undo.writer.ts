@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FailureCode, FileState, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { CheckpointGoneException } from "../exceptions/checkpoint-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
@@ -44,6 +45,7 @@ import { WorktreesReader } from "./worktrees.reader.ts";
 import { WriteGuard } from "./write-guard.ts";
 
 export class UndoWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);

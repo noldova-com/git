@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -21,6 +22,7 @@ import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class RefWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private readonly runner: ProgramRunner;
   private readonly gitArguments: readonly string[];

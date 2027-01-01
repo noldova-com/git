@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { FetchNoUpstreamException } from "../exceptions/fetch-no-upstream.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -28,6 +29,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class FetchWriter implements IGitWrite {
   public readonly method: string = GitNames.fetchMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.None;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly FETCH: GitArguments = new GitArguments(Resources.fetchArguments);

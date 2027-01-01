@@ -1208,7 +1208,7 @@ export class Resources {
   }
 
   public static formatRepositoryMovedMeanwhile(folder: string): string {
-    return `${folder} isn't in the repository this started in any more, so it stopped before it was finished.`;
+    return `Another repository is in ${folder} now, so this stopped partway. Look at what changed before you try again.`;
   }
 
   public static formatRepositoryMoved(folder: string): string {

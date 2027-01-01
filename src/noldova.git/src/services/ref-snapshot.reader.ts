@@ -37,24 +37,31 @@ export class RefSnapshotReader {
   }
 
   public async readAsync(folders: RepositoryFolders, withIndex: boolean, signal?: AbortSignal): Promise<RefSnapshot> {
-    const [refs, branch, head, settings] = await Promise.all([
+    const [refs, { branch, head }, settings] = await Promise.all([
       this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.REFS, folders.top, RefSnapshotReader.LIMITS, signal)),
-      this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.BRANCH, folders.top, RefSnapshotReader.LINE_LIMITS, signal)),
-      this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.HEAD, folders.top, RefSnapshotReader.LINE_LIMITS, signal)),
+      this.readHeadAsync(folders, signal),
       this.runner.runAsync(ProgramRun.readGit(RefSnapshotReader.SETTINGS, folders.top, RefSnapshotReader.LIMITS, signal))
     ]);
     RefSnapshotReader.require(refs, 0, RefSnapshotReader.REFS);
-    RefSnapshotReader.require(branch, Resources.notSymbolicExitCode, RefSnapshotReader.BRANCH);
-    RefSnapshotReader.require(head, Resources.notSymbolicExitCode, RefSnapshotReader.HEAD);
     if (!settings.isTruncated)
       RefSnapshotReader.require(settings, Resources.configNotFoundExitCode, RefSnapshotReader.SETTINGS);
     const index = withIndex ? await this.readIndexAsync(folders, signal) : null;
     return new RefSnapshot(
-      branch.exit.code === 0 ? RefSnapshotReader.lineOf(branch).slice(Resources.branchRefsPrefix.length) : null,
-      head.exit.code === 0 ? RefSnapshotReader.lineOf(head) : null,
+      branch,
+      head,
       RefSnapshotReader.refsOf(refs.output.toString(Resources.utf8Encoding)),
       index,
       settings.isTruncated ? null : settings.exit.code === 0 ? RefSnapshotReader.settingsOf(settings.output.toString(Resources.utf8Encoding)) : new Set());
+  }
+
+  // The branch that is checked out, or null for none, and its commit, or null before the first.
+  public async readHeadAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<Pick<RefSnapshot, "branch" | "head">> {
+    const [branch, head] = await Promise.all([RefSnapshotReader.BRANCH, RefSnapshotReader.HEAD].map(async t => {
+      const result = await this.runner.runAsync(ProgramRun.readGit(t, folders.top, RefSnapshotReader.LINE_LIMITS, signal));
+      RefSnapshotReader.require(result, Resources.notSymbolicExitCode, t);
+      return result.exit.code === 0 ? RefSnapshotReader.lineOf(result) : null;
+    }));
+    return { branch: branch?.slice(Resources.branchRefsPrefix.length) ?? null, head: head ?? null };
   }
 
   // git writes the index as it writes the tree, which would run post-index-change, so every hook is off. An index whose hooks can't all be switched off is left unread, so the
