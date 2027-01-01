@@ -198,7 +198,7 @@ describe("ProgramRunner", () => {
 
   test("a write runs what comes last before it once it has its turn, and starts nothing when that fails", async () => {
     const order: string[] = [];
-    await repository.writeAsync("a.txt", "a\n");
+    await repository.writeAsync("a.txt", "changed\n");
     await repository.writeAsync("b.txt", "b\n");
     const first = runner.runAsync(write(new GitArguments(["add"]).withPaths(["a.txt"])).after(async () => {
       order.push((await repository.readIndexAsync()).join());

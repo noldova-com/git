@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { FailureCode, RemoteTransport, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, type GitRemote, RemoteTransport, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
@@ -51,6 +51,8 @@ describe("RemoteReader", () => {
     await cleanUps.runAsync();
   });
 
+  // What a person is shown of a remote; its mark of the addresses has its own test.
+  const partsOf = (remote: GitRemote | null): unknown => Object.isNull(remote) ? null : [remote.name, remote.host, remote.path, remote.transport];
   const configureAsync = async (...lines: readonly string[]): Promise<void> => {
     await appendFile(path.join(repository.gitFolder, "config"), lines.map(t => `${t}\n`).join(""));
   };
@@ -58,7 +60,7 @@ describe("RemoteReader", () => {
   test("takes a remote's first URL and skips a key without a value", async () => {
     await configureAsync('[remote "origin"]', "\turl = https://host/a/one", "\turl = https://host/a/two", '[remote "flag"]', "\turl", '[branch "main"]', "\tremote = origin");
 
-    assert.deepEqual((await reader.readAsync(repository.folder, "main"))?.toJson(), { name: "origin", host: "host", path: "a/one", transport: RemoteTransport.Https });
+    assert.deepEqual(partsOf(await reader.readAsync(repository.folder, "main")), ["origin", "host", "a/one", RemoteTransport.Https]);
   });
 
   test("reads the only remote for a detached HEAD, and a branch's own remote only for that branch", async () => {
@@ -74,7 +76,7 @@ describe("RemoteReader", () => {
   test("finds a remote by its name, whatever remote the branch works with, and none for a name no remote has", async () => {
     await configureAsync('[remote "origin"]', "\turl = https://host/a/b", '[remote "upstream"]', "\turl = https://host/c/d", '[branch "main"]', "\tremote = upstream");
 
-    assert.deepEqual((await reader.readNamedAsync(repository.folder, "origin"))?.toJson(), { name: "origin", host: "host", path: "a/b", transport: RemoteTransport.Https });
+    assert.deepEqual(partsOf(await reader.readNamedAsync(repository.folder, "origin")), ["origin", "host", "a/b", RemoteTransport.Https]);
     assert.equal(await reader.readNamedAsync(repository.folder, "fork"), null);
     assert.equal(await reader.readNamedAsync(repository.folder, ""), null);
   });
@@ -90,10 +92,10 @@ describe("RemoteReader", () => {
 
   test("reads a remote's URL with git's insteadOf rewrites applied, as git fetches from it", async () => {
     await configureAsync('[url "git@github.com:"]', "\tinsteadOf = gh:", '[remote "origin"]', "\turl = gh:owner/repo", '[branch "main"]', "\tremote = origin");
-    const expected = { name: "origin", host: "github.com", path: "owner/repo", transport: RemoteTransport.Ssh };
+    const expected = ["origin", "github.com", "owner/repo", RemoteTransport.Ssh];
 
-    assert.deepEqual((await reader.readAsync(repository.folder, "main"))?.toJson(), expected);
-    assert.deepEqual((await reader.readNamedAsync(repository.folder, "origin"))?.toJson(), expected);
+    assert.deepEqual(partsOf(await reader.readAsync(repository.folder, "main")), expected);
+    assert.deepEqual(partsOf(await reader.readNamedAsync(repository.folder, "origin")), expected);
   });
 
   test("marks a remote's addresses with a hash that changes with its name, its address, a push address or a rewrite, and with no other setting", async () => {
@@ -123,13 +125,13 @@ describe("RemoteReader", () => {
     await configureAsync('[url "git@github.com:"]', "\tinsteadOf = gh:", '[remote "origin"]', "\turl = gh:owner/repo");
     const runner = new ScriptedRunnerFixture(supervisor.context);
     const scripted = new RemoteReader(runner);
-    const configured = { name: "origin", host: "gh", path: "owner/repo", transport: RemoteTransport.Ssh };
+    const configured = ["origin", "gh", "owner/repo", RemoteTransport.Ssh];
 
     runner.failing = "get-url";
-    assert.deepEqual((await scripted.readAsync(repository.folder, "main"))?.toJson(), configured);
+    assert.deepEqual(partsOf(await scripted.readAsync(repository.folder, "main")), configured);
     runner.failing = null;
     runner.truncating = "get-url";
-    assert.deepEqual((await scripted.readNamedAsync(repository.folder, "origin"))?.toJson(), configured);
+    assert.deepEqual(partsOf(await scripted.readNamedAsync(repository.folder, "origin")), configured);
   });
 
   test("names no remote when no remote is set, and fails with git's output when the configuration was cut or git config failed otherwise", async () => {

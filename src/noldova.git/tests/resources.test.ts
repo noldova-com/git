@@ -368,7 +368,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.trackedDiffArguments, [...Resources.diffSettings, "--literal-pathspecs", "diff", ...Resources.diffFormatOptions, "--find-renames", "--no-relative"]);
     assert.deepEqual(Resources.untrackedDiffArguments, [...Resources.diffSettings, "diff", "--no-index", ...Resources.diffFormatOptions]);
     assert.deepEqual(Resources.untrackedListArguments, ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard"]);
-    assert.deepEqual(Resources.remoteConfigArguments, ["config", "-z", "--get-regexp", "^(remote\\..+\\.url|branch\\..+\\.remote)$"]);
+    assert.deepEqual(Resources.remoteConfigArguments, ["config", "-z", "--get-regexp", "^(remote\\..+\\.(push)?url|branch\\..+\\.remote|url\\..+\\.(push)?insteadof)$"]);
     assert.equal(Resources.remoteKeyPrefix, "remote.");
     assert.equal(Resources.urlKeySuffix, ".url");
     assert.equal(Resources.lineEndByte, 0x0a);

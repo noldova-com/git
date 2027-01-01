@@ -54,10 +54,14 @@ import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class ThrowingRunner extends ProgramRunner {
   public error: unknown = null;
+  public onStarted: () => void = () => undefined;
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
-    if (run.arguments[0] === "pull")
+    if (run.arguments[0] === "pull") {
+      await run.before?.();
+      this.onStarted();
       throw this.error;
+    }
     return await super.runAsync(run);
   }
 }
@@ -475,18 +479,23 @@ describe("PullWriter", () => {
     await assert.rejects(pulls.pullAsync(), failed);
   });
 
-  test("calls a pull stopped after it started of unknown outcome, and passes on any other failure to start it", async () => {
+  test("calls a pull stopped after it started of unknown outcome, but not one stopped right before, and passes on any other failure to start it", async () => {
     await pulls.trackAsync();
     const throwing = new ThrowingRunner(supervisor.context);
     const unknown = GitRefusals.of(WriteOutcomeUnknownException, FailureCode.Git, GitCode.OutcomeUnknown,
       "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.");
-    const stopping = new AbortController();
+    const early = new AbortController();
     runner.starting = command => {
       if (command.startsWith("pull"))
-        stopping.abort(new Error("stopped"));
+        early.abort(new Error("stopped"));
     };
+    const stopping = new AbortController();
+    throwing.onStarted = () => stopping.abort(new Error("stopped"));
+    throwing.error = new Error("stopped");
 
-    await assert.rejects(pulls.pullAsync(runner, stopping.signal), unknown);
+    await assert.rejects(pulls.pullAsync(runner, early.signal), (error: unknown) => !(error instanceof WriteOutcomeUnknownException));
+    await assert.rejects(pulls.pullAsync(throwing, stopping.signal), unknown);
+    throwing.onStarted = () => undefined;
     throwing.error = new ProgramTimedOutException("git", 120_000);
     await assert.rejects(pulls.pullAsync(throwing), unknown);
     throwing.error = new GitMissingException("git", new Error("spawn git ENOENT"));
