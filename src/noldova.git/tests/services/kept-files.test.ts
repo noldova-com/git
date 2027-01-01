@@ -13,7 +13,8 @@ import { describe, test } from "vitest";
 import { KeptFiles } from "../../src/services/kept-files.ts";
 
 describe("KeptFiles", () => {
-  const keep = (...names: readonly string[]): KeptFiles => new KeptFiles(new Map(names.map(t => [t, "1"]))).keep();
+  const keepAll = (names: readonly string[]): KeptFiles => new KeptFiles(new Map(names.map(t => [t, "1"]))).keep();
+  const keep = (...names: readonly string[]): KeptFiles => keepAll(names);
   const isKept = (files: KeptFiles): boolean => KeptFiles.find(files.hash) === files;
 
   test("finds the last ones kept by their hash, which the same files and versions share", () => {
@@ -35,7 +36,7 @@ describe("KeptFiles", () => {
   });
 
   test("forgets older ones once all have too many files together, and never the newest six", () => {
-    const large = keep(...Array.from({ length: 200_001 }, (_, i) => String(i)));
+    const large = keepAll(Array.from({ length: 200_001 }, (_, i) => String(i)));
     for (let count = 0; count < 5; count++)
       keep(`${String(count)}.newer.txt`);
     assert.equal(isKept(large), true);

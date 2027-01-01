@@ -121,6 +121,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git/tests/services/write.runner.test.ts` | 4.2 s | 22 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
 | `src/noldova.git/tests/services/seen-writes.test.ts` | 43.0 s | 65 tests start every write in a real repository while what the person saw of it changes, at each moment before git starts. |
 | `src/noldova.git/tests/services/last-moment.test.ts` | 82.0 s | 458 tests run each step of every write in a real repository while one value of ARCHITECTURE.md's table changes right before that step, with and without checkpoints, and again with nothing changed. |
+| `src/noldova.git/tests/services/busy-folder.test.ts` | 6.7 s | 23 tests stage, unstage, commit and run the other writes in a real repository while other files change, and refuse each once what it replaces or takes in does. |
 | `src/noldova.git/tests/services/bound-writes.test.ts` | 15.0 s | 17 tests save, stage and unstage in a real linked worktree that comes to name another repository, or is replaced, or whose file changes or comes into conflict, at each moment before the write. |
 | `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 3.5 s | 12 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |
 | `src/noldova.git/tests/services/status.reader.test.ts` | 6.0 s | 29 tests read the real status of conflicts, submodules, renames, upstreams and paths that aren't UTF-8. |
