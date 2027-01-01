@@ -203,15 +203,16 @@ describe("StashEntryWriter", () => {
 
   test("pops the person's stash by its commit when another stash is pushed while its checkpoint is taken, and keeps the other one listed", async () => {
     const id = await git.stashChangesAsync("Lanes");
+    await repository.writeAsync("a.txt", "agent\n");
+    const agent = (await repository.runGitAsync(["stash", "create", "Agent"])).trim();
+    await repository.runGitAsync(["reset", "--quiet", "--hard"]);
     const capture = checkpoints.onCapture;
     checkpoints.onCapture = async () => {
       await capture();
-      await repository.writeAsync("a.txt", "agent\n");
-      await repository.runGitAsync(["stash", "push", "--quiet", "--message", "Agent"]);
+      await repository.runGitAsync(["stash", "store", "--message", "On main: Agent", agent]);
     };
 
     const entry = await git.runAsync(GitNames.stashPopMethod, id);
-    const agent = await git.stashIdAsync();
 
     assert.deepEqual([await git.statusAsync(), await git.contentAsync("a.txt")], [" M a.txt\n?? new.txt\n", "staged and more\n"]);
     assert.deepEqual([await git.stashesAsync(), entry.stash], [[`${agent} On main: Agent`], id]);

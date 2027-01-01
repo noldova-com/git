@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { GitPath } from "../../src/models/git-path.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -239,7 +240,7 @@ describe("A write bound to the repository its diff was read in", () => {
         for (const [name, stepAsync] of Object.entries(changes)) {
           await showAsync(staged, text);
           const [failure, before, after] = await runShownAsync(staged, "a.txt", shown, moment, stepAsync);
-          assert.ok(failure instanceof FileChangedException, `${name} ${moment}: ${String(failure)}`);
+          assert.ok(failure instanceof (moment === "while it is prepared" ? StatusMovedException : FileChangedException), `${name} ${moment}: ${String(failure)}`);
           assert.equal(after, before);
         }
       }
@@ -265,7 +266,7 @@ describe("A write bound to the repository its diff was read in", () => {
         await gitAsync("-C", folder, "add", "a.txt");
       });
 
-      assert.ok(failure instanceof FileChangedException, `${moment}: ${String(failure)}`);
+      assert.ok(failure instanceof (moment === LAST ? FileChangedException : StatusMovedException), `${moment}: ${String(failure)}`);
       assert.equal(after, before);
     }
   });

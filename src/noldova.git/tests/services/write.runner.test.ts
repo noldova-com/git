@@ -262,10 +262,10 @@ describe("WriteRunner", () => {
     assert.deepEqual([bound, gone, replaced].map(t => t.ran.length), [1, 0, 0]);
   });
 
-  test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder", async () => {
+  test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder or its copy of the index", async () => {
     const file = path.join(repository.root, "file");
     await writeFile(file, "");
-    for (const [failing, name] of [[1, "first.txt"], [2, "second.txt"]] as const) {
+    for (const [failing, name, reads] of [[1, "first.txt", 3], [2, "second.txt", 4], [3, "third.txt", 3], [4, "fourth.txt", 4]] as const) {
       let folderReads = 0;
       const context = { getWorkFolderAsync: async () => ++folderReads === failing ? path.join(file, "work") : await supervisor.context.getWorkFolderAsync() };
       const recorded = new Journal();
@@ -277,7 +277,7 @@ describe("WriteRunner", () => {
 
       await staging.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, stage, null);
 
-      assert.equal(folderReads, 2);
+      assert.equal(folderReads, reads);
       assert.equal((await repository.runGitAsync(["ls-files", "--", name])).trim(), name);
       assert.deepEqual(recorded.read(folders.commonGitFolder).entries.map(t => [t.undo, t.indexBefore, t.indexAfter]), [[UndoMode.None, null, null]]);
     }

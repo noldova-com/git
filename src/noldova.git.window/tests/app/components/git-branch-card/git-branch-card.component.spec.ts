@@ -146,7 +146,7 @@ describe("GitBranchCardComponent", () => {
     ]);
     expect(look).toEqual([RowLook.kit, 0]);
     expect(filtered).toEqual(["Create branch LONG", "origin/sample/4321-long-branch"]);
-    expect(view.requested("git.switchBranch")).toEqual([{ folder: GitFixtures.folder, name: "sample/4321-long-branch", basedOn: "f1" }]);
+    expect(view.requested("git.switchBranch")).toEqual([{ folder: GitFixtures.folder, name: "sample/4321-long-branch", basedOn: "f1", fromRemote: true }]);
     expect(view.all(".menu")).toHaveLength(0);
   });
 

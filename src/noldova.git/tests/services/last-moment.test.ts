@@ -15,6 +15,7 @@ import { ProcessExit } from "@noldova/desktop.runtime";
 import { ConflictResolution, FailureCode, GitNames, GitSeenRepository, type GitStatus, OperationKind, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
@@ -235,7 +236,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         const second = await commitAsync("Second", first);
         await gitAsync("update-ref", "HEAD", second);
         await gitAsync("branch", "stacked", first);
-        return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Pick, "Reworded"), new RebaseStep(second, RebaseAction.Pick, null)], true);
+        return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Reword, "Reworded"), new RebaseStep(second, RebaseAction.Pick, null)], true);
       },
       changes: {
         ...head, "the index": stageAsync, "a stacked branch": () => gitAsync("update-ref", "refs/heads/stacked", "HEAD"), "a stacked branch's being there": () => gitAsync("branch", "another", "HEAD^")
@@ -511,7 +512,7 @@ describe("A value a write relies on that changes right before git starts", () =>
     const shown = await commitAsync("Shown");
     const other = await commitAsync("Other", await commitAsync("Between"));
     await gitAsync("update-ref", "HEAD", shown);
-    const isParent = (values: readonly string[]): boolean => values.some(t => t.includes("^"));
+    const isParent = (values: readonly string[]): boolean => values.some(t => t === `${shown}^` || t === "HEAD^");
     runner.onAsked = async run => {
       if (isParent(run.arguments))
         await gitAsync("update-ref", "HEAD", other);
@@ -580,6 +581,28 @@ describe("A value a write relies on that changes right before git starts", () =>
       assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one" ? OperationKind.Rebase : null));
       assert.equal(startedWrites(), 0);
     });
+
+  test("ends the rebase it started itself, which a failed one left", async () => {
+    const onto = await commitAsync("Topic");
+    await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
+    const start = await gitAsync("rev-parse", "HEAD");
+    const folder = path.join(repository.gitFolder, "rebase-merge");
+    runner.onWrite = async count => {
+      if (count > 1)
+        return;
+      await mkdir(folder);
+      await writeFile(path.join(folder, "head-name"), `${await gitAsync("symbolic-ref", "HEAD")}\n`);
+      await writeFile(path.join(folder, "orig-head"), `${start}\n`);
+      await writeFile(path.join(folder, "onto"), `${onto}\n`);
+    };
+    runner.answer = run => run.arguments.includes("rebase") && !run.arguments.includes("--abort")
+      ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
+
+    const failure = await runAsync(new RebaseWriter(runner, hooks, onto, [new RebaseStep(start, RebaseAction.Pick, null)], false));
+
+    assert.ok(failure instanceof GitFailedException);
+    assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await readdir(repository.gitFolder).then(t => t.includes("rebase-merge"))], [1, start, false]);
+  });
 
   test.each([["fails", 1, false], ["is cut", 0, true]] as const)("changes no branch or tag when git's answer on what it names %s", async (_, code, isCut) => {
     await gitAsync("branch", "topic");

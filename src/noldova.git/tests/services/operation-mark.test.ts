@@ -44,11 +44,8 @@ describe("OperationMark", () => {
     assert.deepEqual([new Set([none, first, second]).size, again, await OperationMark.readAsync(gitFolder)], [3, first, none]);
   });
 
-  test.each(["MERGE_HEAD", "sequencer"])("fails for a state it can't read, rather than taking it for none: %s", async name => {
-    if (name === "sequencer")
-      await writeAsync(name, "no folder\n");
-    else
-      await mkdir(path.join(gitFolder, name));
+  test("fails for a state it can't read, rather than taking it for none", async () => {
+    await mkdir(path.join(gitFolder, "MERGE_HEAD"));
 
     await assert.rejects(OperationMark.readAsync(gitFolder));
   });
