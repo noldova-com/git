@@ -36,6 +36,7 @@ import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { FilePresence } from "./file-presence.ts";
+import { IndexCopies } from "./index-copies.ts";
 import type { Journal } from "./journal.ts";
 import { PathFingerprints } from "./path-fingerprints.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -114,13 +115,19 @@ export class UndoWriter implements IGitWrite {
     const now = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(entry.undo), signal);
     if (!UndoWriter.isUnmoved(entry, now))
       throw new UndoMovedException(UndoWriter.areRefsUnmoved(entry, now) ? Resources.undoIndexMoved : Resources.undoMoved);
+    // The snapshot's read of the index may write its file, so what counts from here on is the file after it.
+    const index = await IndexCopies.markAsync(folders.gitFolder);
+    const requireIndexAsync = async (): Promise<void> => {
+      if (await IndexCopies.markAsync(folders.gitFolder) !== index)
+        throw new UndoMovedException(Resources.undoIndexMoved);
+    };
     if (entry.undo === UndoMode.Stash) {
       await this.popAsync(folders, status, String(entry.checkpoint), signal);
       this.journal.remove(folders.commonGitFolder, entry.id);
       return;
     }
     if (entry.undo === UndoMode.StashApply || entry.undo === UndoMode.StashDrop) {
-      await this.unstashAsync(folders, entry, signal);
+      await this.unstashAsync(folders, entry, requireIndexAsync, signal);
       this.journal.remove(folders.commonGitFolder, entry.id);
       return;
     }
@@ -133,7 +140,7 @@ export class UndoWriter implements IGitWrite {
     await this.refuseCheckedOutAsync(folders, rest, entry.branchAfter, signal);
     this.beginWriting();
     if (entry.undo === UndoMode.Index)
-      await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
+      await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal, "", requireIndexAsync);
     if (!Object.isNull(rename))
       await this.runGitAsync(folders, rename, signal);
     else if (entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep)
@@ -233,7 +240,7 @@ export class UndoWriter implements IGitWrite {
     }
   }
 
-  private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
+  private async unstashAsync(folders: RepositoryFolders, entry: GitJournalEntry, requireIndexAsync: () => Promise<void>, signal?: AbortSignal): Promise<void> {
     if (entry.undo === UndoMode.StashApply) {
       const applied = this.journal.appliedOf(entry.id);
       if (Object.isNull(applied))
@@ -241,7 +248,7 @@ export class UndoWriter implements IGitWrite {
       await this.refuseChangedSinceAsync(folders.top, applied, signal);
       await this.restoreAsync(folders, entry, signal, async () => {
         await this.refuseChangedSinceAsync(folders.top, applied, signal);
-        await WriteGuard.requireAsync();
+        await WriteGuard.requireAsync(requireIndexAsync);
         this.beginWriting();
       });
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);
@@ -321,15 +328,17 @@ export class UndoWriter implements IGitWrite {
     return (entry.undo !== UndoMode.Refs && entry.undo !== UndoMode.StashDrop) || entry.moves.some(t => t.name === Resources.headRevision);
   }
 
-  private async runGitAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<void> {
-    const result = await this.runGitResultAsync(folders, values, signal, input);
+  private async runGitAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = "",
+    compare: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+    const result = await this.runGitResultAsync(folders, values, signal, input, compare);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.formatGitCommand(values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = ""): Promise<ProgramResult> {
+  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = "",
+    compare: () => Promise<void> = () => Promise.resolve()): Promise<ProgramResult> {
     const run = ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
-    return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)));
+    return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)).comparing(compare));
   }
 
   private static hasChangedPaths(entry: GitJournalEntry, status: GitStatus): boolean {

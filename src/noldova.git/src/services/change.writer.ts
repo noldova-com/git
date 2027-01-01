@@ -30,7 +30,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 // Puts one side's lines of a change in the place of the other's in the index, and leaves every other line of it as it is.
 export class ChangeWriter implements IGitWrite {
   public readonly method: string;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly texts: FileTextsReader;

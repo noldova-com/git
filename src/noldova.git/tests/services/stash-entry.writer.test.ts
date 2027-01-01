@@ -25,7 +25,6 @@ import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts
 import { UndoDuringOperationException } from "../../src/exceptions/undo-during-operation.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
-import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
@@ -479,8 +478,7 @@ describe("StashEntryWriter", () => {
         controller.abort();
     };
 
-    await assert.rejects(writes.runAsync(folders, await git.fingerprintAsync(), new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id), null, controller.signal),
-      (error: unknown) => error instanceof WriteOutcomeUnknownException);
+    await assert.rejects(writes.runAsync(folders, await git.fingerprintAsync(), new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry.id), null, controller.signal), { name: "AbortError" });
 
     assert.deepEqual([trees, checkpoints.previews.length, checkpoints.restores.length, await git.contentAsync("new.txt"), journal.find(folders.commonGitFolder, entry.id)?.id],
       [1, 0, 0, "new\n", entry.id]);

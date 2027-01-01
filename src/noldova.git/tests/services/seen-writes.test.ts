@@ -458,8 +458,8 @@ describe("A write held to what the person saw", () => {
     const action = Object.isUndefined(named) ? await prepareAsync(name) : null;
     const write = Object.isUndefined(named) ? null : await writeOfAsync(named);
     const outcomes: unknown[] = [];
-    // An action of a menu doesn't take what is staged, and is held to the record of what was seen.
-    const changes: readonly (typeof CHANGES)[number][] = isDiscard ? ["repository"] : Object.isNull(write) ? ["repository", "commit"] : ["repository", "commit", "index"];
+    // What is staged matters neither to an action of a menu, which is held to the record of what was seen, nor to a write on another branch.
+    const changes: readonly (typeof CHANGES)[number][] = isDiscard ? ["repository"] : Object.isNull(write) || write.comparison === WriteComparison.Head ? ["repository", "commit"] : ["repository", "commit", "index"];
     for (const change of changes) {
       let undo: Step = () => Promise.resolve();
       let changed: readonly string[] = [];
@@ -478,7 +478,7 @@ describe("A write held to what the person saw", () => {
     }
 
     // The quick comparison tells another repository from a later commit, and the status holds both.
-    const isNamed = isDiscard || write?.comparison === WriteComparison.Head;
+    const isNamed = isDiscard || write?.comparison === WriteComparison.Index || write?.comparison === WriteComparison.Head;
     assert.deepEqual(outcomes, changes.map(t => [t, isNamed && t === "repository" ? FailureCode.Refused : FailureCode.Stale, true]));
   });
 

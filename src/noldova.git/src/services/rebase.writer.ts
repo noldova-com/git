@@ -31,7 +31,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class RebaseWriter implements IGitWrite {
   public readonly method: string = GitNames.rebaseMethod;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Keep;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);

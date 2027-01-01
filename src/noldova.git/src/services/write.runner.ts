@@ -81,8 +81,8 @@ export class WriteRunner {
         let isSending = false;
         const requireSeenAsync = async (): Promise<void> => {
           const comparison = !Object.isNull(seen) ? WriteComparison.Status : WriteRunner.isBasedOnStatus(write, folders) ? write.comparison : WriteComparison.Repository;
-          if (comparison === WriteComparison.Head)
-            await this.requireHeadAsync(folders, status, index, requireBound, stoppable);
+          if (comparison === WriteComparison.Index || comparison === WriteComparison.Head)
+            await this.requireHeadAsync(folders, status, comparison === WriteComparison.Index ? index : undefined, requireBound, stoppable);
           else if (comparison !== WriteComparison.Repository)
             await readAsync();
         };
@@ -94,8 +94,12 @@ export class WriteRunner {
           }, () => write.runAsync(folders, status, stoppable));
           await this.recordAsync(folders, write, before, (after, entry) => recorded?.(after, status, entry));
         } catch (error) {
-          if (!isSending)
+          if (!isSending) {
+            // A read that fails once another repository, or none, is in the folder fails for that.
+            if (!(error instanceof StatusMovedException))
+              await requireBound();
             throw error;
+          }
           if (error instanceof UndoSettingsKeptException || write.hasWritten === true)
             await this.recordAsync(folders, write, before);
           if (error instanceof UndoSettingsKeptException)
@@ -173,8 +177,8 @@ export class WriteRunner {
     return status;
   }
 
-  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null, requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
-    const [{ branch, head }, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal), IndexCopies.markAsync(folders.gitFolder)]);
+  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null | undefined, requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+    const [{ branch, head }, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal), Object.isUndefined(index) ? undefined : IndexCopies.markAsync(folders.gitFolder)]);
     if (branch === status.branch && head === status.head && now === index)
       return;
     await requireBound();

@@ -26,7 +26,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class LinesWriter implements IGitWrite {
   public readonly method: string;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly path: string;

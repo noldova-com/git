@@ -355,7 +355,7 @@ describe("PushWriter", () => {
       "The address this repository pushes to changed, so nothing was pushed. Check the remote before you push again."));
     const heads = [await remoteHeadAsync("main"), (await repository.runGitAsync(["-C", other, "rev-parse", "main"])).trim()];
     await repository.runGitAsync(["remote", "set-url", "--push", "origin", remote]);
-    await write.runAsync(folders, status);
+    await (await readAsync()).runAsync(write);
 
     assert.deepEqual(heads, [before, before]);
     assert.equal(await remoteHeadAsync("main"), status.head);

@@ -29,7 +29,7 @@ import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   public hasWritten: boolean = false;

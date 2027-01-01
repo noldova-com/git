@@ -68,7 +68,7 @@ class RecordingWrite implements IGitWrite {
   public onPrepare: () => Promise<void> = () => Promise.resolve();
   public hasWritten: boolean = false;
   public isVouchable: boolean = false;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
 
   public constructor(...requests: (IPermissionRequest | null)[]) {
     this.requests = requests;

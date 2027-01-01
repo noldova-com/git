@@ -29,7 +29,7 @@ import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class UnstageWriter implements IGitWrite {
   public readonly method: string = GitNames.unstageMethod;
-  public readonly comparison: WriteComparison = WriteComparison.Head;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
