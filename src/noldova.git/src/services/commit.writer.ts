@@ -68,6 +68,10 @@ export class CommitWriter implements IGitWrite {
       throw new NothingStagedException();
   }
 
+  public takesStaged(): null {
+    return null;
+  }
+
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     if (status.truncated)
       throw new RequestTooLargeException();

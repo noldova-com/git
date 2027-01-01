@@ -77,6 +77,11 @@ export class StageWriter implements IGitWrite {
     StatusPaths.requireStageable(status, this.pathsOf(status));
   }
 
+  // Each file's content may be newer than what was shown, as with `git add`; only the staged version it replaces has to be the one that was shown.
+  public takesStaged(status: GitStatus): readonly string[] {
+    return this.pathsOf(status).map(t => GitPath.keyOf(t.text, t.bytes));
+  }
+
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.indexHooks, signal);
     const filters = await this.filters.namesAsync(folders.top, Resources.stageFilterKinds, signal);

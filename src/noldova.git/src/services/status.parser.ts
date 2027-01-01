@@ -18,6 +18,7 @@ import { StatusPaths } from "../models/status-paths.ts";
 import { Resources } from "../resources.ts";
 
 export class StatusParser {
+  private static readonly UNSTAGED: readonly FileState[] = [FileState.Unmodified, FileState.Untracked, FileState.Ignored];
   // The states of a file `git add -N` marked, new or moved, of which the index holds no version yet.
   private static readonly MARKED: readonly FileState[] = [FileState.Added, FileState.Renamed, FileState.Copied];
 
@@ -29,6 +30,7 @@ export class StatusParser {
     let aheadBehind: AheadBehind | null = null;
     const entries: StatusEntry[] = [];
     const versions = new Map<string, string | null>();
+    const staged = new Map<string, string>();
     try {
       for (let index = 0; index < records.length; index++) {
         const record = Required.at(records, index, Resources.statusCommand, Resources.unknownKindPart);
@@ -53,16 +55,21 @@ export class StatusParser {
         }
         const entry = StatusParser.readEntry(record, isRenamed ? Required.at(records, ++index, Resources.statusCommand, Resources.missingOriginalPart) : null);
         entries.push(entry);
+        const key = GitPath.keyOf(entry.path, entry.pathBytes);
+        if (!Object.isNull(entry.conflict) || !StatusParser.UNSTAGED.includes(entry.index))
+          staged.set(key, Object.isNull(entry.conflict) ? StatusParser.readVersion(record) : StatusParser.readStages(record));
+        if (entry.index === FileState.Renamed && !Object.isNull(entry.originalPath))
+          staged.set(GitPath.keyOf(entry.originalPath, entry.originalPathBytes), Resources.missingMode);
         if (!Object.isNull(entry.conflict))
-          versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.readStages(record));
+          versions.set(key, StatusParser.readStages(record));
         else if (StatusPaths.isChanged(entry) && entry.index !== FileState.Untracked)
-          versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.MARKED.includes(entry.worktree) ? null : StatusParser.readVersion(record));
+          versions.set(key, StatusParser.MARKED.includes(entry.worktree) ? null : StatusParser.readVersion(record));
       }
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart);
       const tracking = Object.isNull(upstream) ? null : new StatusUpstream(upstream, aheadBehind?.ahead ?? 0, aheadBehind?.behind ?? 0, Object.isNull(aheadBehind));
 
-      return new ParsedStatus(branch, head, tracking, entries, isCut, versions);
+      return new ParsedStatus(branch, head, tracking, entries, isCut, versions, staged);
     } catch (error) {
       if (error instanceof ProtocolException)
         throw StatusParser.unreadable(Resources.statusRefusedValuesPart, error);

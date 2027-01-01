@@ -64,13 +64,30 @@ describe("StatusFingerprint", () => {
   test("moves with the files, the repository, the remote's addresses, the upstream's commit and the operation in progress, and with nothing else of the remote", () => {
     const remoteAt = (location: string | null, host: string = "host.example"): GitRemote => new GitRemote("origin", host, "team/repo", RemoteTransport.Ssh, undefined, location);
     const of = (files: string, repository: string, remote: GitRemote | null, upstreamId: string | null = "u1", operation: string = "none"): string =>
-      StatusFingerprint.of(files, repository, remote, upstreamId, operation);
+      StatusFingerprint.of(files, repository, remote, upstreamId, operation, statusOf("a.txt"));
     const first = of("files", "r1", remoteAt("4f2a"));
 
-    assert.match(first, /^[0-9a-f]{64}$/v);
+    assert.match(first, /^[0-9a-f]{64}\.[0-9a-f]{64}\.[0-9a-f]{64}$/v);
     assert.equal(of("files", "r1", remoteAt("4f2a", "other.example")), first);
     assert.equal(new Set([first, of("more", "r1", remoteAt("4f2a")), of("files", "r2", remoteAt("4f2a")), of("files", "r1", remoteAt("9c1e")), of("files", "r1", null),
       of("files", "r1", remoteAt("4f2a"), "u2"), of("files", "r1", remoteAt("4f2a"), null), of("files", "r1", remoteAt("4f2a"), "u1", "merge")]).size, 8);
+  });
+
+  test("tells what is staged apart from the rest, for some paths or for all, and never for a cut status or one whose staged files are forgotten", () => {
+    const of = (files: string, staged: Record<string, string>, truncated: boolean = false, branch: string = "main", head: string | null = null, repository: string = "r1", operation: string = "none"): string =>
+      StatusFingerprint.of(files, repository, null, null, operation, new ParsedStatus(branch, head, null, [], truncated, undefined, new Map(Object.entries(staged))));
+    const shown = of("files", { "a.txt": "1", "b.txt": "1" });
+    const isStill = (now: string, paths: readonly string[] | null = null): boolean => StatusFingerprint.isStillStaged(shown, now, paths);
+    const other = of("more", { "a.txt": "1", "b.txt": "2" });
+
+    assert.deepEqual([isStill(of("more", { "a.txt": "1", "b.txt": "1" })), isStill(other), isStill(other, ["a.txt", "c.txt"]), isStill(other, ["a.txt", "b.txt"])], [true, false, true, false]);
+    assert.deepEqual([of("more", {}, false, "next"), of("more", {}, false, "main", "1"), of("more", {}, false, "main", null, "r2"), of("more", {}, false, "main", null, "r1", "merge"), "f1"]
+      .map(t => isStill(t, [])), [false, false, false, false, false]);
+    assert.deepEqual([isStill(of("more", { "a.txt": "1", "b.txt": "1" }, true), ["a.txt"]), StatusFingerprint.isStillStaged(of("files", {}, true), of("files", {}, true), null),
+      StatusFingerprint.isStillStaged("f1", "f1", null)], [false, true, false]);
+    for (let count = 0; count < 32; count++)
+      of("files", { [`${String(count)}.txt`]: "1" });
+    assert.deepEqual([isStill(other, ["a.txt"]), isStill(of("more", { "a.txt": "1", "b.txt": "1" }), ["a.txt"])], [false, true]);
   });
 
   test("fails on a file it can't stat for a reason other than its absence, rather than reading it as missing", async () => {

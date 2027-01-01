@@ -60,6 +60,10 @@ export class UnstageWriter implements IGitWrite {
     StatusPaths.requireUnstageable(status, this.pathsOf(status));
   }
 
+  public takesStaged(status: GitStatus): readonly string[] {
+    return this.pathsOf(status).map(t => GitPath.keyOf(t.text, t.bytes));
+  }
+
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.indexHooks, signal);
     if (!Object.isNull(hooks) && hooks.length === 0)

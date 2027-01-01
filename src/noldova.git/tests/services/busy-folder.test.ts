@@ -1,0 +1,190 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import "@noldova/context.core";
+import { GitNames, type GitStatus } from "@noldova/git.protocol";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
+import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
+import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { AppDatabases } from "../../src/services/app-databases.ts";
+import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
+import { CommitWriter } from "../../src/services/commit.writer.ts";
+import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
+import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { HooksReader } from "../../src/services/hooks.reader.ts";
+import { Journal } from "../../src/services/journal.ts";
+import type { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
+import { RepositoryReader } from "../../src/services/repository.reader.ts";
+import { StageWriter } from "../../src/services/stage.writer.ts";
+import { StatusReader } from "../../src/services/status.reader.ts";
+import { UndoWriter } from "../../src/services/undo.writer.ts";
+import { UnstageWriter } from "../../src/services/unstage.writer.ts";
+import { WriteRunner } from "../../src/services/write.runner.ts";
+import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
+import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
+import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
+import { WriteWorks } from "../fixtures/write-works.fixture.ts";
+
+describe("A write while other files keep changing", () => {
+  let template: RepositoryFixture;
+  let storage: DesktopStorage;
+  let repository: RepositoryFixture;
+  let desktop: DesktopFixture;
+  let runner: ProgramRunner;
+  let statuses: StatusReader;
+  let journal: Journal;
+  let writes: WriteRunner;
+  let folders: RepositoryFolders;
+  let hooks: HooksReader;
+  const cleanUps: CleanUps = new CleanUps();
+
+  const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
+  const stage = (...paths: string[]): IGitWrite => new StageWriter(runner, hooks, new FilterOptionsReader(runner), paths);
+  const unstage = (...paths: string[]): IGitWrite => new UnstageWriter(runner, hooks, paths);
+  const commit = (message: string): IGitWrite => new CommitWriter(runner, hooks, message);
+  const runAsync = async (shown: GitStatus, write: IGitWrite): Promise<void> => await writes.runAsync(folders, shown.fingerprint, write, null);
+  const stagedAsync = async (): Promise<string> => await gitAsync("diff", "--cached", "--name-only");
+
+  // Saves other files over and over, and makes and removes new ones, until the work is done.
+  const whileSavingAsync = async (workAsync: () => Promise<void>): Promise<number> => {
+    let isDone = false;
+    let saves = 0;
+    const saveAsync = async (): Promise<void> => {
+      while (!isDone) {
+        await repository.writeAsync("busy.txt", `${String(saves)}\n`.repeat(saves % 50 + 1));
+        const made = path.join(repository.folder, "made", `${String(saves % 7)}.txt`);
+        await writeFile(made, "made\n");
+        await unlink(made);
+        saves++;
+      }
+    };
+    await mkdir(path.join(repository.folder, "made"));
+    const saving = saveAsync();
+    await workAsync().finally(() => {
+      isDone = true;
+    });
+    await saving;
+    return saves;
+  };
+
+  beforeAll(async () => {
+    template = await RepositoryFixture.createAsync();
+    storage = await DesktopStorage.createAsync();
+    for (const file of ["b.txt", "busy.txt"])
+      await template.writeAsync(file, "first\n");
+    await template.runGitAsync(["add", "."]);
+    await template.runGitAsync(["commit", "--quiet", "-m", "Add more"]);
+  });
+
+  afterAll(async () => {
+    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
+  });
+
+  beforeEach(async () => {
+    repository = await RepositoryFixture.createAsync(template);
+    cleanUps.add(() => repository.disposeAsync());
+    desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
+    cleanUps.add(() => desktop.disposeAsync());
+    await gitAsync("update-index", "--refresh");
+    await repository.writeAsync("a.txt", "changed\n");
+    await repository.writeAsync("b.txt", "changed\n");
+    runner = new ScriptedRunnerFixture(desktop.context);
+    hooks = new HooksReader(runner, AppDatabases.none);
+    statuses = new StatusReader(runner, AppDatabases.none);
+    folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
+    journal = new Journal();
+    writes = new WriteRunner(statuses, new RefSnapshotReader(runner, desktop.context), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
+  });
+
+  afterEach(async () => {
+    await cleanUps.runAsync();
+  });
+
+  test("stages, unstages and commits while a program keeps saving, and undoes only what each did", async () => {
+    const start = await gitAsync("rev-parse", "HEAD");
+    const seen: string[] = [];
+    const undoAsync = async (): Promise<void> => await runAsync(await statuses.readAsync(folders),
+      new UndoWriter(runner, AppDatabases.none, new RefSnapshotReader(runner, desktop.context), journal, new CheckpointStore(() => null), journal.read(folders.commonGitFolder).entries.at(-1)?.id ?? ""));
+
+    const saves = await whileSavingAsync(async () => {
+      await runAsync(await statuses.readAsync(folders), stage("a.txt", "b.txt"));
+      seen.push(await stagedAsync());
+      await runAsync(await statuses.readAsync(folders), unstage("b.txt"));
+      seen.push(await stagedAsync());
+      await runAsync(await statuses.readAsync(folders), commit("While saving"));
+    });
+
+    assert.ok(saves > 0);
+    assert.deepEqual([...seen, await gitAsync("log", "-1", "--format=%s %P"), await gitAsync("show", "--format=", "--name-only", "HEAD")], ["a.txt\nb.txt", "a.txt", `While saving ${start}`, "a.txt"]);
+    await undoAsync();
+    assert.deepEqual([await gitAsync("rev-parse", "HEAD"), await stagedAsync()], [start, "a.txt"]);
+  });
+
+  test.each([["a stage", () => stage("a.txt")], ["an unstage", () => unstage("b.txt")], ["a commit", () => commit("Later")]] as const)(
+    "takes another file's save, and newer content of its own, for no reason to refuse %s", async (_, write) => {
+      await gitAsync("add", "b.txt");
+      const shown = await statuses.readAsync(folders);
+      await repository.writeAsync("busy.txt", "saved\n");
+      await repository.writeAsync("new.txt", "new\n");
+      await repository.writeAsync("a.txt", "newer\n");
+
+      await runAsync(shown, write());
+
+      assert.equal(journal.read(folders.commonGitFolder).entries.length, 1);
+    });
+
+  test.each([["a stage", () => stage("a.txt"), true], ["an unstage", () => unstage("b.txt"), true], ["a commit", () => commit("Later"), false]] as const)(
+    "goes on with %s when another file is staged meanwhile, unless it takes that in", async (_, write, goesOn) => {
+      await gitAsync("add", "b.txt");
+      const shown = await statuses.readAsync(folders);
+      await repository.writeAsync("busy.txt", "staged\n");
+      await gitAsync("add", "busy.txt");
+
+      const running = runAsync(shown, write());
+
+      await (goesOn ? running : assert.rejects(running, StatusMovedException));
+      assert.match(await stagedAsync(), /busy\.txt/v);
+    });
+
+  test.each([[GitNames.stageMethod, () => stage("a.txt")], [GitNames.unstageMethod, () => unstage("b.txt")], [GitNames.commitMethod, () => commit("Later")]] as const)(
+    "refuses %s once what it replaces or takes in, the branch or the commit moved", async (_, write) => {
+      await gitAsync("add", "a.txt", "b.txt");
+      await repository.writeAsync("a.txt", "second\n");
+      const moves: readonly (() => Promise<unknown>)[] = [
+        async () => {
+          await repository.writeAsync("a.txt", "third\n");
+          await repository.writeAsync("b.txt", "third\n");
+          await gitAsync("add", "a.txt", "b.txt");
+          await repository.writeAsync("a.txt", "fourth\n");
+        },
+        async () => {
+          await gitAsync("branch", "--force", "aside");
+          await gitAsync("symbolic-ref", "HEAD", "refs/heads/aside");
+        },
+        async () => await gitAsync("update-ref", "HEAD", await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Moved"))
+      ];
+      for (const moveAsync of moves) {
+        const shown = await statuses.readAsync(folders);
+        await moveAsync();
+        const before = await gitAsync("ls-files", "--stage");
+
+        await assert.rejects(runAsync(shown, write()), StatusMovedException);
+
+        assert.equal(await gitAsync("ls-files", "--stage"), before);
+      }
+    });
+});

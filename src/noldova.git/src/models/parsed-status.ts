@@ -16,15 +16,18 @@ export class ParsedStatus {
   public readonly truncated: boolean;
   // The version the index holds of each file changed in the working folder, and the versions of each file in conflict, by its path's key, or null for one `git add -N` marked.
   public readonly versions: ReadonlyMap<string, string | null>;
+  // The version the index holds of each staged file, of a renamed one under its old path too, and the versions of each file in conflict, by its path's key.
+  public readonly staged: ReadonlyMap<string, string>;
 
   public constructor(branch: string | null, head: string | null, upstream: StatusUpstream | null, entries: readonly StatusEntry[], truncated: boolean,
-    versions: ReadonlyMap<string, string | null> = new Map()) {
+    versions: ReadonlyMap<string, string | null> = new Map(), staged: ReadonlyMap<string, string> = new Map()) {
     this.branch = branch;
     this.head = head;
     this.upstream = upstream;
     this.entries = entries;
     this.truncated = truncated;
     this.versions = versions;
+    this.staged = staged;
   }
 
   public toStatus(

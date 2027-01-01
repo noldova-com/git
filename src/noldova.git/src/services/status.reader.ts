@@ -100,7 +100,7 @@ export class StatusReader {
       StatusReader.readFetchedAtAsync(folders.gitFolder),
       RepositoryIdentity.ofAsync(folders)
     ]);
-    const fingerprint = StatusFingerprint.of(files, repository, remote, upstreamId, operationMark);
+    const fingerprint = StatusFingerprint.of(files, repository, remote, upstreamId, operationMark, parsed);
     return marks.keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt, repository));
   }
 
