@@ -9,7 +9,7 @@
 import { GitCommand, GitCommandLog } from "@noldova/git.protocol";
 
 import { Resources } from "../resources.ts";
-import { MethodFailures } from "./method-failures.ts";
+import { OutputCleaner } from "./output-cleaner.ts";
 
 export class CommandLog {
   private readonly commands: Map<string, GitCommand[]> = new Map();
@@ -41,7 +41,7 @@ export class CommandLog {
     while (gitArguments[start] === Resources.configOption)
       start += 2;
     const words = gitArguments.slice(start).filter(t => t !== Resources.endOfOptions).map(t => Resources.unquotedWordPattern.test(t) ? t : `"${t.replaceAll("\"", "\\\"")}"`);
-    const line = MethodFailures.stripUserinfo([Resources.gitProgram, ...words].join(" ")).replace(Resources.controlPattern, Resources.replacementCharacter);
+    const line = OutputCleaner.cleanAddresses([Resources.gitProgram, ...words].join(" ")).replace(Resources.controlPattern, Resources.replacementCharacter);
     return line.length > Resources.commandLineLimit ? `${line.slice(0, Resources.commandLineLimit - 1)}${Resources.ellipsis}` : line;
   }
 }

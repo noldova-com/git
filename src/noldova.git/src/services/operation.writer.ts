@@ -93,7 +93,7 @@ export class OperationWriter implements IGitWrite {
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, OperationWriter.LIMITS, signal));
     if (result.exit.code === 0)
       return;
-    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
+    const text = result.printed;
     if (!this.isAbort && Resources.pickConflictPattern.test(text))
       return;
     throw new GitFailedException(command, { text, source: UntrustedSource.Repository });

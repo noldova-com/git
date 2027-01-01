@@ -318,11 +318,11 @@ describe("ProgramRunner", () => {
     assert.deepEqual(Buffer.concat(chunks), result.errors);
   });
 
-  test("errors are drained to their end and kept up to 64 KiB", async () => {
+  test("errors are drained to their end and kept in whole lines up to 64 KiB", async () => {
     const result = await runner.runAsync(ProgramRun.runGh(Access.Read, ["errors", "200000"], repository.folder, limits));
 
     assert.equal(result.exit.code, 0);
-    assert.equal(result.errors.length, 64 * 1024);
+    assert.equal(result.errors.toString(), "… (cut)\n");
     assert.equal(result.isTruncated, false);
   });
 

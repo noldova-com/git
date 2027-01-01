@@ -144,6 +144,7 @@ export class Resources {
   public static readonly toolResultBytes: number = 250_000;
   public static readonly toolOutputCharacters: number = 65_536;
   public static readonly outputCut: string = "\n… (cut)";
+  public static readonly cutLine: string = "… (cut)\n";
   public static readonly noFolderToolCode: string = "git.noFolder";
   public static readonly invalidArgumentToolCode: string = "git.invalidArgument";
   public static readonly tooLargeToolCode: string = "git.tooLarge";
@@ -898,9 +899,31 @@ export class Resources {
   public static readonly missingOriginalPart: string = "a rename without its original path";
   public static readonly aheadBehindCountsPart: string = "ahead and behind counts";
   public static readonly statusRefusedValuesPart: string = "values the status model refuses";
-  public static readonly userinfoPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\/\s@]*@/gv;
+  public static readonly addressPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\s]+/gv;
+  public static readonly addressQueryPattern: RegExp = /[?#][^'"<>\)]*/v;
+  public static readonly authorityEndPattern: RegExp = /[\/?#]/v;
+  public static readonly hostPattern: RegExp = /^(?:\[[^\]]*\]|[^:]*)(?::\d*)?['"<>\),.:;]*$/v;
+  public static readonly userEnd: string = "@";
   public static readonly scpUserinfoPattern: RegExp = /(?<=^|[\s'"<\(])[^\/\s@:'"<\(]+@(?=[A-Za-z0-9.\-\[\]]+:)/gmv;
   public static readonly errorsOutputBytes: number = 64 * 1024;
+  public static readonly otherLineEndPattern: RegExp = /\r\n|[\r\u0085\u2028\u2029]/gv;
+  // A terminal's strings, such as a title or a hyperlink's target, up to their end or the line's, and then its other codes.
+  public static readonly terminalStringPattern: RegExp = /(?:\u001b[\]PX\^_]|[\u0090\u0098\u009d-\u009f])[^\u0007\u001b\u009c\n]*(?:\u0007|\u001b\\|\u009c)?/gv;
+  public static readonly terminalCodePattern: RegExp = /(?:\u001b\[|\u009b)[0-?]*[ -\/]*[@-~]?|\u001b[ -\/]*[0-~]?/gv;
+  // Control characters but the line end and the tab, and what changes the direction text runs in.
+  public static readonly hiddenCharacterPattern: RegExp = /[\p{Cc}--[\n\t]]|[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gv;
+  public static readonly tracePattern: RegExp = /^\d{2}:\d{2}:\d{2}\.\d+ +\S+:\d+\s/v;
+  public static readonly gitMessagePattern: RegExp = /^(?:fatal|error|warning|hint|remote): /v;
+  public static readonly traceLeftOut: string = "(Git's trace is left out.)";
+  public static readonly secretHeaderPattern: RegExp = /\b(?:authorization|(?:set-)?cookie)["']?\s*[:=]/iv;
+  public static readonly continuedLinePattern: RegExp = /^[ \t]/v;
+  public static readonly requestTargetPattern: RegExp = /(\b(?:(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) |(?:location|referer):[ \t]*)[^\s?#]*)[?#]\S*/giv;
+  public static readonly credentialFieldPattern: RegExp = /(\b(?:password|credential|\w*(?:token|secret))["']?\s*=|\b\w*(?:_token|_secret)["']?\s*:)[ \t]*\S.*/giv;
+  public static readonly credentialSchemePattern: RegExp = /(\b(?:bearer|basic) )[\w+\/=.~\-]{16,}/giv;
+  public static readonly tokenPattern: RegExp = /\b(?:gh[oprsu]_[A-Za-z0-9]{16,}|github_pat_\w{16,}|glpat-[\w\-]{16,}|npm_[A-Za-z0-9]{16,})/gv;
+  public static readonly hiddenText: string = "(hidden)";
+  public static readonly hiddenValue: string = `$1${Resources.hiddenText}`;
+  public static readonly halfCharacterPattern: RegExp = /[\ud800-\udbff]$/v;
   public static readonly indexLockedPattern: RegExp = /^fatal: Unable to create '[^\n]*[\\\/]index\.lock': File exists\./mv;
   public static readonly gitFatalExitCode: number = 128;
   public static readonly permissionTitleLimit: number = 200;
@@ -1780,10 +1803,6 @@ export class Resources {
 
   public static formatLowerFirst(text: string): string {
     return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-  }
-
-  public static formatCutOutput(text: string): string {
-    return `${text.slice(0, Resources.toolOutputCharacters)}${Resources.outputCut}`;
   }
 
   public static formatEllipsized(text: string, end: number): string {

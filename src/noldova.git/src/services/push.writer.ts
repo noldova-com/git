@@ -41,7 +41,7 @@ import { Resources } from "../resources.ts";
 import { BranchSettingsReader } from "./branch-settings.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
-import { MethodFailures } from "./method-failures.ts";
+import { OutputCleaner } from "./output-cleaner.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { RefIdReader } from "./ref-id.reader.ts";
 import { RemoteBinding } from "./remote-binding.ts";
@@ -105,7 +105,7 @@ export class PushWriter implements IGitWrite {
     const lines = PushWriter.linesOf(commits);
     const total = Number(count.replace(Resources.lineEndPattern, ""));
     const details: IPermissionDetail[] = [
-      { label: Resources.remoteLabel, kind: PermissionDetailKind.Text, value: Resources.formatRemoteLine(remote.name, MethodFailures.stripUserinfo(url.replace(Resources.lineEndPattern, ""))) },
+      { label: Resources.remoteLabel, kind: PermissionDetailKind.Text, value: Resources.formatRemoteLine(remote.name, OutputCleaner.cleanAddresses(url.replace(Resources.lineEndPattern, ""))) },
       { label: Resources.branchLabel, kind: PermissionDetailKind.Text, value: Resources.formatPushBranch(branch, isDefault, isMade) },
       {
         label: Resources.commitsLabel, kind: PermissionDetailKind.Code,

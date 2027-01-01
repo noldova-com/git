@@ -191,7 +191,7 @@ export class StashEntryWriter implements IGitWrite {
   }
 
   private static failureOf(values: readonly string[], result: ProgramResult): GitFailedException {
-    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
+    const text = result.printed;
     return new GitFailedException(Resources.formatGitCommand(values), { text, source: UntrustedSource.Repository });
   }
 }

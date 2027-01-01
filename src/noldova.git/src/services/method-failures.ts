@@ -12,7 +12,7 @@ import { FailureCode, GitCode, GitFailure, ProtocolException } from "@noldova/gi
 
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { GitTooOldException } from "../exceptions/git-too-old.exception.ts";
-import { Resources } from "../resources.ts";
+import { OutputCleaner } from "./output-cleaner.ts";
 
 export class MethodFailures {
   private static readonly DESKTOP_CODES: ReadonlyMap<FailureCode, DesktopCode> = new Map([
@@ -25,16 +25,12 @@ export class MethodFailures {
 
   public static toMethodFailure(error: unknown): unknown {
     if (error instanceof ProtocolException)
-      return MethodFailures.fail(new GitFailure(FailureCode.Refused, null, MethodFailures.stripUserinfo(error.message), null));
+      return MethodFailures.fail(new GitFailure(FailureCode.Refused, null, OutputCleaner.cleanAddresses(error.message), null));
     if (!(error instanceof GitFailureException))
       return error;
     const code = !Object.isNull(error.gitCode) && MethodFailures.MISSING_GIT.includes(error.gitCode) ? FailureCode.Unavailable : error.code;
     const gitVersion = error instanceof GitTooOldException ? error.gitVersion : null;
-    return MethodFailures.fail(new GitFailure(code, error.gitCode, MethodFailures.stripUserinfo(error.message), gitVersion));
-  }
-
-  public static stripUserinfo(text: string): string {
-    return text.replaceAll(Resources.userinfoPattern, "").replaceAll(Resources.scpUserinfoPattern, "");
+    return MethodFailures.fail(new GitFailure(code, error.gitCode, OutputCleaner.cleanAddresses(error.message), gitVersion));
   }
 
   private static fail(failure: GitFailure): MethodFailureException {

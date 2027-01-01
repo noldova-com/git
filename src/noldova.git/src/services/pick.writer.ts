@@ -87,7 +87,7 @@ export class PickWriter implements IGitWrite {
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal));
     if (result.exit.code === 0)
       return;
-    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
+    const text = result.printed;
     const output = { text, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);

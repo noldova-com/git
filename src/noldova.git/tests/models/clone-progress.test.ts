@@ -62,6 +62,28 @@ describe("CloneProgress", () => {
 
     progress.write(Buffer.from(`${"x".repeat(70 * 1024)}\nlast\nReceiving objects: 101%\n`));
 
-    assert.deepEqual([progress.errors.length, progress.errors.endsWith("x\nlast\n"), published], [64 * 1024, true, [new PublishedPercent(ClonePhase.Receiving, 100)]]);
+    assert.deepEqual([progress.errors, published], ["… (cut)\nlast\n", [new PublishedPercent(ClonePhase.Receiving, 100)]]);
+  });
+
+  test("keeps only whole lines of the newest 64 KiB, and says that it cut", () => {
+    const line = "y".repeat(1023);
+    const exact = new ProgressProbe().progress;
+    const over = new ProgressProbe().progress;
+
+    exact.write(Buffer.from(`first\n${`${line}\n`.repeat(64)}`));
+    over.write(Buffer.from(`first\n${`${line}\n`.repeat(64)}z\n`));
+
+    assert.equal(exact.errors, `… (cut)\n${`${line}\n`.repeat(64)}`);
+    assert.equal(over.errors, `… (cut)\n${`${line}\n`.repeat(63)}z\n`);
+  });
+
+  test("leaves out a line longer than 64 KiB, however many chunks it comes in, up to its end", () => {
+    const { progress } = new ProgressProbe();
+
+    progress.write(Buffer.from(`first\n${"x".repeat(70 * 1024)}`));
+    progress.write(Buffer.from("made-up@host"));
+    assert.equal(progress.errors, "… (cut)\nfirst\n");
+    progress.write(Buffer.from("more\rlast\nopen"));
+    assert.equal(progress.errors, "… (cut)\nfirst\nlast\nopen");
   });
 });

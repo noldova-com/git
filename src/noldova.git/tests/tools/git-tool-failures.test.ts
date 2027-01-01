@@ -82,7 +82,7 @@ describe("GitToolFailures", () => {
 
     const long = GitToolFailures.fromError(new GitFailedException("status", { text: "x".repeat(70_000), source: UntrustedSource.Repository }), false, false);
     assert.ok(long instanceof ToolFailureException);
-    assert.equal(long.failure.content[0]?.value, `${"x".repeat(65_536)}\n… (cut)`);
+    assert.equal(long.failure.content[0]?.value, `${"x".repeat(65_536 - "\n… (cut)".length)}\n… (cut)`);
     assert.equal(GitToolFailures.originOf(UntrustedSource.GitHub), "git:github");
   });
 

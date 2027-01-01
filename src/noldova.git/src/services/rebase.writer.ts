@@ -106,7 +106,7 @@ export class RebaseWriter implements IGitWrite {
     }));
     if (result.exit.code === 0)
       return;
-    const output = { text: `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`, source: UntrustedSource.Repository };
+    const output = { text: result.printed, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(output.text))
       throw new RebaseStoppedException(output);
     await LeftOperation.requireNoneAsync(folders.gitFolder, Resources.rebaseCommand, output);

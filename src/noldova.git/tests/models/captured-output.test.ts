@@ -19,4 +19,13 @@ describe("CapturedOutput", () => {
     assert.equal(output.bytes.toString(), "out");
     assert.equal(output.isTruncated, true);
   });
+
+  test.each([
+    ["one\ntwo", false, "one\ntwo"],
+    ["one\ntwo", true, "one\n… (cut)\n"],
+    ["one\n", true, "one\n… (cut)\n"],
+    ["one", true, "… (cut)\n"]
+  ])("gives only whole lines when the limit cut them: %j, %s", (text, isTruncated, expected) => {
+    assert.equal(new CapturedOutput(Buffer.from(text), isTruncated).lines.toString(), expected);
+  });
 });

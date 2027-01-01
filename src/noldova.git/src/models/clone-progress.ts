@@ -23,6 +23,8 @@ export class CloneProgress {
   private readonly decoder: TextDecoder = new TextDecoder();
   private pending: string = "";
   private kept: string = "";
+  private isCut: boolean = false;
+  private isSkipping: boolean = false;
   private last: PhaseStep | null = null;
 
   public constructor(publish: (phase: ClonePhase, percent: number) => void, now: () => number = () => Date.now()) {
@@ -31,15 +33,23 @@ export class CloneProgress {
   }
 
   public get errors(): string {
-    return this.kept + this.pending;
+    return `${this.isCut ? Resources.cutLine : ""}${this.kept}${this.pending}`;
   }
 
   public write(chunk: Buffer): void {
     const text = this.pending + this.decoder.decode(chunk, { stream: true });
     const end = Math.max(text.lastIndexOf(Resources.carriageReturn), text.lastIndexOf(Resources.lineEnd)) + 1;
     this.pending = text.slice(end);
-    for (const line of text.slice(0, end).split(Resources.progressLineEndPattern))
+    const lines = text.slice(0, end).split(Resources.progressLineEndPattern);
+    // The first of them ends the line that was too long to keep.
+    for (const line of this.isSkipping && end > 0 ? lines.slice(1) : lines)
       this.read(line);
+    this.isSkipping &&= end === 0;
+    if (this.isSkipping || this.pending.length > Resources.errorsOutputBytes) {
+      this.pending = "";
+      this.isSkipping = true;
+      this.isCut = true;
+    }
   }
 
   private read(line: string): void {
@@ -60,6 +70,10 @@ export class CloneProgress {
   }
 
   private keep(line: string): void {
-    this.kept = (this.kept + line + Resources.lineEnd).slice(-Resources.errorsOutputBytes);
+    const kept = this.kept + line + Resources.lineEnd;
+    const start = kept.length - Resources.errorsOutputBytes;
+    this.isCut ||= start > 0;
+    // Only whole lines stay: the one the limit falls in goes, too, unless it starts right there.
+    this.kept = start > 0 ? kept.slice(kept.indexOf(Resources.lineEnd, start - 1) + 1) : kept;
   }
 }

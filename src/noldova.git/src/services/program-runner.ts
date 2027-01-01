@@ -152,7 +152,7 @@ export class ProgramRunner {
         this.readAsync(process.errors, program, Resources.errorsOutputBytes, undefined, onErrors),
         process.exited
       ]);
-      return new ProgramResult(exit, output.bytes, errors.bytes, output.isTruncated);
+      return new ProgramResult(exit, output.bytes, errors.lines, output.isTruncated);
     } finally {
       listening[Symbol.dispose]();
       await stopping;

@@ -24,4 +24,13 @@ describe("ProgramResult", () => {
     assert.equal(result.errors.toString(), "err");
     assert.equal(result.isTruncated, false);
   });
+
+  test.each([
+    ["out", "err", false, "out\nerr"],
+    ["out\n", "err", false, "out\nerr"],
+    ["", "err", false, "err"],
+    ["one\ntw", "err", true, "one\n… (cut)\nerr"]
+  ])("prints the output and then the errors, each on lines of its own: %j, %j, %s", (output, errors, isTruncated, expected) => {
+    assert.equal(new ProgramResult(new ProcessExit(1, null), Buffer.from(output), Buffer.from(errors), isTruncated).printed, expected);
+  });
 });
