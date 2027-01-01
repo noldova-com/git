@@ -1883,7 +1883,7 @@ export declare class GitStatus {
 
   /**
    * What the runtime read the status from, which changes when HEAD, the index, a changed path, the repository at the folder or the address its remote fetches from does; a write takes the fingerprint its caller
-   * showed and fails as `Stale` when it has moved.
+   * showed and fails as `Stale` when it has moved in what matters to that write: a stage, an unstage and a commit go on when only other files changed.
    */
   public readonly fingerprint: string;
 
