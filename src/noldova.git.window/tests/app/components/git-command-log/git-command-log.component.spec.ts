@@ -398,23 +398,24 @@ describe("GitCommandLogComponent", () => {
       expect([handled(), element.querySelector(".output")]).toEqual([["Error: output broke"], null]);
     });
 
-    it.each(AppearanceFixture.modes)("lays a short and a long message under their commands, from the line's start, with no scrolling sideways, in %s mode", async mode => {
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      const long: string = `${Array.from({ length: 24 }, (_, index) => `src/pages/page-${index}.ts:${index + 1}:1 error Unexpected any. Specify a different type`).join("\n")}\nhusky - pre-commit script failed (code 1)\n${"x".repeat(400)}`;
-      for (const [name, output] of [["short", message], ["long", long]] as const) {
-        TestBed.resetTestingModule();
-        askFor(GitFixtures.folder);
-        const { element } = mount(answers(new GitCommandLog([...commands.commands, failed]), new GitCommandOutput(failed, output)));
-        element.style.width = "50rem";
-        element.style.height = "30rem";
-        await until(() => !Object.isNull(element.querySelector(".output-text")) && element.querySelectorAll(".command").length === 4);
-        await Wait.drainedAsync();
-        const leftOf = (selector: string): number => rem(element.querySelector(`[data-command=c9] ${selector}`)?.getBoundingClientRect().left ?? -1);
-        const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+    const long: string = `${Array.from({ length: 24 }, (_, index) => `src/pages/page-${index}.ts:${index + 1}:1 error Unexpected any. Specify a different type`).join("\n")}\nhusky - pre-commit script failed (code 1)\n${"x".repeat(400)}`;
+    const looks = AppearanceFixture.modes.flatMap(mode => [["short", mode, message], ["long", mode, long]] as const);
 
-        expect([leftOf(".output-text") - leftOf(".line"), leftOf(".output > .muted") - leftOf(".line"), list.scrollWidth <= list.clientWidth]).toEqual([0, 0, true]);
-        await page.screenshot({ element, path: `../../../../../../_build/window/screenshots/git-command-log-${name}-${mode}.png` });
-      }
+    it.each(looks)("lays a %s message under its command, from the line's start, with the exit code whole and no scrolling sideways, in %s mode", async (name, mode, output) => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      askFor(GitFixtures.folder);
+      const { element } = mount(answers(new GitCommandLog([...commands.commands, failed]), new GitCommandOutput(failed, output)));
+      element.style.width = "50rem";
+      element.style.height = "30rem";
+      await until(() => !Object.isNull(element.querySelector(".output-text")) && element.querySelectorAll(".command").length === 4);
+      await Wait.drainedAsync();
+      const leftOf = (selector: string): number => rem(element.querySelector(`[data-command=c9] ${selector}`)?.getBoundingClientRect().left ?? -1);
+      const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+      const exit: HTMLElement = element.querySelector<HTMLElement>("[data-command=c9] .exit-text") ?? element;
+
+      expect([leftOf(".output-text") - leftOf(".line"), leftOf(".output > .muted") - leftOf(".line"), list.scrollWidth <= list.clientWidth, exit.scrollWidth <= exit.clientWidth])
+        .toEqual([0, 0, true, true]);
+      await page.screenshot({ element, path: `../../../../../../_build/window/screenshots/git-command-log-${name}-${mode}.png` });
     });
   });
 });

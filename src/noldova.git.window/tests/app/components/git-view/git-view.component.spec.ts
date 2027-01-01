@@ -756,7 +756,7 @@ describe("GitViewComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.watch": () => watchFails ? GitFixtures.lost("no watch") : null });
 
     await view.waitForAsync("[role=status]");
-    const notice: readonly string[] = view.texts("[role=status] > *");
+    const notice: readonly string[] = view.texts("[role=status] > :not(nol-git-show-details)");
     const reads: number = view.uncountedReads();
     watchFails = false;
     const follows = vi.spyOn(view.state, "followAgainAsync");
@@ -1028,7 +1028,7 @@ describe("GitViewComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)]).toJson(),
-      "git.branches": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.")
+      "git.branches": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.", null, "c1")
     });
     await view.state.loadBranchesAsync();
     await view.waitForAsync("[role=alert]");
@@ -1040,7 +1040,7 @@ describe("GitViewComponent", () => {
     dismiss.focus();
     await view.clickAsync("[role=alert] .banner-action");
 
-    expect([alert, view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([["error", "The index is locked.", "Dismiss"], 0, true]);
+    expect([alert, view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([["error", "The index is locked.", "Show details", "Dismiss"], 0, true]);
   });
 
   it.each([

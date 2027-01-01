@@ -273,7 +273,7 @@ describe("GitWorkspaceAcrossComponent", () => {
     expect([read, cancelled]).toEqual([["/work/terminal", "/work/ui"], [null, [], [], 0]]);
     expect([dialog(), [...panel.requested("git.push")].sort(), panel.requested("git.forcePush"), panel.written]).toEqual([null, ["/work/terminal", "/work/ui"], [],
       [["/work/ui", "/work/git", "/work/terminal"]]]);
-    expect(panel.texts(".result p")).toEqual(["Pushed ui.", "Skipped git: it has no upstream on its remote.", "terminal failed: The remote refused it.Show details"]);
+    expect(panel.texts(".result p")).toEqual(["Pushed ui.", "Skipped git: it has no upstream on its remote.", "terminal failed: The remote refused it. Show details"]);
     expect(panel.find<HTMLButtonElement>(".push-all").disabled).toBe(false);
   });
 

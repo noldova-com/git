@@ -342,7 +342,7 @@ describe("GitWorkspaceComponent", () => {
 
     await screen.untilAsync(() => screen.has(".failure") && screen.texts(".changes")[1] !== "");
 
-    expect(screen.texts(".failure")).toEqual(["Git couldn't read the index.Show details"]);
+    expect(screen.texts(".failure")).toEqual(["Git couldn't read the index. Show details"]);
     expect(screen.has(".changes.conflicts")).toBe(true);
   });
 
@@ -470,7 +470,7 @@ describe("GitWorkspaceComponent", () => {
     expect([dialog(), [...screen.folders("git.branches")].sort(), screen.context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")
       .map(t => JsonReader.fromValue(t[1])).map(t => `${t.readString("folder")} ${t.readString("name")}`).sort()]).toEqual([null, ["/work/a", "/work/b", "/work/c"],
       ["/work/a feature/kit", "/work/c feature/kit"]]);
-    expect(screen.texts(".result p")).toEqual(["Created feature/kit in a.", "Skipped b: it already has a branch feature/kit.", "c failed: The hook refused it.Show details"]);
+    expect(screen.texts(".result p")).toEqual(["Created feature/kit in a.", "Skipped b: it already has a branch feature/kit.", "c failed: The hook refused it. Show details"]);
   });
 
   it("adds a chosen repository to the workspace, and nothing when the person cancels", async () => {
