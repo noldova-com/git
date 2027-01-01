@@ -82,7 +82,7 @@ export class PickWriter implements IGitWrite {
       PickWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const gitArguments = new GitArguments([...await this.argumentsAsync(folders.top, signal), this.id]).withSettings(Resources.rerereSettings);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal).after(look));
     if (result.exit.code === 0)

@@ -119,7 +119,7 @@ export class PushWriter implements IGitWrite {
       isAlways ? PushWriter.ALWAYS : PushWriter.ONCE);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const { branch, head, remote } = PushWriter.targetOf(status);
     const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);

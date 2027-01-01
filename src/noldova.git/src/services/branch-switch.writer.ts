@@ -133,7 +133,7 @@ export class BranchSwitchWriter implements IGitWrite {
       throw new StatusMovedException();
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const gitArguments = new GitArguments([Resources.switchCommand, this.name]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchSwitchWriter.LIMITS, signal)
       .after(async () => {

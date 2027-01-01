@@ -57,7 +57,7 @@ export class BranchCreateWriter implements IGitWrite {
       BranchCreateWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const onRemote = Object.isNull(this.session) ? false : await this.isOnRemoteAsync(folders.top, signal);
     // The commit the person saw by its id, so a HEAD that moves after the last look still gives the branch they asked for.
     const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name, ...Object.isNull(status.head) ? [] : [status.head]]);
