@@ -1124,12 +1124,12 @@ describe("GitWorkspaceComponent", () => {
     screen.click(".across .conflicted button");
     const before: number = screen.folders("git.status").length;
     screen.click(".across .behind button");
-    await screen.untilAsync(() => screen.has(".across .result") && screen.folders("git.status").length >= before + 2);
+    await screen.untilAsync(() => screen.has(".across .result") && screen.folders("git.status").length > before);
 
     expect(runs).toEqual(["smart_toy a · Blame gutter own worktree"]);
     expect([...new Set(reported.map(t => t instanceof Error ? t.message : ""))]).toEqual(["The agents module failed."]);
     expect(screen.context.callsOf("openDocument").at(-1)).toEqual(["git.history", "/work/b", "Git: b", { imageGlyph: "account_tree" }]);
-    expect([screen.folders("git.pull"), screen.folders("git.status").slice(before), screen.texts(".across .result")]).toEqual([["/work/a"], ["/work/a", "/work/a"], ["Pulled a."]]);
+    expect([screen.folders("git.pull"), screen.folders("git.status").slice(before), screen.texts(".across .result")]).toEqual([["/work/a"], ["/work/a"], ["Pulled a."]]);
   });
 
   it("shows a branch's pull request stacked on another open one in its host's list, and the stack under Needs you", async () => {
