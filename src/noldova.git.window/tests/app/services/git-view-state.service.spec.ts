@@ -16,7 +16,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
   ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
-  GitRemote, GitRepositoryScan, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
+  GitRemote, GitRepositoryScan, GitShownFile, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -1601,7 +1601,7 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
     const older: GitWriteTarget = new GitWriteTarget(folder, GitFixtures.status([], null, { fingerprint: "f0" }));
 
-    const staging: Promise<boolean> = state.stageAsync(["a.ts"], null, older);
+    const staging: Promise<boolean> = state.moveFileAsync("a.ts", false, new GitShownFile("a\n", false), null, older);
     const answer: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
     const shown: readonly unknown[] | undefined = state.status()?.entries.map(t => t.worktree);
     answer(null);
