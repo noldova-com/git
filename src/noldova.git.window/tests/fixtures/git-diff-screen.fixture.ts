@@ -44,7 +44,7 @@ export class GitDiffScreen {
     return this.fixture.nativeElement;
   }
 
-  public static render(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, staged: boolean = false, held: readonly string[] = [],
+  public static render(answers: Readonly<Record<string, JsonValue | Error | ((params: unknown) => JsonValue | Error)>>, staged: boolean = false, held: readonly string[] = [],
     active: WritableSignal<boolean> = signal(true), folder: string = GitFixtures.folder): GitDiffScreen {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const requests: GitHeldRequests = new GitHeldRequests(context, held, {

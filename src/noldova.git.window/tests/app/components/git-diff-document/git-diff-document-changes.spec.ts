@@ -18,6 +18,7 @@ import { userEvent } from "vitest/browser";
 import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitDiffWhitespace } from "../../../../src/app/services/git-diff-whitespace.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
+import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { GitDiffScreen } from "../../../fixtures/git-diff-screen.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
@@ -277,44 +278,357 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
     expect(screen.requested("git.stageChange")).toEqual([expect.objectContaining(whole)]);
   });
 
-  it("stages nothing, and says so, once the view has gone to another repository while the change's save ran", async () => {
-    const active: WritableSignal<boolean> = signal(true);
-    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"], active);
-    await screen.untilEditorAsync();
-    await Wait.until(() => !Object.isNull(screen.state.status()));
+  describe("once the view shows another repository", () => {
+    const stageMoves = [["Stage this change", "git.stageChange"], ["Stage all changes in this file", "git.stage"]] as const;
+    const unstageMoves = [["Unstage this change", "git.unstageChange"], ["Unstage all changes in this file", "git.unstage"]] as const;
+    const project: string = GitFixtures.folder;
+    const folderOf: (params: unknown) => unknown = params => params instanceof Object && "folder" in params ? params.folder : null;
 
-    await screen.typeAndCompareAsync("x");
-    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
-    await screen.pressAsync("Stage this change");
-    onTestFinished(GitFolder.show("/other"));
-    active.set(false);
-    await Wait.until(() => screen.state.folder() === "/other");
-    save(null);
-    await Wait.until(() => screen.context.callsOf("postNotificationAsync").length > 0);
-    await Wait.drainedAsync();
+    class Away {
+      public readonly screen: GitDiffScreen;
+      private readonly active: WritableSignal<boolean> = signal(true);
+      private disk: string = "f1";
+      private answered: number = 0;
 
-    expect(screen.requested("git.stageChange")).toEqual([]);
-    expect(screen.context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.warnedNotice(
-      Resources.formatRepositoryAction("Stage this change", GitFixtures.folder), Resources.repositoryLeftNote)]]);
+      public constructor(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, staged: boolean, held: readonly string[], statusFailure: Error | null = null) {
+        this.screen = GitDiffScreen.render({
+          "git.fileTexts": changed.toJson(), "git.saveFile": null, ...answers,
+          "git.status": params => !Object.isNull(statusFailure) && !this.active() && folderOf(params) === project ? statusFailure : this.status(folderOf(params))
+        }, staged, held, this.active);
+      }
+
+      public status(folder: unknown): JsonValue {
+        return GitFixtures.status([GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified)], null,
+          { fingerprint: folder === project ? this.disk : "other" }).toJson();
+      }
+
+      public async answerStatusAsync(): Promise<void> {
+        const answer: (answer: JsonValue | Error) => void = await this.screen.held.nextAsync("git.status");
+        answer(this.status(folderOf(this.screen.requested("git.status")[this.answered++])));
+      }
+
+      public async failStatusAsync(): Promise<void> {
+        const answer: (answer: JsonValue | Error) => void = await this.screen.held.nextAsync("git.status");
+        this.answered++;
+        answer(GitFixtures.failure(FailureCode.Refused, null, "The folder can't be read."));
+      }
+
+      public comeBack(): void {
+        this.active.set(true);
+      }
+
+      public changeDisk(): void {
+        this.disk = "f2";
+      }
+
+      public leave(): void {
+        onTestFinished(GitFolder.show("/other"));
+        this.active.set(false);
+      }
+
+      public async leaveAsync(): Promise<void> {
+        this.leave();
+        await Wait.until(() => this.screen.state.folder() === "/other" && this.screen.state.status()?.fingerprint === "other");
+      }
+
+      public async readyAsync(): Promise<void> {
+        await this.screen.untilEditorAsync();
+        await Wait.until(() => !Object.isNull(this.screen.state.status()));
+      }
+
+      public async pressAsync(label: string): Promise<void> {
+        if (label.includes("all changes"))
+          this.screen.find(".stage-file").click();
+        else
+          await this.screen.pressAsync(label);
+      }
+
+      public writes(method: string): readonly unknown[] {
+        return this.screen.requested(method).map(t => [folderOf(t), basedOn(t)]);
+      }
+
+      public notices(): readonly unknown[] {
+        return this.screen.context.callsOf("postNotificationAsync").map(t => t[0]);
+      }
+
+      public shown(): readonly unknown[] {
+        return [this.screen.state.folder(), this.screen.state.status()?.fingerprint, this.screen.requested("git.status").filter(t => folderOf(t) === "/other").length];
+      }
+    }
+
+    it.each(stageMoves)("runs %s in the diff's own repository, based on its status after the save, when the view left while the save ran", async (label, method) => {
+      const away: Away = new Away({ [method]: null }, false, ["git.saveFile"]);
+      await away.readyAsync();
+      await away.screen.typeAndCompareAsync("x");
+      const save: (answer: JsonValue | Error) => void = await away.screen.held.nextAsync("git.saveFile");
+      await away.pressAsync(label);
+      await away.leaveAsync();
+      const before: number = away.screen.requested(method).length;
+      away.changeDisk();
+      save(null);
+      await Wait.until(() => away.screen.requested(method).length === 1);
+      await Wait.until(() => !away.screen.state.busy());
+      await Wait.drainedAsync();
+
+      expect([before, away.writes(method), away.shown(), away.notices()]).toEqual([0, [[project, "f2"]], ["/other", "other", 1], []]);
+    });
+
+    it.each([...stageMoves.map(t => [...t, false] as const), ...unstageMoves.map(t => [...t, true] as const)])(
+      "runs %s in the diff's own repository when the view had left before the click", async (label, method, staged) => {
+        const away: Away = new Away({ [method]: null }, staged, []);
+        await away.readyAsync();
+        await away.leaveAsync();
+        away.changeDisk();
+        await away.pressAsync(label);
+        await Wait.until(() => away.screen.requested(method).length === 1);
+        await Wait.until(() => !away.screen.state.busy());
+        await Wait.drainedAsync();
+
+        expect([away.writes(method), away.shown(), away.notices()]).toEqual([[[project, "f2"]], ["/other", "other", 1], []]);
+      });
+
+    it.each([...stageMoves.map(t => [...t, false] as const), [...unstageMoves[0], true] as const])(
+      "runs %s in the diff's own repository when the view left while the status was read for it", async (label, method, staged) => {
+        const away: Away = new Away({ [method]: null }, staged, ["git.status"]);
+        await away.screen.untilEditorAsync();
+        await away.answerStatusAsync();
+        await away.readyAsync();
+        await away.pressAsync(label);
+        await Wait.until(() => away.screen.requested("git.status").length === 2);
+        away.leave();
+        await Wait.until(() => away.screen.requested("git.status").length === 3);
+        away.changeDisk();
+        await away.answerStatusAsync();
+        await away.answerStatusAsync();
+        await away.answerStatusAsync();
+        await Wait.until(() => away.screen.requested(method).length === 1);
+        await Wait.until(() => !away.screen.state.busy());
+        await Wait.drainedAsync();
+
+        expect([away.writes(method), away.shown(), away.notices()]).toEqual([[[project, "f2"]], ["/other", "other", 1], []]);
+      });
+
+    it.each([...stageMoves.map(t => [...t, false, "Stage"] as const), ...unstageMoves.map(t => [...t, true, "Unstage"] as const)])(
+      "names the repository in the notification when %s is refused after the view left while it ran", async (label, method, staged, title) => {
+        const away: Away = new Away({}, staged, [method]);
+        await away.readyAsync();
+        await away.pressAsync(label);
+        const write: (answer: JsonValue | Error) => void = await away.screen.held.nextAsync(method);
+        await away.leaveAsync();
+        write(GitFixtures.failure(FailureCode.Stale, null, "The repository changed."));
+        await Wait.until(() => away.notices().length > 0);
+        await Wait.until(() => !away.screen.state.busy());
+        await Wait.drainedAsync();
+
+        expect([away.writes(method), away.shown(), away.notices()])
+          .toEqual([[[project, "f1"]], ["/other", "other", 1], [GitFixtures.failedNotice(Resources.formatRepositoryAction(title, project), "The repository changed.")]]);
+      });
+
+    it.each(stageMoves.flatMap(([label, method]) => [
+      [label, method, FailureCode.Refused, Resources.formatSaveFailure("The disk is full.")] as const,
+      [label, method, FailureCode.Stale, Resources.fileChangedElsewhereNote] as const
+    ]))("stages nothing from %s (%s) when its save fails as %s after the view left, and says so", async (label, method, code, message) => {
+      const away: Away = new Away({ [method]: null }, false, ["git.saveFile"]);
+      vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(() => undefined);
+      await away.readyAsync();
+      await away.screen.typeAndCompareAsync("x");
+      const save: (answer: JsonValue | Error) => void = await away.screen.held.nextAsync("git.saveFile");
+      await away.pressAsync(label);
+      await away.leaveAsync();
+      save(GitFixtures.failure(code, null, "The disk is full."));
+      await Wait.until(() => away.notices().length > 0);
+      await Wait.drainedAsync();
+
+      expect([away.writes(method), away.shown(), away.notices()])
+        .toEqual([[], ["/other", "other", 1], [GitFixtures.failedNotice(Resources.formatRepositoryAction(label === "Stage this change" ? label : "Stage", project), message)]]);
+    });
+
+    it.each(stageMoves)("saves edits typed after the view left before %s", async (label, method) => {
+      const away: Away = new Away({ [method]: null }, false, []);
+      await away.readyAsync();
+      await away.leaveAsync();
+      await away.screen.typeAndCompareAsync("x");
+      await away.pressAsync(label);
+      await Wait.until(() => away.screen.requested(method).length === 1);
+      await Wait.drainedAsync();
+
+      expect([away.screen.requested("git.saveFile"), away.writes(method), away.shown(), away.notices()])
+        .toEqual([[expect.objectContaining({ folder: project, text: "xone\n2\n", basedOn: "f1" })], [[project, "f1"]], ["/other", "other", 1], []]);
+    });
+
+    it.each(stageMoves)("neither saves nor stages from %s when the repository's status can't be read, and says so", async (label, method) => {
+      const away: Away = new Away({ [method]: null }, false, [], GitFixtures.failure(FailureCode.Refused, null, "The folder can't be read."));
+      await away.readyAsync();
+      await away.leaveAsync();
+      await away.screen.typeAndCompareAsync("x");
+      await away.pressAsync(label);
+      await Wait.until(() => away.notices().length > 0);
+      await Wait.drainedAsync();
+
+      expect([away.screen.requested("git.saveFile"), away.writes(method), away.notices()]).toEqual([[], [],
+        [GitFixtures.failedNotice(Resources.formatRepositoryAction(label === "Stage this change" ? label : "Stage", project), "The folder can't be read.")]]);
+    });
+
+    it.each(stageMoves)("neither saves nor stages from %s once the diff is closed and its edits dropped while the repository's status is read", async (label, method) => {
+      const away: Away = new Away({ [method]: null, "git.saveFile": null }, false, ["git.status"]);
+      await away.screen.untilEditorAsync();
+      await away.answerStatusAsync();
+      await away.readyAsync();
+      const state: GitViewStateService = away.screen.state;
+      away.leave();
+      await away.answerStatusAsync();
+      await Wait.until(() => state.status()?.fingerprint === "other");
+      await away.screen.typeAndCompareAsync("x");
+      await away.pressAsync(label);
+      await Wait.until(() => away.screen.requested("git.status").length === 3);
+      away.screen.fixture.destroy();
+      await away.answerStatusAsync();
+      await Wait.drainedAsync();
+
+      expect([away.screen.requested("git.status").length, away.screen.requested("git.saveFile"), away.writes(method), away.notices()]).toEqual([3, [], [], []]);
+    });
+
+    it.each([...stageMoves.map(t => [...t, false, t[0] === "Stage this change" ? t[0] : "Stage"] as const), ...unstageMoves.map(t => [...t, true, t[0] === "Unstage this change" ? t[0] : "Unstage"] as const)])(
+      "says once that %s failed when the repository's status can't be read, also once the view came back", async (label, method, staged, title) => {
+        const away: Away = new Away({ [method]: null }, staged, ["git.status"]);
+        await away.screen.untilEditorAsync();
+        await away.answerStatusAsync();
+        await away.readyAsync();
+        const state: GitViewStateService = away.screen.state;
+        away.leave();
+        await away.answerStatusAsync();
+        await Wait.until(() => state.status()?.fingerprint === "other");
+        await away.pressAsync(label);
+        await Wait.until(() => away.screen.requested("git.status").length === 3);
+        away.comeBack();
+        await Wait.until(() => away.screen.requested("git.status").length === 4);
+        await away.failStatusAsync();
+        await away.answerStatusAsync();
+        await Wait.until(() => state.status()?.fingerprint === "f1");
+        await Wait.drainedAsync();
+
+        expect([away.writes(method), away.notices()]).toEqual([[], [GitFixtures.failedNotice(Resources.formatRepositoryAction(title, project), "The folder can't be read.")]]);
+      });
+
+    it.each([["git.stage", false], ["git.unstage", true]] as const)("sends %s the file as it was at the click, though the diff shows a newer one by the write", async (method, staged) => {
+      const newer: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "newer\n", false, false);
+      let texts: GitFileTexts = changed;
+      const away: Away = new Away({ [method]: null, "git.fileTexts": () => texts.toJson() }, staged, ["git.status"]);
+      await away.screen.untilEditorAsync();
+      await away.answerStatusAsync();
+      await away.readyAsync();
+      const state: GitViewStateService = away.screen.state;
+      away.leave();
+      await away.answerStatusAsync();
+      await Wait.until(() => state.status()?.fingerprint === "other");
+      await away.pressAsync("Stage all changes in this file");
+      await Wait.until(() => away.screen.requested("git.status").length === 3);
+      away.comeBack();
+      await Wait.until(() => away.screen.requested("git.status").length === 4);
+      const answerPrivate: (answer: JsonValue | Error) => void = await away.screen.held.nextAsync("git.status");
+      texts = newer;
+      away.changeDisk();
+      (await away.screen.held.nextAsync("git.status"))(away.status(project));
+      await Wait.until(() => away.screen.sides()[1] === newer.modified);
+      answerPrivate(away.status(project));
+      await Wait.until(() => away.screen.requested(method).length === 1);
+
+      expect(away.screen.requested(method)).toEqual([expect.objectContaining({ shown: { text: changed.modified, missing: false } })]);
+    });
   });
 
-  it("says only why the save failed when the view has gone to another repository while it ran", async () => {
-    const active: WritableSignal<boolean> = signal(true);
-    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.stageChange": null }, false, ["git.saveFile"], active);
+  const read: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "one\n2\n", false, false, undefined, null, null, "r1");
+
+  it.each([["git.stage", false], ["git.unstage", true]] as const)("sends %s the file as the diff shows it and the repository it was read in", async (method, staged) => {
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": read.toJson(), [method]: null }, staged);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.requested(method).length === 1);
 
+    expect(screen.requested(method)).toEqual([expect.objectContaining({ paths: ["src/a.ts"], pathBytes: [""], repository: "r1", shown: { text: "one\n2\n", missing: false } })]);
+  });
+
+  it("names the repository the file was first read in with each later read, save and stage, and stages the file as it was just saved", async () => {
+    // A read after a save answers what was saved, or the document would show the first text again and take the next edit with it.
+    const onDisk = (): string => Object(screen.requested("git.saveFile").at(-1)).text ?? read.modified;
+    const screen: GitDiffScreen = GitDiffScreen.render({
+      "git.fileTexts": () => new GitFileTexts("src/a.ts", read.original, onDisk(), false, false, undefined, null, null, "r1").toJson(),
+      "git.saveFile": null, "git.stageChange": null, "git.stage": null
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
     await screen.typeAndCompareAsync("x");
-    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
     await screen.pressAsync("Stage this change");
-    onTestFinished(GitFolder.show("/other"));
-    active.set(false);
-    await Wait.until(() => screen.state.folder() === "/other");
-    save(GitFixtures.failure(FailureCode.Stale));
+    await Wait.until(() => screen.requested("git.stageChange").length === 1);
+    await Wait.until(() => !screen.state.busy());
+    await screen.typeAndCompareAsync("y");
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.requested("git.stage").length === 1);
+
+    const named = expect.objectContaining({ repository: "r1" });
+    expect([screen.requested("git.saveFile"), screen.requested("git.stageChange"), screen.requested("git.fileTexts").at(-1), screen.requested("git.stage")])
+      .toEqual([[named, named], [named], named, [expect.objectContaining({ repository: "r1", shown: { text: Object(screen.requested("git.saveFile")[1]).text, missing: false } })]]);
+  });
+
+  it.each([
+    ["a binary file", new GitFileTexts("src/a.ts", "", "", true, false), { missing: false }],
+    ["a file gone from the working tree", new GitFileTexts("src/a.ts", "one\n", "", false, true), { text: "", missing: true }]
+  ] as const)("stages %s whole as what it was shown as", async (_name, texts, shown) => {
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": texts.toJson(), "git.stage": null });
+    await Wait.until(() => !Object.isNull(screen.state.status()) && !screen.find<HTMLButtonElement>(".stage-file").disabled);
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.requested("git.stage").length === 1);
+
+    expect(screen.requested("git.stage")).toEqual([expect.objectContaining({ shown })]);
+  });
+
+  it("names a file that isn't UTF-8 by its bytes, and by its text alone when two files are shown as it", async () => {
+    const entryOf = (bytes: string): StatusEntry => new StatusEntry("src/a.ts", bytes, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
+    const entries: StatusEntry[] = [entryOf("c3JjL2H/LnRz")];
+    const screen: GitDiffScreen = GitDiffScreen.render({
+      "git.fileTexts": changed.toJson(), "git.status": () => GitFixtures.status(entries).toJson(),
+      "git.stage": () => {
+        entries.push(entryOf("c3JjL2H+LnRz"));
+        return null;
+      }
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.requested("git.stage").length === 1 && !screen.state.busy());
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.requested("git.stage").length === 2);
+
+    expect(screen.requested("git.stage").map(t => Object(t).pathBytes)).toEqual([["c3JjL2H/LnRz"], undefined]);
+  });
+
+  it("says why a whole file isn't staged once it isn't as the diff showed it, and shows it as it is now", async () => {
+    const now: GitFileTexts = new GitFileTexts("src/a.ts", "one\ntwo\n", "now\n", false, false);
+    const screen: GitDiffScreen = GitDiffScreen.render({
+      "git.fileTexts": () => (screen.requested("git.stage").length === 0 ? changed : now).toJson(), "git.stage": GitFixtures.failure(FailureCode.Stale, null, "The file changed.")
+    });
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.find(".stage-file").click();
+    await Wait.until(() => screen.sides()[1] === now.modified);
+
+    expect(screen.context.callsOf("postNotificationAsync").map(t => t[0])).toEqual([GitFixtures.failedNotice("Stage", "The file changed.")]);
+  });
+
+  it("stages nothing once the diff is closed and the edits typed during its save are dropped", async () => {
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.stage": null }, false, ["git.saveFile"]);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.type("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    screen.find(".stage-file").click();
+    screen.type("y");
+    screen.fixture.destroy();
+    save(null);
     await Wait.drainedAsync();
 
-    expect(screen.requested("git.stageChange")).toEqual([]);
-    expect(JSON.stringify(screen.context.callsOf("postNotificationAsync"))).not.toContain(Resources.repositoryLeftNote);
+    expect([screen.requested("git.saveFile").length, screen.requested("git.stage")]).toEqual([1, []]);
   });
 
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {
@@ -468,20 +782,20 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
     expect(screen.requested("git.discard").map(t => Object(t).basedOn)).toEqual(["f2"]);
   });
 
-  it.each([["Discard", "discard", false], ["Unstage", "unstage", true]] as const)("refuses %s with a warning once the Git view shows another repository", async (name, action, staged) => {
+  it("refuses Discard with a warning once the Git view shows another repository", async () => {
     const active: WritableSignal<boolean> = signal(true);
-    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.discard": null, "git.unstage": null }, staged, [], active);
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.discard": null }, false, [], active);
     await screen.untilEditorAsync();
     onTestFinished(GitFolder.show("/other"));
     active.set(false);
     await Wait.until(() => screen.state.folder() === "/other");
     screen.find(".more").click();
-    await Wait.until(() => !Object.isNull(document.querySelector(`button[nol-menu-item][data-action=${action}]`)));
-    document.querySelector<HTMLElement>(`button[nol-menu-item][data-action=${action}]`)?.click();
+    await Wait.until(() => !Object.isNull(document.querySelector("button[nol-menu-item][data-action=discard]")));
+    document.querySelector<HTMLElement>("button[nol-menu-item][data-action=discard]")?.click();
     await Wait.until(() => screen.context.callsOf("postNotificationAsync").length > 0);
 
-    expect([screen.requested(`git.${action}`), document.querySelector("nol-git-discard-dialog"), screen.context.callsOf("postNotificationAsync").map(t => t[0])])
-      .toEqual([[], null, [GitFixtures.warnedNotice(`${name}: project`, Resources.formatAskLeft(GitFixtures.folder))]]);
+    expect([screen.requested("git.discard"), document.querySelector("nol-git-discard-dialog"), screen.context.callsOf("postNotificationAsync").map(t => t[0])])
+      .toEqual([[], null, [GitFixtures.warnedNotice("Discard: project", Resources.formatAskLeft(GitFixtures.folder))]]);
   });
 
   it("asks nothing for Discard once the status names no change of the file", async () => {

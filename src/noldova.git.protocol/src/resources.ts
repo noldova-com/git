@@ -94,6 +94,9 @@ export class Resources {
   public static readonly oldNumberField: string = "oldNumber";
   public static readonly newNumberField: string = "newNumber";
   public static readonly textField: string = "text";
+  public static readonly shownField: string = "shown";
+  public static readonly onePathExpected: string = "one path, and no all";
+  public static readonly noMissingTextExpected: string = "no text for a missing file";
   public static readonly oldStartField: string = "oldStart";
   public static readonly oldCountField: string = "oldCount";
   public static readonly newStartField: string = "newStart";

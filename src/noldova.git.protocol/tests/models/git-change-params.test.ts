@@ -53,4 +53,13 @@ describe("GitChangeParams", () => {
     for (const field of ["modifiedStart", "original", "modified"])
       assert.throws(() => GitChangeParams.fromJson({ ...json, [field]: undefined }), { name: "JsonException", path: `$.${field}` });
   });
+
+  it("carries the repository the file was read in only when given it, reading back the same, and refuses one that is empty, naming its path", () => {
+    const params = new GitChangeParams("/repo", "a.ts", 0, 1, 0, 1, "old", "new", "f1", undefined, "r1");
+
+    assert.deepEqual([params.repository, params.toJson()], ["r1", { folder: "/repo", path: "a.ts", originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1, original: "old", modified: "new", basedOn: "f1", repository: "r1" }]);
+    assert.deepEqual(GitChangeParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitChangeParams.fromJson({ folder: "/repo", path: "a.ts", originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1, original: "old", modified: "new", basedOn: "f1", repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+    assert.throws(() => GitChangeParams.fromJson({ folder: "/repo", path: "a.ts", originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1, original: "old", modified: "new", basedOn: "f1", repository: 1 }), { name: "JsonException", path: "$.repository" });
+  });
 });

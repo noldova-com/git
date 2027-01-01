@@ -24,6 +24,7 @@ import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
@@ -41,6 +42,7 @@ export class StageWriter implements IGitWrite {
   private readonly all: boolean;
   private readonly onProgress: ((done: number, total: number) => void) | null;
   private readonly isCancelled: () => boolean;
+  private readonly shown: ShownFileCheck | null;
 
   public constructor(
     runner: ProgramRunner,
@@ -49,7 +51,8 @@ export class StageWriter implements IGitWrite {
     paths: readonly (string | GitPath)[],
     all: boolean = false,
     onProgress: ((done: number, total: number) => void) | null = null,
-    isCancelled: () => boolean = () => false) {
+    isCancelled: () => boolean = () => false,
+    shown: ShownFileCheck | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
@@ -57,6 +60,7 @@ export class StageWriter implements IGitWrite {
     this.all = all;
     this.onProgress = onProgress;
     this.isCancelled = isCancelled;
+    this.shown = shown;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to stage, or a part of the changes where a file and a folder replaced each other, before
@@ -86,6 +90,10 @@ export class StageWriter implements IGitWrite {
       ],
       ToolRisk.Low,
       StageWriter.OPTIONS);
+  }
+
+  public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    await this.shown?.requireAsync(folders, status, signal);
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {

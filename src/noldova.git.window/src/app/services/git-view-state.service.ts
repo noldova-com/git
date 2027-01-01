@@ -12,8 +12,8 @@ import { CommandRun, NotificationAction, QualifiedName } from "@noldova/desktop.
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitMessage,
-  type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, type GitRemote, GitStageProgress,
-  type GitStatus, OperationKind, type RebaseStep, UndoMode
+  type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, type GitRemote, type GitShownFile, GitStageProgress,
+  type GitStatus, OperationKind, type RebaseStep, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -221,6 +221,28 @@ export class GitViewStateService {
     return true;
   }
 
+  // What a write in the repository is based on: the status shown, or, while the view shows another repository, one read for the write alone. Null without
+  // either; a read that fails is said, titled by the action and its repository, also once the view has come back to that one.
+  public async targetInAsync(folder: string, action: string): Promise<GitWriteTarget | null> {
+    if (this.folder() === folder)
+      return this.target();
+    try {
+      return new GitWriteTarget(folder, await this.client.statusAsync(folder));
+    }
+    catch (error) {
+      if (!GitRuntimeClient.isFailure(error))
+        throw error;
+      await this.notices.failAsync(Resources.formatRepositoryAction(action, folder), GitViewStateService.messageOf(error));
+      return null;
+    }
+  }
+
+  // Says why the action failed in the repository, which its title names, once the view shows another one and nothing shown says it.
+  public async failElsewhereAsync(folder: string, action: string, message: string): Promise<void> {
+    if (this.folder() !== folder)
+      await this.notices.failAsync(this.titleOf(action, folder), message);
+  }
+
   // Says that nothing was discarded, since the path can be shown for more than one file.
   public async sayInexactAsync(path: string): Promise<void> {
     await this.notices.warnAsync(Resources.discardLabel, Resources.formatDiscardInexact(path));
@@ -375,6 +397,23 @@ export class GitViewStateService {
       (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn, pathBytes));
   }
 
+  // Stages or unstages the one file a diff showed, in the repository the diff was read in, only while the file still is as it was shown.
+  public moveFileAsync(path: string, staged: boolean, shown: GitShownFile, repository: string | null, target: GitWriteTarget): Promise<boolean> {
+    const paths: readonly string[] = [path];
+    const bytes: readonly string[] | null = GitViewStateService.bytesOf(target.status, path);
+    return staged
+      ? this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, paths, bytes),
+        (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn, bytes, repository, shown), target, true)
+      : this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths, bytes),
+        (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress, bytes, repository, shown)), target, true);
+  }
+
+  // The path's own bytes, so that it names its file alone, never a folder of that name; null when several files are shown as it, which the runtime refuses.
+  private static bytesOf(status: GitStatus, path: string): readonly string[] | null {
+    const entries: readonly StatusEntry[] = status.entries.filter(t => t.path === path);
+    return entries.length > 1 ? null : [entries[0]?.pathBytes ?? ""];
+  }
+
   public setGroupOpen(kind: GitFileGroupKind, isOpen: boolean): void {
     const folded: Set<GitFileGroupKind> = new Set<GitFileGroupKind>(this.folded());
     if (isOpen)
@@ -502,10 +541,11 @@ export class GitViewStateService {
       true);
   }
 
-  public stageChangeAsync(path: string, change: GitShownChange, staged: boolean): Promise<boolean> {
+  public stageChangeAsync(path: string, change: GitShownChange, staged: boolean, repository: string | null, target: GitWriteTarget): Promise<boolean> {
     return this.writeAsync(staged ? Resources.unstageLabel : Resources.stageLabel,
-      (folder, basedOn) => staged ? this.client.unstageChangeAsync(folder, path, change, basedOn) : this.client.stageChangeAsync(folder, path, change, basedOn),
-      true);
+      (folder, basedOn) => staged
+        ? this.client.unstageChangeAsync(folder, path, change, basedOn, repository) : this.client.stageChangeAsync(folder, path, change, basedOn, repository),
+      true, undefined, target);
   }
 
   public async switchBranchAsync(name: string): Promise<void> {
@@ -879,11 +919,12 @@ export class GitViewStateService {
   }
 
   // Shows the status the stage or unstage will leave at once, dropping any read under way, and writes behind it: a failed write shows the lists it moved
-  // back before its failure, and the refresh after the write shows what git did.
-  private async moveAsync(action: string, move: (status: GitStatus) => GitStatus, write: (folder: string, basedOn: string) => Promise<void>): Promise<boolean> {
-    const target: GitWriteTarget | null = this.target();
-    if (Object.isNull(target) || this.busy())
-      return await this.writeAsync(action, write);
+  // back before its failure, and the refresh after the write shows what git did. A write based on another status than the one shown, as in a repository the view
+  // has left, moves nothing shown.
+  private async moveAsync(action: string, move: (status: GitStatus) => GitStatus, write: (folder: string, basedOn: string) => Promise<void>,
+    target: GitWriteTarget | null = this.target(), saysStale: boolean | null = null): Promise<boolean> {
+    if (Object.isNull(target) || this.busy() || this.target()?.status !== target.status)
+      return await this.writeAsync(action, write, saysStale, undefined, target);
     const shown: GitStatus = target.status;
     const moved: GitStatus = move(shown);
     this.shownRead = ++this.reads;
@@ -901,7 +942,7 @@ export class GitViewStateService {
       finally {
         this.isMoving = false;
       }
-    }, null, undefined, target);
+    }, saysStale, undefined, target);
     this.isMoving = false;
     return isWritten;
   }
