@@ -863,13 +863,13 @@ describe("A value a write relies on that changes right before git starts", () =>
     assert.equal(`${await gitAsync("show", ":a.txt")}\n`, LATER);
   });
 
-  test("switches to the remote's branch that was chosen, not the one checkout.defaultRemote names", async () => {
+  test.each(["with the commit it was shown at", "without one"])("switches to the remote's branch that was chosen, not the one checkout.defaultRemote names: %s", async shown => {
     await gitAsync("remote", "add", "second", remote);
     await gitAsync("config", "checkout.defaultRemote", "origin");
     await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD^");
     await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
 
-    assert.equal(await runAsync(new BranchSwitchWriter(runner, risks, "topic", await gitAsync("rev-parse", "HEAD"), "second/topic")), null);
+    assert.equal(await runAsync(new BranchSwitchWriter(runner, risks, "topic", shown === "without one" ? null : await gitAsync("rev-parse", "HEAD"), "second/topic")), null);
     assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "refs/remotes/second/topic"]]]);
   });
 
