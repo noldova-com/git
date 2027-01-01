@@ -177,9 +177,11 @@ export class WriteRunner {
     const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (!Object.isNull(seen))
       WriteRunner.requireSeen(status, seen);
-    else if (status.fingerprint !== basedOn && WriteRunner.isBasedOnStatus(write, folders)
-      && (Object.isUndefined(write.takesStaged) || !StatusFingerprint.isStillStaged(basedOn, status.fingerprint, write.takesStaged(status))))
-      throw new StatusMovedException();
+    else if (status.fingerprint !== basedOn && WriteRunner.isBasedOnStatus(write, folders)) {
+      const taken = write.takesStaged?.(status);
+      if (Object.isUndefined(taken) || !StatusFingerprint.isStillStaged(basedOn, status.fingerprint, taken))
+        throw new StatusMovedException();
+    }
     write.refuse(status);
 
     return status;

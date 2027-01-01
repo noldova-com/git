@@ -50,6 +50,11 @@ export class RefWriter implements IGitWrite {
 
   public refuse(): void {}
 
+  // It touches no file, and compares the branch or tag itself.
+  public takesStaged(): readonly string[] {
+    return [];
+  }
+
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;
   }

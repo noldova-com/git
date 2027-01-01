@@ -166,7 +166,7 @@ describe("StatusReader", () => {
       branch: "main", head: await headAsync(), upstream: null, entries: [], truncated: false, fingerprint: status.fingerprint, operation: null, remote: null,
       uncheckedLfsFiles: 0, fetchedAt: null, repository: await identityAsync()
     });
-    assert.match(status.fingerprint, /^[0-9a-f]{64}$/v);
+    assert.match(status.fingerprint, /^[0-9a-f]{64}(?:\.[0-9a-f]{64}){3}$/v);
   });
 
   test("reads staged, unstaged, renamed, deleted and untracked changes, in git's order", async () => {

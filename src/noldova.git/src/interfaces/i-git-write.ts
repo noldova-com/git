@@ -32,10 +32,11 @@ export interface IGitWrite {
   refuse(status: GitStatus): void;
 
   /**
-   * The keys of the paths whose staged versions the write replaces, or null when it takes everything that is staged. A write that has this is refused at its start only when
-   * one of those, the repository, the branch, its commit or the operation in progress moved since the status it is based on, and not when another file changed.
+   * The keys of the paths whose staged versions the write replaces, none for one that compares its file itself or touches none, or null when it takes everything that is
+   * staged. Such a write is refused at its start only when one of those, the repository, the branch, its commit or the operation in progress moved since the status it is
+   * based on, and not when another file changed. Without an answer the whole status has to be the same.
    */
-  takesStaged?(status: GitStatus): readonly string[] | null;
+  takesStaged?(status: GitStatus): readonly string[] | null | undefined;
 
   /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
   isBasedOnStatus?(folders: RepositoryFolders): boolean;

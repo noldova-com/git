@@ -82,6 +82,11 @@ export class StashEntryWriter implements IGitWrite {
       throw new PickDuringOperationException();
   }
 
+  // A drop compares the stash itself, while an applied stash changes files.
+  public takesStaged(): readonly string[] | undefined {
+    return this.isDrop ? [] : undefined;
+  }
+
   public requestAsync(): Promise<IPermissionRequest | null> {
     return Promise.resolve(null);
   }

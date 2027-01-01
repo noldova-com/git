@@ -7,27 +7,37 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { GitNames, type GitStatus } from "@noldova/git.protocol";
+import { DiffScope, DiffScopeKind, GitChangeParams, GitNames, type GitStatus, ResetMode } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
+import { ChosenRef } from "../../src/models/chosen-ref.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
+import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
+import { ChangeWriter } from "../../src/services/change.writer.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
 import { CommitWriter } from "../../src/services/commit.writer.ts";
+import { DiffReader } from "../../src/services/diff.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
+import { LinesWriter } from "../../src/services/lines.writer.ts";
 import type { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
+import { RefWriter } from "../../src/services/ref.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
+import { ResetWriter } from "../../src/services/reset.writer.ts";
 import { StageWriter } from "../../src/services/stage.writer.ts";
+import { StashEntryWriter } from "../../src/services/stash-entry.writer.ts";
 import { StatusFingerprint } from "../../src/services/status-fingerprint.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { UndoWriter } from "../../src/services/undo.writer.ts";
@@ -217,5 +227,56 @@ describe("A write while other files keep changing", () => {
 
     await runAsync(await statuses.readAsync(folders), stageForgotten());
     assert.equal(await stagedAsync(), "a.txt\nb.txt\nbusy.txt");
+  });
+
+  const others: readonly (readonly [string, string, () => Promise<IGitWrite>])[] = [
+    ["a stage of lines", "a.txt", async () => {
+      const { files } = await new DiffReader(runner).readAsync(repository.folder, new DiffScope(DiffScopeKind.Worktree), ["a.txt"]);
+      return new LinesWriter(runner, new FilterOptionsReader(runner), "a.txt", [0, 1], files.flatMap(t => t.hunks), false);
+    }],
+    ["a stage of a change", "a.txt", () => Promise.resolve(new ChangeWriter(runner, AppDatabases.none, new FilterOptionsReader(runner),
+      new GitChangeParams(repository.folder, "a.txt", 0, 1, 0, 1, "a\n", "changed\n", "f1"), false))],
+    ["a branch's deletion", "", async () => {
+      await gitAsync("branch", "topic");
+      return new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], Resources.branchCommand, null,
+        new ChosenRef("refs/heads/topic", await gitAsync("rev-parse", "topic")));
+    }],
+    ["a new branch at a commit", "", async () => new BranchAtWriter(runner, "topic", await gitAsync("rev-parse", "HEAD"))],
+    ["a stash's drop", "", async () => {
+      await gitAsync("update-ref", "--create-reflog", "refs/stash", await gitAsync("stash", "create"));
+      return new StashEntryWriter(runner, AppDatabases.none, new CheckpointStore(() => null), GitNames.stashDropMethod, await gitAsync("rev-parse", "refs/stash"));
+    }],
+    ["an undo of the last commit", "", () => Promise.resolve(new ResetWriter(runner, ResetMode.Soft, null))],
+    ["a reset that keeps the changes", "", async () => new ResetWriter(runner, ResetMode.Mixed, await gitAsync("rev-parse", "HEAD^"))]
+  ];
+
+  test.each(others)("takes another file's save for no reason to refuse %s", async (_, __, createAsync) => {
+    const write = await createAsync();
+    const shown = await statuses.readAsync(folders);
+    await repository.writeAsync("busy.txt", "saved\n");
+
+    await runAsync(shown, write);
+
+    assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => t.method), [write.method]);
+    assert.equal(await readFile(path.join(repository.folder, "busy.txt"), "utf8"), "saved\n");
+  });
+
+  test.each(others.filter(([, file]) => file !== ""))("still refuses %s of a file that no longer holds what was shown", async (_, file, createAsync) => {
+    const write = await createAsync();
+    const shown = await statuses.readAsync(folders);
+    await repository.writeAsync(file, "newer\n");
+
+    await assert.rejects(runAsync(shown, write), FileChangedException);
+
+    assert.equal(await stagedAsync(), "");
+  });
+
+  test("still refuses an applied stash once another file changed", async () => {
+    await gitAsync("update-ref", "--create-reflog", "refs/stash", await gitAsync("stash", "create"));
+    const shown = await statuses.readAsync(folders);
+    await repository.writeAsync("busy.txt", "saved\n");
+
+    await assert.rejects(runAsync(shown, new StashEntryWriter(runner, AppDatabases.none, new CheckpointStore(() => null), GitNames.stashApplyMethod, await gitAsync("rev-parse", "refs/stash"))),
+      StatusMovedException);
   });
 });

@@ -37,6 +37,11 @@ export class BranchAtWriter implements IGitWrite {
 
   public refuse(): void {}
 
+  // It touches no file.
+  public takesStaged(): readonly string[] {
+    return [];
+  }
+
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;
   }
