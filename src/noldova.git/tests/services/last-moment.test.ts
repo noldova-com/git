@@ -530,6 +530,7 @@ describe("A value a write relies on that changes right before git starts", () =>
     {
       name: "a stash of a deleted file", method: GitNames.stashMethod, at: 1, code: FailureCode.Refused,
       prepareAsync: async () => {
+        await mkdir(fileOf("folder"));
         await repository.writeAsync("folder/a.txt", "a\n");
         await gitAsync("add", "folder");
         await gitAsync("commit", "--quiet", "-m", "Add a folder");
