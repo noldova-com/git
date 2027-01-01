@@ -495,7 +495,7 @@ describe("DiscardWriter", () => {
       checkpoints.onCapture = async () => stop.abort();
       const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), steps.logOf(0, 5, 5, 6, 6, 56));
 
-      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), WriteOutcomeUnknownException);
+      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), { name: "AbortError" });
 
       assert.deepEqual([steps.lines, await git.contentAsync("a.txt")], [["Discard of 1 path: status 5 ms, names 1 ms, capture 50 ms."], "edited\n"]);
     });

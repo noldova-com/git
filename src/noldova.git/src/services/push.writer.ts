@@ -15,6 +15,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { HostKeyUnknownException } from "../exceptions/host-key-unknown.exception.ts";
 import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
+import { NotARepositoryException } from "../exceptions/not-a-repository.exception.ts";
 import { NothingToPushException } from "../exceptions/nothing-to-push.exception.ts";
 import { PushBehindException } from "../exceptions/push-behind.exception.ts";
 import { PushDetachedException } from "../exceptions/push-detached.exception.ts";
@@ -154,7 +155,7 @@ export class PushWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.setConfigArguments, key, value]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal))
       .catch((error: unknown) => {
-        throw error instanceof RepositoryMovedException ? new UpstreamNotSetException({ text: error.message, source: UntrustedSource.Repository }) : error;
+        throw error instanceof RepositoryMovedException || error instanceof NotARepositoryException ? new UpstreamNotSetException({ text: error.message, source: UntrustedSource.Repository }) : error;
       });
     if (result.exit.code !== 0)
       throw new UpstreamNotSetException(PushWriter.untrusted(result.errors));

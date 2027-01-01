@@ -28,7 +28,6 @@ import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
-import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
 import { ShownFileCheck } from "../../src/services/shown-file.check.ts";
@@ -38,6 +37,7 @@ import { UnstageWriter } from "../../src/services/unstage.writer.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { PreparingSnapshots } from "../fixtures/preparing-snapshots.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
@@ -59,7 +59,6 @@ class WaitingDatabases extends AppDatabases {
 
 const WRITES = ["save", "save in place", "stage", "unstage", "stage change", "unstage change"] as const;
 const CHANGES = ["the linked worktree names another repository", "another checkout is in its place"] as const;
-const LOOKS = { "before it starts": 0, "while it is prepared": 1, "right before it writes": 2 } as const;
 const LAST = "right before it writes";
 const MOMENTS = ["while it is prepared", "while it asks for the databases", LAST] as const;
 
@@ -71,6 +70,7 @@ describe("A write bound to the repository its diff was read in", () => {
   let statuses: StatusReader;
   let reader: RepositoryReader;
   let writes: WriteRunner;
+  let snapshots: PreparingSnapshots;
   let folder: string;
   let away: string;
   let folders: RepositoryFolders;
@@ -104,7 +104,8 @@ describe("A write bound to the repository its diff was read in", () => {
     reader = new RepositoryReader(runner, new GitVersionReader(runner));
     folders = await reader.readAsync(folder);
     otherGitFolder = (await reader.readAsync(path.join(repository.root, "other-linked"))).gitFolder;
-    writes = new WriteRunner(statuses, new RefSnapshotReader(runner, desktop.context), new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
+    snapshots = new PreparingSnapshots(runner, desktop.context);
+    writes = new WriteRunner(statuses, snapshots, new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
   });
 
   afterEach(async () => {
@@ -165,17 +166,17 @@ describe("A write bound to the repository its diff was read in", () => {
         undos.push(await changeAsync(change));
       };
       databases.onAsked = isSave && moment === "while it asks for the databases" ? moveAsync : null;
+      snapshots.onPrepared = moment === "while it is prepared" ? moveAsync : null;
       const requireBoundAsync = await reader.boundToAsync(folder, folders);
       const basedOn = (await statuses.readAsync(folders)).fingerprint;
       try {
         await writes.runAsync(folders, basedOn, writeOf(name, basedOn), null, undefined, undefined, async () => {
-          looks++;
-          if (looks === (moment === LAST ? 2 : moment === "while it is prepared" ? 1 : 0))
+          if (++looks === 1 && moment === LAST)
             await moveAsync();
           await requireBoundAsync();
         });
       } finally {
-        assert.ok(looks >= (moment === "while it is prepared" ? 1 : 2));
+        assert.ok(looks > 0);
         for (const undoAsync of undos) {
           const found = await stateAsync();
           await undoAsync();
@@ -197,7 +198,7 @@ describe("A write bound to the repository its diff was read in", () => {
 
   // The whole-file buttons of a diff, which showed the file at the path with the text, run with the step at the moment. Answers what came of it and the index after the
   // step and after the write.
-  const runShownAsync = async (staged: boolean, file: string, shown: GitShownFile, moment: keyof typeof LOOKS, stepAsync: Step): Promise<readonly [unknown, string, string]> => {
+  const runShownAsync = async (staged: boolean, file: string, shown: GitShownFile, moment: (typeof MOMENTS)[number] | "before it starts", stepAsync: Step): Promise<readonly [unknown, string, string]> => {
     const entriesAsync = (): Promise<string> => gitAsync("-C", folder, "ls-files", "--stage");
     let after = "";
     const moveAsync = async (): Promise<void> => {
@@ -211,9 +212,10 @@ describe("A write bound to the repository its diff was read in", () => {
     const hooks = new HooksReader(runner, AppDatabases.none);
     const paths = [new GitPath(file, undefined)];
     let looks = 0;
+    snapshots.onPrepared = moment === "while it is prepared" ? moveAsync : null;
     const failure = await writes.runAsync(folders, fingerprint, staged ? new UnstageWriter(runner, hooks, paths, false, check)
       : new StageWriter(runner, hooks, new FilterOptionsReader(runner), paths, false, null, undefined, check), null, undefined, undefined, async () => {
-      if (++looks === LOOKS[moment])
+      if (++looks === 1 && moment === LAST)
         await moveAsync();
     }).then(() => null, (error: unknown) => error);
     return [failure, after, await entriesAsync()];

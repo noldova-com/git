@@ -22,6 +22,7 @@ import {
 } from "@noldova/desktop.runtime";
 import { FailureCode, GitCode, GitNames, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../../src/enums/write-comparison.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { NothingStagedException } from "../../src/exceptions/nothing-staged.exception.ts";
@@ -67,6 +68,7 @@ class RecordingWrite implements IGitWrite {
   public onPrepare: () => Promise<void> = () => Promise.resolve();
   public hasWritten: boolean = false;
   public isVouchable: boolean = false;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
 
   public constructor(...requests: (IPermissionRequest | null)[]) {
     this.requests = requests;

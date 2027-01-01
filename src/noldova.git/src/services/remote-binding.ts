@@ -15,7 +15,6 @@ import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
-import type { RemoteAddresses } from "../models/remote-addresses.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { PushDestinationReader } from "./push-destination.reader.ts";
@@ -32,16 +31,20 @@ export class RemoteBinding {
 
   // The remote is the status's the write runs on: its mark is of the addresses it had then, and only those go to git.
   public async fetchAsync(top: string, remote: GitRemote, signal?: AbortSignal): Promise<Readonly<Record<string, string>>> {
-    const { fetches } = await this.readAsync(top, remote, signal);
-    return await this.bindAsync(top, new GitArguments([...Resources.remoteUrlArguments, remote.name]), Resources.formatUrlKey(remote.name), fetches, signal);
+    const addresses = await new RemoteReader(this.runner).readAddressesAsync(top, remote.name, signal);
+    if (Object.isNull(addresses) || addresses.location !== remote.location)
+      throw new StatusMovedException();
+    return await this.bindAsync(top, new GitArguments([...Resources.remoteUrlArguments, remote.name]), Resources.formatUrlKey(remote.name), addresses.fetches, signal);
   }
 
   // The mark is of the destination the person saw, or null for a push whose destination wasn't shown.
   public async pushAsync(top: string, remote: GitRemote, mark: string | null, signal?: AbortSignal): Promise<Readonly<Record<string, string>>> {
-    const { pushes } = await this.readAsync(top, remote, signal);
-    if (!Object.isNull(mark) && PushDestinationReader.markOf(remote.name, pushes) !== mark)
+    const addresses = await new RemoteReader(this.runner).readAddressesAsync(top, remote.name, signal);
+    if (!Object.isNull(mark) && !Object.isNull(addresses) && PushDestinationReader.markOf(remote.name, addresses.pushes) !== mark)
       throw new PushDestinationMovedException();
-    return await this.bindAsync(top, new GitArguments([...Resources.pushUrlsArguments, remote.name]), Resources.formatPushUrlKey(remote.name), pushes, signal);
+    if (Object.isNull(addresses) || addresses.location !== remote.location)
+      throw new StatusMovedException();
+    return await this.bindAsync(top, new GitArguments([...Resources.pushUrlsArguments, remote.name]), Resources.formatPushUrlKey(remote.name), addresses.pushes, signal);
   }
 
   // The remote keeps its name, which hooks, the credential helper and the branches it tracks need. An empty address first drops those of the settings' files, which
@@ -60,12 +63,5 @@ export class RemoteBinding {
     }
 
     return {};
-  }
-
-  private async readAsync(top: string, remote: GitRemote, signal?: AbortSignal): Promise<RemoteAddresses> {
-    const addresses = await new RemoteReader(this.runner).readAddressesAsync(top, remote.name, signal);
-    if (Object.isNull(addresses) || addresses.location !== remote.location)
-      throw new StatusMovedException();
-    return addresses;
   }
 }

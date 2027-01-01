@@ -82,7 +82,7 @@ export class WriteRunner {
         const requireSeenAsync = async (): Promise<void> => {
           const comparison = !Object.isNull(seen) ? WriteComparison.Status : WriteRunner.isBasedOnStatus(write, folders) ? write.comparison : WriteComparison.Repository;
           if (comparison === WriteComparison.Head)
-            await this.requireHeadAsync(folders, status, index, stoppable);
+            await this.requireHeadAsync(folders, status, index, requireBound, stoppable);
           else if (comparison !== WriteComparison.Repository)
             await readAsync();
         };
@@ -173,10 +173,12 @@ export class WriteRunner {
     return status;
   }
 
-  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null, signal?: AbortSignal): Promise<void> {
+  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null, requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
     const [{ branch, head }, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal), IndexCopies.markAsync(folders.gitFolder)]);
-    if (branch !== status.branch || head !== status.head || now !== index)
-      throw new StatusMovedException();
+    if (branch === status.branch && head === status.head && now === index)
+      return;
+    await requireBound();
+    throw new StatusMovedException();
   }
 
   private static isBasedOnStatus(write: IGitWrite, folders: RepositoryFolders): boolean {

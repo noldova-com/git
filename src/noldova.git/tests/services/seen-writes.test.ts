@@ -18,6 +18,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { Access } from "../../src/enums/access.ts";
+import { WriteComparison } from "../../src/enums/write-comparison.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
@@ -26,7 +27,6 @@ import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
-import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { Resources } from "../../src/resources.ts";
@@ -53,7 +53,6 @@ import { PullWriter } from "../../src/services/pull.writer.ts";
 import { PushDestinationReader } from "../../src/services/push-destination.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
 import { RebaseWriter } from "../../src/services/rebase.writer.ts";
-import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RefWriter } from "../../src/services/ref.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { ResetWriter } from "../../src/services/reset.writer.ts";
@@ -70,6 +69,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
+import { PreparingSnapshots } from "../fixtures/preparing-snapshots.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
@@ -95,19 +95,6 @@ class SteppedRunner extends ProgramRunner {
 
   public restart(): void {
     this.count = 0;
-  }
-}
-
-// Runs a step once its snapshot is read, as something that happens while a write is prepared.
-class PreparingSnapshots extends RefSnapshotReader {
-  public onPrepared: Step | null = null;
-
-  public override async readAsync(folders: RepositoryFolders, withIndex: boolean, signal?: AbortSignal): Promise<RefSnapshot> {
-    const snapshot = await super.readAsync(folders, withIndex, signal);
-    const step = this.onPrepared;
-    this.onPrepared = null;
-    await step?.();
-    return snapshot;
   }
 }
 
@@ -490,29 +477,35 @@ describe("A write held to what the person saw", () => {
       await undo();
     }
 
-    assert.deepEqual(outcomes, changes.map(t => [t, isDiscard ? FailureCode.Refused : FailureCode.Stale, true]));
+    // The quick comparison tells another repository from a later commit, and the status holds both.
+    const isNamed = isDiscard || write?.comparison === WriteComparison.Head;
+    assert.deepEqual(outcomes, changes.map(t => [t, isNamed && t === "repository" ? FailureCode.Refused : FailureCode.Stale, true]));
   });
 
-  test("starts no second command once another repository is in the folder, and says what was done before", async () => {
+  test("starts no second command of a discard once another repository is in the folder, and says that it stopped partway", async () => {
     await repository.writeAsync("a.txt", edited);
     await repository.writeAsync("new.txt", "new\n");
-    const discard = new DiscardWriter(runner, ["a.txt", "new.txt"], checkpoints, new StepLog(() => 0, () => undefined));
     runner.onWrite = count => count === 2 ? changeAsync("repository") : Promise.resolve();
 
-    const discarded = await runOnAsync(discard);
+    const failure = await runOnAsync(new DiscardWriter(runner, ["a.txt", "new.txt"], checkpoints, new StepLog(() => 0, () => undefined)));
+
+    assert.ok(failure instanceof RepositoryMovedException);
+    assert.equal(failure.message, `Another repository is in ${folders.top} now, so this stopped partway. Look at what changed before you try again.`);
+    assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), edited);
+  });
+
+  test.each(["another", "no"])("sets no upstream after a push once %s repository is in the folder, and says that the push went through", async kind => {
     await gitAsync("switch", "--quiet", "--create", "topic");
     const head = await commitAsync("Topic");
     await gitAsync("update-ref", "HEAD", head);
-    folders = await reader.readAsync(repository.folder);
-    runner.onWrite = count => count === 2 ? rename(folders.gitFolder, path.join(repository.root, "gone")) : Promise.resolve();
-    const pushed = await runOnAsync(new PushWriter(runner, new HooksReader(runner, AppDatabases.none), new SessionBranches()));
-    runner.onWrite = null;
-    await rename(path.join(repository.root, "gone"), folders.gitFolder);
+    const away = path.join(repository.root, "gone");
+    runner.onWrite = count => count !== 2 ? Promise.resolve() : kind === "no" ? rename(folders.gitFolder, away) : changeAsync("repository");
 
-    assert.ok(discarded instanceof RepositoryMovedException);
-    assert.equal(discarded.message, `Another repository is in ${folders.top} now, so this stopped partway. Look at what changed before you try again.`);
-    assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), edited);
-    assert.ok(pushed instanceof UpstreamNotSetException);
+    const failure = await runOnAsync(new PushWriter(runner, new HooksReader(runner, AppDatabases.none), new SessionBranches()));
+    if (kind === "no")
+      await rename(away, folders.gitFolder);
+
+    assert.ok(failure instanceof UpstreamNotSetException);
     assert.deepEqual([await gitAsync("-C", remote, "rev-parse", "topic"), await gitAsync("for-each-ref", "--format=%(upstream)", "refs/heads/topic")], [head, ""]);
   });
 
@@ -521,11 +514,14 @@ describe("A write held to what the person saw", () => {
     const before = await readFile(path.join(repository.folder, "a.txt"), "utf8");
     const resolve = new ResolveConflictWriter(runner, AppDatabases.none, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), "a.txt",
       ConflictResolution.Text, "resolved\n");
-    runner.onAnswered = async run => {
-      if (run.arguments.includes("ls-files")) {
-        runner.onAnswered = null;
-        await changeAsync("repository");
-      }
+    snapshots.onPrepared = () => {
+      runner.onAnswered = async run => {
+        if (run.arguments.includes("ls-files")) {
+          runner.onAnswered = null;
+          await changeAsync("repository");
+        }
+      };
+      return Promise.resolve();
     };
 
     const failure = await runOnAsync(resolve);

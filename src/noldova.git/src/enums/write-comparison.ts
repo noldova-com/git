@@ -7,11 +7,13 @@
  */
 
 // What a write compares once more right before it changes anything, besides which repository the folder is in.
-export enum WriteComparison {
+export const WriteComparison = {
   // The whole status, as for a write that takes or replaces the changed files, or that acts on the upstream.
-  Status = "status",
+  Status: "Status",
   // The branch, its commit and the index, which are quick to read however many files there are, as for a write no changed file matters to.
-  Head = "head",
+  Head: "Head",
   // Nothing else, as for a write that compares each of its files itself, so one that moved doesn't hold back the others.
-  Repository = "repository"
-}
+  Repository: "Repository"
+} as const;
+
+export type WriteComparison = (typeof WriteComparison)[keyof typeof WriteComparison];
