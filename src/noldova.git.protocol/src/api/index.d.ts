@@ -115,7 +115,7 @@ export declare const GitCode: {
   readonly UnsafeRepository: "UnsafeRepository";
 
   /**
-   * Git found an `index.lock` in the repository, which another process holds or a stopped one left behind; the module never deletes it.
+   * Git found an `index.lock` in the repository; the module never deletes it.
    */
   readonly IndexLocked: "IndexLocked";
 

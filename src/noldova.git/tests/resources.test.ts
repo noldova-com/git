@@ -24,7 +24,7 @@ describe("Resources", () => {
   });
 
   test("hold the texts people read", () => {
-    assert.equal(Resources.indexLocked, "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again. Otherwise a stopped one left the file behind.");
+    assert.equal(Resources.indexLocked, "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again.");
     assert.equal(Resources.outputLimitInvalid, "The output limit must be a whole number of bytes above zero.");
     assert.equal(Resources.timeLimitInvalid, "The time limit must be a whole number of milliseconds above zero.");
     assert.equal(Resources.lineCountsPart, "line counts");

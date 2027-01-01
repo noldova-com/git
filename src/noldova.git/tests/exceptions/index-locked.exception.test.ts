@@ -20,7 +20,7 @@ describe("IndexLockedException", () => {
     const error = new IndexLockedException();
 
     assert.equal(error.name, "IndexLockedException");
-    assert.equal(error.message, "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again. Otherwise a stopped one left the file behind.");
+    assert.equal(error.message, "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again.");
     assert.equal(error.code, FailureCode.Git);
     assert.equal(error.gitCode, GitCode.IndexLocked);
     assert.equal(error.output, null);
