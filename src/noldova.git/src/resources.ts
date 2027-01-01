@@ -99,6 +99,7 @@ export class Resources {
   public static readonly pickDuringOperation: string = "A merge, rebase, cherry-pick or revert is in progress, or a file has conflicts, so the module doesn't start another. Finish or abort it first.";
   public static readonly pickStopped: string = "Git stopped on conflicts. Resolve them, stage the files and commit, or abort.";
   public static readonly pickEmpty: string = "That commit's change is already here, so there is nothing to apply. Nothing changed.";
+  public static readonly pickEmptyLeft: string = "That commit's change is already here, so there is nothing to apply. Skip or abort the cherry-pick.";
   public static readonly pullConflicts: string = "Finish the merge or other operation in progress, and resolve and stage its conflicts, before pulling.";
   public static readonly pullDiverged: string =
     "This branch and its upstream each have commits the other doesn't, so a pull can't fast-forward it. Merge or rebase it: in History, drag the upstream onto the branch.";
@@ -1238,10 +1239,14 @@ export class Resources {
   public static readonly headMovedBackOnly: string = "The checked-out branch is back where it was. Other branches and tags were left as they are.";
   public static readonly settingsMoved: string = "The branch is there again, or its settings changed since.";
 
-  public static formatOperationLeft(command: string, left: OperationKind | null): string {
-    const state = Object.isNull(left) ? "Couldn't check whether a merge or rebase is still in progress. Refresh before you go on."
-      : `A ${Resources.operationCommands[left]} is still in progress and was left as it is. Continue or abort it yourself.`;
-    return `${Resources.formatGitFailed(command)} ${state}`;
+  // What is in progress once a command failed, or null when that can't be read. A cherry-pick of a change that is already there can't be continued.
+  public static formatOperationLeft(command: string, left: OperationKind | null, isEmpty: boolean = false): string {
+    if (Object.isNull(left))
+      return `The ${command} failed. Couldn't check whether a merge or rebase is still in progress. Refresh before you go on.`;
+    const name = Resources.operationCommands[left];
+    if (name !== command)
+      return `The ${command} failed, and a ${name} is in progress. Continue or abort it yourself.`;
+    return isEmpty && left === OperationKind.CherryPick ? Resources.pickEmptyLeft : `The ${command} failed and is still in progress. Continue or abort it yourself.`;
   }
 
   public static formatRepositoryMoved(folder: string): string {

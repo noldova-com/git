@@ -91,8 +91,9 @@ export class PickWriter implements IGitWrite {
     const output = { text, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);
-    await LeftOperation.requireNoneAsync(folders.gitFolder, this.command, output);
-    if (Resources.pickEmptyPattern.test(text))
+    const isEmpty = Resources.pickEmptyPattern.test(text);
+    await LeftOperation.requireNoneAsync(folders.gitFolder, this.command, output, isEmpty);
+    if (isEmpty)
       throw new PickEmptyException(output);
     throw new GitFailedException(this.command, output);
   }
