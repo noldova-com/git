@@ -11,6 +11,7 @@ import type { JsonReader } from "@noldova/context.json";
 import { MergeMethod, MergeRule, MergeRuleKind, PullRequestActions, PullRequestBlock } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../resources.ts";
+import { GraphMerge } from "./graph-merge.ts";
 import type { RepositoryAnswer } from "./repository-answer.ts";
 import { RequiredCheck } from "./required-check.ts";
 
@@ -81,12 +82,11 @@ export class PullRequestStanding {
   }
 
   private get isOpen(): boolean {
-    return this.pull.readString(Resources.stateField) === Resources.graphOpenState;
+    return GraphMerge.isOpen(this.pull);
   }
 
   private get canWrite(): boolean {
-    return !this.repository.readBoolean(Resources.graphArchivedField)
-      && Resources.graphWritePermissions.includes(this.repository.readNullableString(Resources.graphPermissionField) ?? "");
+    return GraphMerge.canWrite(this.repository);
   }
 
   private get canMergeAsAdmin(): boolean {

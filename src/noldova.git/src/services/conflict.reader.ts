@@ -66,19 +66,31 @@ export class ConflictReader {
       this.textAsync(folders.top, stages.get(ConflictReader.OURS), signal), this.textAsync(folders.top, stages.get(ConflictReader.THEIRS), signal),
       this.labelsAsync(folders, operation, signal)]);
     const texts: ReadonlyMap<number, string | null> = new Map([[ConflictReader.BASE, baseText], [ConflictReader.OURS, oursText], [ConflictReader.THEIRS, theirsText]]);
-    const binary = [...stages.keys()].some(t => Object.isNull(texts.get(t)));
+    const hasBothTexts = !Object.isNull(oursText) && !Object.isNull(theirsText);
+    const worktree = hasBothTexts ? await this.worktreeTextAsync(path.join(folders.top, file)) : null;
+    // A file on disk that can't be read as text is never written over with one, so only a side's whole file is offered, as for a binary file.
+    const binary = [...stages.keys()].some(t => Object.isNull(texts.get(t))) || Object.isUndefined(worktree);
     const base = binary ? null : baseText;
-    const ours = binary ? null : oursText;
-    const theirs = binary ? null : theirsText;
+    let ours = binary ? null : oursText;
+    let theirs = binary ? null : theirsText;
     let merged: string | null = null;
     let reused = false;
+    let edited = false;
     if (!Object.isNull(ours) && !Object.isNull(theirs)) {
-      const worktree = await this.worktreeTextAsync(path.join(folders.top, file));
-      reused = !Object.isNull(worktree) && !ConflictMarkers.has(worktree);
-      merged = !Object.isNull(worktree) && reused ? worktree : await this.mergeAsync(folders.top, base, ours, theirs, labels, signal);
+      reused = Object.isString(worktree) && !ConflictMarkers.has(worktree);
+      merged = Object.isString(worktree) && reused ? worktree : await this.mergeAsync(folders.top, base, ours, theirs, labels, signal);
+      const sides = Object.isString(worktree) && !reused ? ConflictMarkers.sidesOf(worktree) : null;
+      const recorded = ConflictMarkers.sidesOf(merged);
+      // The merge from the stages has each conflict's base, but only the file on disk has what was changed by hand, and its sides too, so each conflict is found in them.
+      if (Object.isString(worktree) && !reused && (Object.isNull(sides) || Object.isNull(recorded) || !sides.isSameAs(recorded))) {
+        merged = worktree;
+        edited = !Object.isNull(sides);
+        ours = sides?.ours ?? ours;
+        theirs = sides?.theirs ?? theirs;
+      }
     }
     return new GitConflict(file, kind, operation?.kind ?? null, base, ours, theirs, merged, labels.ours, labels.theirs, labels.oursCommit, labels.theirsCommit,
-      binary, reused);
+      binary, reused, undefined, edited);
   }
 
   private async stagesAsync(top: string, file: string, signal?: AbortSignal): Promise<Map<number, IStage>> {
@@ -178,11 +190,12 @@ export class ConflictReader {
     return result;
   }
 
-  private async worktreeTextAsync(file: string): Promise<string | null> {
+  // The text of the file on disk, null when it is gone, or undefined when what is there can't be read as text.
+  private async worktreeTextAsync(file: string): Promise<string | null | undefined> {
     try {
       const stats = await lstat(file);
-      const isRead = stats.isFile() && stats.size <= Resources.conflictTextBytes && !await this.databases.includesAsync(file);
-      return isRead ? FileText.decode(await readFile(file)) : null;
+      const isRead = stats.isFile() && stats.size <= Resources.mergedTextBytes && !await this.databases.includesAsync(file);
+      return isRead ? FileText.decode(await readFile(file)) ?? undefined : undefined;
     } catch (error) {
       if (FilePresence.isGone(error))
         return null;

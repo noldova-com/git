@@ -320,6 +320,11 @@ export class Resources {
   public static readonly headModeField: number = 3;
   public static readonly indexModeField: number = 4;
   public static readonly indexIdField: number = 7;
+  // Where an entry in conflict has the modes and the ids of its three stages, and the mode of a stage it lacks.
+  public static readonly stageModeFields: number = 3;
+  public static readonly stageIdFields: number = 7;
+  public static readonly stages: readonly number[] = [1, 2, 3];
+  public static readonly missingMode: string = "000000";
   public static readonly lineOutputBytes: number = 64 * 1024;
   public static readonly configOutputBytes: number = 1024 * 1024;
   public static readonly diffOutputBytes: number = 64 * 1024 * 1024;
@@ -415,6 +420,9 @@ export class Resources {
   public static readonly lfsCacheEntries: number = 10_000;
   public static readonly filterNamesArguments: readonly string[] = ["config", "--show-scope", "--name-only", "--get-regexp", "^(filter\\..+\\.(clean|smudge|process)|lfs\\..+)$"];
   public static readonly stageIndexArguments: readonly string[] = ["ls-files", "-z", "--stage"];
+  public static readonly indexEntriesArguments: readonly string[] = ["ls-files", "-z", "-v", "--stage"];
+  // The empty file's id, SHA-1 and SHA-256, which the index holds for an empty file and for one `git add -N` marked.
+  public static readonly emptyFileIds: readonly string[] = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"];
   // Compared as `git status` does, only a file `git add -N` marked is new in the working folder: the index has every other one.
   public static readonly markedFilesArguments: readonly string[] = ["diff-files", "--name-only", "-z", "--diff-filter=A", "--ita-invisible-in-index", "--ignore-submodules=all"];
   public static readonly repositoryItemsLimit: number = 500;
@@ -1039,6 +1047,15 @@ export class Resources {
   public static readonly oursFileName: string = "ours";
   public static readonly theirsFileName: string = "theirs";
   public static readonly conflictBaseLabel: string = "base";
+  public static readonly oursMarker: string = "<<<<<<<";
+  public static readonly baseMarker: string = "|||||||";
+  public static readonly theirsMarker: string = "=======";
+  public static readonly endMarker: string = ">>>>>>>";
+  // The markers that may follow each one, the end's being the next conflict's first.
+  public static readonly markersAfter: ReadonlyMap<string, readonly string[]> = new Map([
+    [Resources.oursMarker, [Resources.baseMarker, Resources.theirsMarker]], [Resources.baseMarker, [Resources.theirsMarker]],
+    [Resources.theirsMarker, [Resources.endMarker]], [Resources.endMarker, [Resources.oursMarker]]
+  ]);
   public static readonly conflictMarkerPattern: RegExp = /^(?:<{7}|\|{7}|>{7})(?: |$)|^={7}$/mu;
   public static readonly rebaseHeadFile: string = "REBASE_HEAD";
   public static readonly ontoFile: string = "onto";
@@ -1407,9 +1424,9 @@ export class Resources {
     return `The status lists nothing at ${path} that this can take. Nothing was changed. Read the status again.`;
   }
 
-  // A file's version in the index as `git ls-files --stage` lists it, for a file that isn't in conflict.
-  public static formatIndexVersion(mode: string, id: string): string {
-    return `${mode} ${id} 0`;
+  // A file's entry in the index as `git ls-files -v --stage` lists it, by default for a file that isn't in conflict.
+  public static formatIndexVersion(mode: string, id: string, stage: number = 0): string {
+    return `${stage === 0 ? "H" : "M"} ${mode} ${id} ${stage}`;
   }
 
   public static formatNoRoom(path: string, blocker: string): string {

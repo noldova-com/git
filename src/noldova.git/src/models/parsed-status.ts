@@ -14,7 +14,7 @@ export class ParsedStatus {
   public readonly upstream: StatusUpstream | null;
   public readonly entries: readonly StatusEntry[];
   public readonly truncated: boolean;
-  // The version the index holds of each file changed in the working folder, by its path's key, or null for one `git add -N` marked.
+  // The version the index holds of each file changed in the working folder, and the versions of each file in conflict, by its path's key, or null for one `git add -N` marked.
   public readonly versions: ReadonlyMap<string, string | null>;
 
   public constructor(branch: string | null, head: string | null, upstream: StatusUpstream | null, entries: readonly StatusEntry[], truncated: boolean,

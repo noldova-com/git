@@ -68,6 +68,15 @@ LICENSE file in the root directory of this source tree.
       </nav>
       <main class="sides" [attr.aria-label]="current() ?? resources.conflictsTitle">
         @if (conflict(); as conflict) {
+          @if (readFailure(); as failure) {
+            <div class="failure outdated" role="alert">
+              <span>{{ failure }}</span>
+              <button nol-button type="button" class="read-again" [variant]="secondary" (click)="pick(conflict.path)">{{ resources.tryAgainLabel }}</button>
+            </div>
+          }
+          @if (conflict.edited) {
+            <p class="note-line" role="note">{{ resources.editedNote }}</p>
+          }
           @if (conflict.reused) {
             <p class="note-line" role="note">{{ resources.reusedNote }}</p>
           }
@@ -76,16 +85,17 @@ LICENSE file in the root directory of this source tree.
           }
           @if (merges()) {
             <noldova-merge-editor #editor class="merge" [base]="conflict.base" [ours]="conflict.ours" [theirs]="conflict.theirs" [merged]="conflict.merged"
-              [oursLabel]="conflict.oursLabel" [theirsLabel]="conflict.theirsLabel" [readOnly]="state.busy()" [toolbar]="false" [panels]="true" [showBase]="showsBase()" [language]="language()"
-              (conflictsChange)="conflictStates.set($event.toArray()); conflictCount.set($event.count()); unresolved.set(editor.result() === null ? null : editor.unresolvedCount())"
+              [oursLabel]="conflict.oursLabel" [theirsLabel]="conflict.theirsLabel" [readOnly]="isHeld()" [toolbar]="false" [panels]="true" [showBase]="showsBase()" [language]="language()"
+              (conflictsChange)="conflictStates.set($event.toArray()); conflictCount.set($event.count()); unresolved.set(editor.result() === null ? null : editor.unresolvedCount()); findMarker(editor.result())"
+              (resultChange)="findMarker(editor.result())"
               (markersFailed)="unresolved.set(null)">
               <div nolMergeOursHead class="pane-head ours">
                 <span class="bar" aria-hidden="true"></span><span class="strong">{{ resources.oursLabel }}</span><span class="muted label side-label"><span class="side-name">{{ conflict.oursLabel }}</span>@if (resources.formatSideCommit(conflict.oursLabel, conflict.oursCommit); as commit) {<span class="side-commit">{{ commit }}</span>}</span>
-                <button nol-toolbar-button type="button" class="take-ours" [label]="resources.takeOursLabel" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Ours)"></button>
+                <button nol-toolbar-button type="button" class="take-ours" [label]="resources.takeOursLabel" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Ours)"></button>
               </div>
               <div nolMergeTheirsHead class="pane-head theirs">
                 <span class="bar" aria-hidden="true"></span><span class="strong">{{ resources.theirsLabel }}</span><span class="muted label side-label"><span class="side-name">{{ conflict.theirsLabel }}</span>@if (resources.formatSideCommit(conflict.theirsLabel, conflict.theirsCommit); as commit) {<span class="side-commit">{{ commit }}</span>}</span>
-                <button nol-toolbar-button type="button" class="take-theirs" [label]="resources.takeTheirsLabel" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Theirs)"></button>
+                <button nol-toolbar-button type="button" class="take-theirs" [label]="resources.takeTheirsLabel" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Theirs)"></button>
               </div>
               <div nolMergeBaseHead class="pane-head base-pane">
                 <span class="pane-icon material-symbols-rounded" aria-hidden="true">{{ resources.baseIcon }}</span><span class="strong">{{ resources.baseTitle }}</span><span
@@ -99,14 +109,14 @@ LICENSE file in the root directory of this source tree.
                   (click)="editor.previousConflict()"></button>
                 <button nol-toolbar-button type="button" class="next" [icon]="resources.nextConflictIcon" [label]="resources.nextConflictLabel" [isShowingLabel]="true"
                   (click)="editor.nextConflict()"></button>
-                <button nol-button type="button" class="mark-resolved" [disabled]="state.busy() || unresolved() !== 0"
+                <button nol-button type="button" class="mark-resolved" [disabled]="isHeld() || unresolved() !== 0 || markerLine() !== null"
                   (click)="resolve(conflict, resolutions.Text, editor.result())">{{ resources.markResolvedLabel }}</button>
               </div>
             </noldova-merge-editor>
             @if (markersUnreadable()) {
               <div class="merge-actions">
-                <button nol-button type="button" class="take-ours" [variant]="secondary" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Ours)">{{ resources.takeOursLabel }}</button>
-                <button nol-button type="button" class="take-theirs" [variant]="secondary" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Theirs)">{{ resources.takeTheirsLabel }}</button>
+                <button nol-button type="button" class="take-ours" [variant]="secondary" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Ours)">{{ resources.takeOursLabel }}</button>
+                <button nol-button type="button" class="take-theirs" [variant]="secondary" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Theirs)">{{ resources.takeTheirsLabel }}</button>
                 <button nol-button type="button" class="mark-resolved" [disabled]="true">{{ resources.markResolvedLabel }}</button>
               </div>
             }
@@ -116,7 +126,7 @@ LICENSE file in the root directory of this source tree.
                 <div class="pane-head">
                   <span class="bar" aria-hidden="true"></span><span class="strong">{{ resources.oursLabel }}</span><span class="muted label side-label"><span class="side-name">{{ conflict.oursLabel }}</span>@if (resources.formatSideCommit(conflict.oursLabel, conflict.oursCommit); as commit) {<span class="side-commit">{{ commit }}</span>}</span>
                   @if (hasOurs()) {
-                    <button nol-toolbar-button type="button" class="take-ours" [label]="resources.takeOursLabel" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Ours)"></button>
+                    <button nol-toolbar-button type="button" class="take-ours" [label]="resources.takeOursLabel" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Ours)"></button>
                   }
                 </div>
                 @if (!hasOurs()) {
@@ -129,7 +139,7 @@ LICENSE file in the root directory of this source tree.
                 <div class="pane-head">
                   <span class="bar" aria-hidden="true"></span><span class="strong">{{ resources.theirsLabel }}</span><span class="muted label side-label"><span class="side-name">{{ conflict.theirsLabel }}</span>@if (resources.formatSideCommit(conflict.theirsLabel, conflict.theirsCommit); as commit) {<span class="side-commit">{{ commit }}</span>}</span>
                   @if (hasTheirs()) {
-                    <button nol-toolbar-button type="button" class="take-theirs" [label]="resources.takeTheirsLabel" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Theirs)"></button>
+                    <button nol-toolbar-button type="button" class="take-theirs" [label]="resources.takeTheirsLabel" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Theirs)"></button>
                   }
                 </div>
                 @if (!hasTheirs()) {
@@ -141,7 +151,7 @@ LICENSE file in the root directory of this source tree.
             </div>
             @if (!hasOurs() || !hasTheirs()) {
               <div class="whole-file">
-                <button nol-button type="button" class="delete" [variant]="secondary" [disabled]="state.busy()" (click)="resolve(conflict, resolutions.Delete)">{{ resources.deleteFileLabel }}</button>
+                <button nol-button type="button" class="delete" [variant]="secondary" [disabled]="isHeld()" (click)="resolve(conflict, resolutions.Delete)">{{ resources.deleteFileLabel }}</button>
               </div>
             }
           }

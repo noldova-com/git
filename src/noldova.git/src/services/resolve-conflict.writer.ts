@@ -6,17 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { ConflictKind, ConflictResolution, GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../exceptions/resolution-not-offered.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { ConflictMarkers } from "../models/conflict-markers.ts";
 import { GitArguments } from "../models/git-arguments.ts";
+import { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -25,9 +30,12 @@ import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
+import { IndexVersionsReader } from "./index-versions.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { StatusMarks } from "./status-marks.ts";
 import { WorktreeFile } from "./worktree-file.ts";
+import { WorktreeRoom } from "./worktree-room.ts";
 
 export class ResolveConflictWriter implements IGitWrite {
   public readonly method: string = GitNames.resolveConflictMethod;
@@ -84,20 +92,23 @@ export class ResolveConflictWriter implements IGitWrite {
       ResolveConflictWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    switch (this.resolution) {
-      case ConflictResolution.Text:
-        await WorktreeFile.writeTextAsync(folders, this.databases, this.file, this.text ?? "");
-        break;
-      case ConflictResolution.Ours:
-      case ConflictResolution.Theirs:
-        await this.runGitAsync(folders, this.resolution === ConflictResolution.Ours ? Resources.checkoutOursArguments : Resources.checkoutTheirsArguments,
-          Resources.checkoutCommand, signal);
-        break;
-      case ConflictResolution.Delete:
-        await this.runGitAsync(folders, Resources.resolveRemoveArguments, Resources.removeCommand, signal);
-        return;
-    }
+  // The last thing before the first write is a look at the file, which must be as the status listed it: nothing is waited for between that look and a text's write.
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const marks = StatusMarks.of(status);
+    const target = this.resolution === ConflictResolution.Text ? await WorktreeFile.textTargetAsync(folders, this.databases, this.file) : null;
+    for (const [file, blocker] of await new WorktreeRoom(folders.top, []).blockedAsync([new GitPath(this.file, undefined)]))
+      throw new NoRoomException(file.text, blocker);
+    const versions = await new IndexVersionsReader(this.runner).readAsync(folders.top, [this.file], signal);
+    if (marks.hasOtherVersion(this.file, versions.get(this.file)) || marks.hasChangedNow(folders.top, this.file))
+      throw new StatusMovedException();
+    if (!Object.isNull(target))
+      writeFileSync(target, this.text ?? "", Resources.utf8Encoding);
+    else if (this.resolution === ConflictResolution.Delete) {
+      await this.runGitAsync(folders, Resources.resolveRemoveArguments, Resources.removeCommand, signal);
+      return;
+    } else
+      await this.runGitAsync(folders, this.resolution === ConflictResolution.Ours ? Resources.checkoutOursArguments : Resources.checkoutTheirsArguments,
+        Resources.checkoutCommand, signal);
     await this.runGitAsync(folders, Resources.resolveAddArguments, Resources.addCommand, signal);
   }
 

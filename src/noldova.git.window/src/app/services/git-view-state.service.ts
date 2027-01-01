@@ -361,9 +361,8 @@ export class GitViewStateService {
     return Object.isNull(folder) ? null : new GitMissingContent(folder, new DiffScope(scope), path, originalPath);
   }
 
-  public conflictAsync(path: string): Promise<GitConflict> {
-    const folder: string | null = this.folder();
-    return Object.isNull(folder) ? Promise.reject(new StatusMissingException()) : this.client.conflictAsync(folder, path);
+  public conflictAsync(path: string, target: GitWriteTarget | null): Promise<GitConflict> {
+    return Object.isNull(target) ? Promise.reject(new StatusMissingException()) : this.client.conflictAsync(target.folder, path);
   }
 
   public markerCheckAsync(): Promise<GitMarkerCheck> {
@@ -371,8 +370,9 @@ export class GitViewStateService {
     return Object.isNull(folder) ? Promise.reject(new StatusMissingException()) : this.client.markerCheckAsync(folder);
   }
 
-  public resolveConflictAsync(path: string, resolution: ConflictResolution, text: string | null): Promise<boolean> {
-    return this.writeAsync(Resources.resolveConflictTitle, (folder, basedOn) => this.client.resolveConflictAsync(folder, path, resolution, text, basedOn));
+  // Based on the target the shown conflict was read under, so a file that changed since is refused as Stale, not written over.
+  public resolveConflictAsync(path: string, resolution: ConflictResolution, text: string | null, target: GitWriteTarget | null): Promise<boolean> {
+    return this.writeAsync(Resources.resolveConflictTitle, (folder, basedOn) => this.client.resolveConflictAsync(folder, path, resolution, text, basedOn), null, undefined, target);
   }
 
   public continueOperationAsync(): Promise<boolean> {

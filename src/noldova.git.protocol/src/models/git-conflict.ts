@@ -18,7 +18,7 @@ import { FieldCheck } from "./field-check.ts";
 export class GitConflict {
   private static readonly FIELDS: readonly string[] = [Resources.pathField, Resources.kindField, Resources.operationField, Resources.baseField,
     Resources.oursField, Resources.theirsField, Resources.mergedField, Resources.oursLabelField, Resources.theirsLabelField,
-    Resources.oursCommitField, Resources.theirsCommitField, Resources.binaryField, Resources.reusedField];
+    Resources.oursCommitField, Resources.theirsCommitField, Resources.binaryField, Resources.reusedField, Resources.editedField];
 
   private static readonly STAGES: Readonly<Record<ConflictKind, ConflictSides>> = {
     [ConflictKind.BothModified]: new ConflictSides(true, true, true),
@@ -43,10 +43,12 @@ export class GitConflict {
   public readonly theirsCommit: string | null;
   public readonly binary: boolean;
   public readonly reused: boolean;
+  // Whether the file on disk was changed by hand while it still has conflicts: the texts are then its own, not the ones git recorded.
+  public readonly edited: boolean;
 
   public constructor(path: string, kind: ConflictKind, operation: OperationKind | null, base: string | null, ours: string | null, theirs: string | null,
     merged: string | null, oursLabel: string, theirsLabel: string, oursCommit: string | null, theirsCommit: string | null, binary: boolean, reused: boolean,
-    reader?: JsonReader) {
+    reader?: JsonReader, edited: boolean = false) {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     const sides = GitConflict.STAGES[kind];
     GitConflict.requireSide(base, sides.base, binary, Resources.baseField, reader);
@@ -56,6 +58,8 @@ export class GitConflict {
       FieldCheck.fail(Resources.mergedField, Resources.mergedTextExpected, reader);
     if (reused && Object.isNull(merged))
       FieldCheck.fail(Resources.reusedField, Resources.reusedExpected, reader);
+    if (edited && (reused || Object.isNull(merged)))
+      FieldCheck.fail(Resources.editedField, Resources.editedExpected, reader);
     GitConflict.requireLabel(oursLabel, Resources.oursLabelField, reader);
     GitConflict.requireLabel(theirsLabel, Resources.theirsLabelField, reader);
     GitConflict.requireCommit(oursCommit, Resources.oursCommitField, reader);
@@ -74,6 +78,7 @@ export class GitConflict {
     this.theirsCommit = theirsCommit;
     this.binary = binary;
     this.reused = reused;
+    this.edited = edited;
   }
 
   public static fromJson(value: unknown, path?: string): GitConflict {
@@ -93,7 +98,8 @@ export class GitConflict {
       GitConflict.readCommit(reader, Resources.theirsCommitField),
       reader.readBoolean(Resources.binaryField),
       reader.readBoolean(Resources.reusedField),
-      reader);
+      reader,
+      reader.hasField(Resources.editedField) && reader.readBoolean(Resources.editedField));
   }
 
   public toJson(): JsonObject {
@@ -110,7 +116,8 @@ export class GitConflict {
       [Resources.oursCommitField]: this.oursCommit,
       [Resources.theirsCommitField]: this.theirsCommit,
       [Resources.binaryField]: this.binary,
-      [Resources.reusedField]: this.reused
+      [Resources.reusedField]: this.reused,
+      [Resources.editedField]: this.edited
     };
   }
 

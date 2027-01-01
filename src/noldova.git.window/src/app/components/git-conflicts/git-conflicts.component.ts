@@ -30,6 +30,7 @@ import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitResolvedFile } from "../../models/git-resolved-file.ts";
+import type { GitWriteTarget } from "../../models/git-write-target.ts";
 
 @Component({
   selector: "nol-git-conflicts",
@@ -53,6 +54,8 @@ export class GitConflictsComponent {
   private readonly colors: GitCodeColors = inject(GitCodeColors);
   private readonly client: GitRuntimeClient = new GitRuntimeClient(inject(WindowPartTokens.context));
   private reads = 0;
+  // The repository and its status as the shown conflict's read began.
+  private readUnder: GitWriteTarget | null = null;
   private markerReads = 0;
   private firstConflictsKey: string | null = null;
   private readonly firstConflicts: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
@@ -87,7 +90,14 @@ export class GitConflictsComponent {
   });
   protected readonly unresolved: WritableSignal<number | null> = signal<number | null>(null);
   protected readonly conflictStates: WritableSignal<readonly ConflictState[]> = signal<readonly ConflictState[]>([]);
-  protected readonly resultNote: Signal<string> = computed(() => Resources.formatResultNote(this.conflictStates().map(t => t !== ConflictState.Unresolved)));
+  // The first line of the result that is a conflict marker, which the editor takes for text once no conflict around it is open.
+  protected readonly markerLine: WritableSignal<number | null> = signal<number | null>(null);
+  protected readonly resultNote: Signal<string> = computed(() => {
+    const line: number | null = this.markerLine();
+    return Object.isNull(line) ? Resources.formatResultNote(this.conflictStates().map(t => t !== ConflictState.Unresolved)) : Resources.formatMarkerLeft(line);
+  });
+  // A failed read may leave an older text on the screen, whose choices wait until the file is read again.
+  protected readonly isHeld: Signal<boolean> = computed(() => this.state.busy() || !Object.isNull(this.readFailure()));
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.current()));
   protected readonly showsBase: WritableSignal<boolean> = signal(false);
   protected readonly conflictCount: WritableSignal<number> = signal(0);
@@ -165,9 +175,14 @@ export class GitConflictsComponent {
     this.selected.set(path);
   }
 
+  protected findMarker(text: string | null): void {
+    const at: number = text?.search(Resources.conflictMarkerPattern) ?? -1;
+    this.markerLine.set(Object.isNull(text) || at < 0 ? null : text.slice(0, at).split(Resources.lineFeed).length);
+  }
+
   protected resolve(conflict: GitConflict, resolution: ConflictResolution, text: string | null = null): void {
     const by: GitResolvedBy = GitConflictsComponent.resolvedBy(resolution, this.conflictStates());
-    void this.state.resolveConflictAsync(conflict.path, resolution, text).then(isResolved => {
+    void this.state.resolveConflictAsync(conflict.path, resolution, text, this.readUnder).then(isResolved => {
       if (isResolved)
         GitResolving.record(this.instance(), conflict.path, by);
     }).catch((error: unknown) => this.errors.handleError(error));
@@ -193,20 +208,25 @@ export class GitConflictsComponent {
 
   private async readAsync(path: string | null): Promise<void> {
     const read: number = ++this.reads;
-    this.readFailure.set(null);
     if (Object.isNull(path)) {
+      this.readFailure.set(null);
       this.conflict.set(null);
       return;
     }
     if (this.conflict()?.path !== path) {
+      this.readFailure.set(null);
       this.conflict.set(null);
       this.conflictCount.set(0);
       this.conflictStates.set([]);
     }
     try {
-      const conflict: GitConflict = await this.state.conflictAsync(path);
-      if (read === this.reads)
+      const target: GitWriteTarget | null = this.state.target();
+      const conflict: GitConflict = await this.state.conflictAsync(path, target);
+      if (read === this.reads) {
+        this.readUnder = target;
+        this.readFailure.set(null);
         this.conflict.set(conflict);
+      }
     }
     catch (error) {
       if (read === this.reads)
