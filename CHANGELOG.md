@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.95
+
+- When the files changed while the Discard question was open, nothing is discarded and, if files are left to discard, the question can come again with the new list. Discard now also looks at each file again right before it changes it: one that changed since Discard began stays as it is and is named, and the rest is discarded. When something already stands where a file or folder has to go back, Discard changes nothing and names what is in the way; something that comes there later keeps only that file from going back. Stash refuses in that case too, and when more files changed than the list could hold (#1122).
+- When a checkpoint was taken before it, a discard that stopped part-way can be undone for the steps that had finished (#1122).
+- In the conflicts view, a file that was partly solved by hand now opens as it is on disk. Before, the view started again from Git's merge, so Mark resolved could write over that work. When each conflict left in the file still has all its markers, a note says that this is the file from the disk. A choice is refused when the file, or its entry in the index, changed after it was shown, and the view reads it again (#1123).
+- A conflicted file that can't be read as text offers only whole sides. Mark resolved is off while the text has a conflict marker left, and the result's heading names its line. When the view can't be read again, it says why, keeps what was typed and offers Try again (#1123).
+- When a save in the diff fails, the typed text and Undo stay, also when the status is read again. Try again saves it, and staging tries the save again first. When the save was refused because the file changed on disk, the typed text stays too, but only Reload is offered, and it replaces that text with the file from the disk, so copy out first what you want to keep. Closing the tab or quitting asks before unsaved text is dropped (#1128).
+- A save in the diff keeps the line ending of each unchanged line, also in a file that mixes them. Changed and new lines take the ending most of the file has. A save that would make the file larger than 4 MiB is refused before anything is written (#1127).
+- `git-github.readPullRequestBatch` says for each pull request whether the signed-in account can merge it, in `mergeState`, and how many reviews are still asked for, in `reviewsAsked`. `@noldova/git.hosting.protocol` has the new `PullRequestMergeState`, and `BranchPullRequest` has both as optional parameters, last in its constructor (#1130).
+- `IGitHubRepositoryEvents` has the new method `waitForSignInsAsync`, which ends once the GitHub sign-ins kept on the computer have been read or failed. A module that implements the interface itself needs it too (#1126).
+- `GitConflict` in `@noldova/git.protocol` has the new optional `edited`, last in its constructor. It is true for a file changed by hand that still has conflicts, each with all its markers, so that both sides can be read from it. A file with an unpaired marker also keeps its text from the disk, but `edited` is false, and one with no marker left is `reused`, as before (#1123).
+- The modules need Noldova Desktop 0.0.100 or newer, below 0.1.0 (#1125). `@noldova/git` uses `@noldova/checkpoints.protocol` 0.0.32 (#1136).
+
 ## 0.0.94
 
 - `git-github.repositoryEvents` now counts commit statuses too, which some services set on a commit in place of a check run. A pull request has passed only once all its check runs and all its commit statuses have ended well. It has failed as soon as all its check runs have ended and one of them or a status failed, also while another status is pending, such as one that waits for an approval (#1108).
