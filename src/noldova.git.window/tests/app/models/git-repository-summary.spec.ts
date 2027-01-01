@@ -44,8 +44,10 @@ describe("GitRepositorySummary", () => {
   });
 
   it("knows nothing of a repository no read has reached, with why the read failed", () => {
-    expect(partsOf(new GitRepositorySummary("/work/site", null, false, "Not a repository."))).toEqual([
-      "/work/site", null, null, null, null, 0, 0, false, 0, 0, 0, 0, false, null, false, "Not a repository.", true
+    const failure: GitShownFailure = new GitShownFailure("Not a repository.");
+
+    expect(partsOf(new GitRepositorySummary("/work/site", null, false, failure))).toEqual([
+      "/work/site", null, null, null, null, 0, 0, false, 0, 0, 0, 0, false, null, false, failure, true
     ]);
   });
 

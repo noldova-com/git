@@ -129,7 +129,7 @@ describe("GitViewStateService", () => {
     const { state, chosen } = start(context);
 
     await GitFixtures.untilAsync(() => !Object.isNull(state.watchFailure()) && state.phase() === GitViewPhase.Ready);
-    const shown: string | null = state.watchFailure();
+    const shown: string | undefined = state.watchFailure()?.message;
     chosen.set(null);
     TestBed.tick();
     await logged;
@@ -374,7 +374,7 @@ describe("GitViewStateService", () => {
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": () => answer });
     const { state } = start(context);
     await GitFixtures.untilAsync(() => !Object.isNull(state.failure()));
-    const lost: string | null = state.failure();
+    const lost: string | undefined = state.failure()?.message;
 
     answer = "lost";
     await state.refreshAsync();
@@ -1031,7 +1031,7 @@ describe("GitViewStateService", () => {
     const loaded: readonly string[] | undefined = state.branches()?.branches;
     answer = GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.");
     await state.loadBranchesAsync();
-    const refusal: string | null = state.failure();
+    const refusal: string | undefined = state.failure()?.message;
     chosen.set(null);
     TestBed.tick();
     await state.loadBranchesAsync();
