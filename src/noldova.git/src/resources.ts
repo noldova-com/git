@@ -1248,7 +1248,7 @@ export class Resources {
   // What is in progress once a command failed, or null when that can't be read. A cherry-pick of a change that is already there can't be continued.
   public static formatOperationLeft(command: string, left: OperationKind | null, isEmpty: boolean = false): string {
     if (Object.isNull(left))
-      return `The ${command} failed. Couldn't check whether a merge or rebase is in progress. Refresh before you go on.`;
+      return `The ${command} failed. Couldn't check the repository's state. Refresh before you go on.`;
     return isEmpty && left === OperationKind.CherryPick ? Resources.pickEmptyLeft
       : `The ${command} failed, and a ${Resources.operationCommands[left]} is in progress. Continue or abort it yourself.`;
   }
