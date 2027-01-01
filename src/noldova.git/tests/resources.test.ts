@@ -100,8 +100,8 @@ describe("Resources", () => {
     assert.equal(Resources.formatUnsafeRepository("/work"),
       "Git refuses the repository at /work, since another user owns it. If you trust it, add it to safe.directory in your git configuration; the module never does.");
     assert.equal(Resources.formatGitFailed("status"), "git status failed; its output comes with the failure as untrusted text.");
-    assert.equal(Resources.formatOperationLeft("rebase", OperationKind.Rebase, true), "The rebase failed and is still in progress. Continue or abort it yourself.");
-    assert.equal(Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick), "The cherry-pick failed and is still in progress. Continue or abort it yourself.");
+    assert.equal(Resources.formatOperationLeft("rebase", OperationKind.Rebase, true), "The rebase failed, and a rebase is in progress. Continue or abort it yourself.");
+    assert.equal(Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick), "The cherry-pick failed, and a cherry-pick is in progress. Continue or abort it yourself.");
     assert.equal(Resources.formatOperationLeft("cherry-pick", OperationKind.Rebase, true), "The cherry-pick failed, and a rebase is in progress. Continue or abort it yourself.");
     assert.equal(Resources.formatRefreshFailed("/work", "boom"), "Couldn't refresh the status of the worktree at /work: boom");
     assert.equal(Resources.formatWatchFailed("/work/.git", "boom"),

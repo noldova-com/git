@@ -127,7 +127,7 @@ describe("PickWriter", () => {
 
   test("leaves a cherry-pick that would change nothing in progress and names it", async () => {
     await assert.rejects((await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("HEAD"))), (error: unknown) =>
-      error instanceof OperationLeftException && error.message === "That commit's change is already here, so there is nothing to apply. Skip or abort the cherry-pick.");
+      error instanceof OperationLeftException && error.message === "That commit's change is already here, so there was nothing to apply. A cherry-pick is in progress. Skip or abort it.");
 
     assert.deepEqual([await existsAsync("CHERRY_PICK_HEAD"), await repository.runGitAsync(["status", "--porcelain=v1"]), await subjectsAsync(1)],
       [true, "", ["Change a on main"]]);

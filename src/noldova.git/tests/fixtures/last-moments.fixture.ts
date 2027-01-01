@@ -1195,13 +1195,14 @@ export class LastMoments {
           await keepAsync(files);
       };
       runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from("error: it failed\n"), false) : null;
-      const KINDS = { "merge": OperationKind.Merge, "cherry-pick": OperationKind.CherryPick, "revert": OperationKind.Revert, "rebase": OperationKind.Rebase } as const;
-      const kind = left === "that can't be read" ? null : left === "of the same commits" ? KINDS[command] : command === "rebase" ? OperationKind.Merge : OperationKind.Rebase;
+      const other = command === "rebase" ? "merge" : "rebase";
+      const text = left === "that can't be read" ? `The ${command} failed. Couldn't check whether a merge or rebase is in progress. Refresh before you go on.`
+        : `The ${command} failed, and a ${left === "of the same commits" ? command : other} is in progress. Continue or abort it yourself.`;
 
       const failure = await runAsync(write);
 
       assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft(command, kind));
+      assert.equal(failure.message, text);
       assert.deepEqual([runner.given.length, left === "that can't be read" ? await FilePresence.existsAsync(unreadable) : await areLeftAsync(files)], [1, true]);
     });
 
@@ -1218,7 +1219,7 @@ export class LastMoments {
       await unlink(hook);
 
       assert.ok(failure instanceof OperationLeftException, String(failure));
-      assert.equal(failure.message, Resources.formatOperationLeft("merge", OperationKind.Merge));
+      assert.equal(failure.message, "The merge failed, and a merge is in progress. Continue or abort it yourself.");
       assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [1, start, true]);
       assert.equal(await runAsync(new OperationWriter(runner, hooks, method)), null);
       assert.deepEqual([await gitAsync("rev-parse", method === GitNames.continueOperationMethod ? "HEAD^" : "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [start, false]);
@@ -1250,7 +1251,7 @@ export class LastMoments {
         assert.equal(left.operation, null);
         return;
       }
-      assert.equal(failure.message, Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick));
+      assert.equal(failure.message, "The cherry-pick failed, and a cherry-pick is in progress. Continue or abort it yourself.");
       assert.deepEqual([left.operation?.kind, left.operation?.from], [OperationKind.CherryPick, topic]);
       const goesOn = what.endsWith("goes on");
       assert.equal(await runAsync(new OperationWriter(runner, hooks, goesOn ? GitNames.continueOperationMethod : GitNames.abortOperationMethod)), null);
