@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { type FileHandle, link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, type FileHandle, link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -130,6 +130,28 @@ describe("WholeFileWriter", () => {
 
       assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["written by another\n", []]);
     }
+  });
+
+  test("refuses a file another program wrote with as many bytes, whose time it put back", async () => {
+    for (const isCopying of [true, false]) {
+      await writeFile(target, "old\n");
+      await utimes(target, 1_700_000_000, 1_700_000_000);
+      await assert.rejects(writeAsync(isCopying, async () => {
+        await writeFile(target, "new\n");
+        await utimes(target, 1_700_000_000, 1_700_000_000);
+      }), t => t instanceof FileChangedException);
+
+      assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["new\n", []]);
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("refuses a write in place of a file whose mode changed since it was last looked at", async () => {
+    const writer = new WholeFileWriter(new FakeCopier(new MissingProgram(), false));
+
+    await assert.rejects(writer.writeAsync(folders, handle, target, await handle.stat({ bigint: true }), Buffer.from("old\n"), Buffer.from("changed\n"), () => chmod(target, 0o700)),
+      t => t instanceof FileChangedException);
+
+    assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
   });
 
   test("refuses a file that is gone by the time it would be replaced", async () => {

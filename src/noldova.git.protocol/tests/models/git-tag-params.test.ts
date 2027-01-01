@@ -20,6 +20,16 @@ describe("GitTagParams", () => {
     assert.deepEqual(GitTagParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
   });
 
+  it("carries the commit it was shown at only when the caller has it, and refuses a shortened one", () => {
+    const commit = "a".repeat(40);
+    const params = new GitTagParams("/repo", "v1", "f1", undefined, commit);
+
+    assert.deepEqual([params.commit, new GitTagParams("/repo", "v1", "f1").commit], [commit, null]);
+    assert.deepEqual(params.toJson(), { folder: "/repo", name: "v1", basedOn: "f1", commit });
+    assert.deepEqual(GitTagParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitTagParams.fromJson({ folder: "/repo", name: "v1", basedOn: "f1", commit: "abc" }), { name: "ProtocolFieldException", field: "$.commit" });
+  });
+
   it("refuses a part out of its range, a missing part and an unknown field, naming its path", () => {
     const json = new GitTagParams("/home/a/repo", "v1.2.0", "f1").toJson();
     assert.throws(() => GitTagParams.fromJson({ ...json, folder: "repo" }, "$.params"), { name: "ProtocolFieldException", field: "$.params.folder" });

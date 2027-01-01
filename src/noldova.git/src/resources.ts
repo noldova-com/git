@@ -744,8 +744,6 @@ export class Resources {
   public static readonly rebaseFolder: string = "rebase-merge";
   public static readonly rebaseFolders: readonly string[] = [Resources.rebaseFolder, "rebase-apply"];
   public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, "sequencer"];
-  // How `SubmoduleHeadsReader` begins the answer of a git that could tell the commit.
-  public static readonly readHeadPrefix: string = `0${Resources.recordSeparator}`;
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
   public static readonly rebaseStartFile: string = "orig-head";
@@ -1229,17 +1227,17 @@ export class Resources {
   public static formatPutBack(paths: readonly string[]): string {
     const named = paths.slice(0, Resources.pathsNamed);
     const more = paths.length > named.length ? ` and ${Resources.formatCount(paths.length - named.length, "other", "others")}` : "";
-    return `Put back as before the stash was applied: ${named.join(Resources.listSeparator)}${more}. What is staged was left as it is.`;
+    return `Put back as before the stash was applied: ${named.join(Resources.listSeparator)}${more}. Staged changes were left as they are.`;
   }
 
   public static readonly resolvedNotStaged: string = "The file has the chosen content, but it isn't marked as resolved.";
-  public static readonly headMovedBackOnly: string = "The checked-out branch is back where it was, but the other branches and tags were left as they are.";
+  public static readonly headMovedBackOnly: string = "The checked-out branch is back where it was. Other branches and tags were left as they are.";
   public static readonly settingsMoved: string = "The branch is there again, or its settings changed since.";
 
-  public static formatOperationLeft(command: string, isKnown: boolean): string {
-    const left = isKnown ? "An operation is still in progress in the repository, and it was left as it is: continue or abort it yourself."
-      : "Whether an operation is still in progress couldn't be checked. Read the status again.";
-    return `${Resources.formatGitFailed(command)} ${left}`;
+  public static formatOperationLeft(command: string, left: OperationKind | null): string {
+    const state = Object.isNull(left) ? "Couldn't check whether a merge or rebase is still in progress. Refresh before you go on."
+      : `A ${Resources.operationCommands[left]} is still in progress and was left as it is. Continue or abort it yourself.`;
+    return `${Resources.formatGitFailed(command)} ${state}`;
   }
 
   public static formatRepositoryMoved(folder: string): string {

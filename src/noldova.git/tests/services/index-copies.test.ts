@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -62,7 +62,20 @@ describe("IndexCopies", () => {
     await rm(path.join(gitFolder, "index"));
     await readAsync();
 
-    assert.deepEqual([read, await IndexCopies.markAsync(gitFolder)], [[null, file, null, null], null]);
+    assert.deepEqual(read, [null, file, null, null]);
+  });
+
+  test("tells no index from one that can't be read, which is never known to be the same", async () => {
+    const index = path.join(gitFolder, "index");
+    const before = await IndexCopies.markAsync(gitFolder);
+    await rm(index);
+    const gone = await IndexCopies.markAsync(gitFolder);
+    const isStillGone = await IndexCopies.isStillAsync(gitFolder, gone);
+    await mkdir(index);
+    const unread = await IndexCopies.markAsync(gitFolder);
+
+    assert.ok(!Object.isNull(before) && !Object.isNull(gone) && before !== gone);
+    assert.deepEqual([isStillGone, unread, await IndexCopies.isStillAsync(gitFolder, unread), await IndexCopies.isStillAsync(gitFolder, gone)], [true, null, false, false]);
   });
 
   test("reads the index itself when the copy is gone or can't be looked for", async () => {

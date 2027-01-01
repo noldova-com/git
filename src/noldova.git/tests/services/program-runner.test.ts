@@ -215,6 +215,22 @@ describe("ProgramRunner", () => {
     assert.deepEqual([order.length, order[1] === index, order[0] !== index, index.includes("b.txt")], [2, true, true, false]);
   });
 
+  test("a write reads the platform's settings before its last comparison, also when that read fails", async () => {
+    const order: string[] = [];
+    await repository.writeAsync("a.txt", "changed\n");
+    const reading = new ProgramRunner({
+      startProcessAsync: request => {
+        const isCheck = request.arguments.includes("--get");
+        order.push(isCheck ? "settings" : "git");
+        return isCheck ? Promise.reject(new Error("No process.")) : supervisor.context.startProcessAsync(request);
+      }
+    }, null, ["-c", "core.fscache=true"]);
+
+    await reading.runAsync(write(new GitArguments(["add"]).withPaths(["a.txt"])).comparing(() => Promise.resolve(void order.push("comparison"))));
+
+    assert.deepEqual(order, ["settings", "comparison", "git"]);
+  });
+
   test("a run takes its own settings from the environment, out of its arguments", async () => {
     const run = ProgramRun.readGit(new GitArguments(["config", "--get", "sample.key"]), repository.folder, limits)
       .withVariables({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "sample.key", GIT_CONFIG_VALUE_0: "hidden" });

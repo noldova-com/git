@@ -61,14 +61,16 @@ describe("StatusFingerprint", () => {
     assert.equal(await readAsync(""), seen[4]);
   });
 
-  test("moves with the files, the repository and the remote's addresses, and with nothing else of the remote", () => {
+  test("moves with the files, the repository, the remote's addresses, the upstream's commit and the operation in progress, and with nothing else of the remote", () => {
     const remoteAt = (location: string | null, host: string = "host.example"): GitRemote => new GitRemote("origin", host, "team/repo", RemoteTransport.Ssh, undefined, location);
-    const first = StatusFingerprint.of("files", "r1", remoteAt("4f2a"));
+    const of = (files: string, repository: string, remote: GitRemote | null, upstreamId: string | null = "u1", operation: string = "none"): string =>
+      StatusFingerprint.of(files, repository, remote, upstreamId, operation);
+    const first = of("files", "r1", remoteAt("4f2a"));
 
     assert.match(first, /^[0-9a-f]{64}$/v);
-    assert.equal(StatusFingerprint.of("files", "r1", remoteAt("4f2a", "other.example")), first);
-    assert.equal(new Set([first, StatusFingerprint.of("more", "r1", remoteAt("4f2a")), StatusFingerprint.of("files", "r2", remoteAt("4f2a")),
-      StatusFingerprint.of("files", "r1", remoteAt("9c1e")), StatusFingerprint.of("files", "r1", null)]).size, 5);
+    assert.equal(of("files", "r1", remoteAt("4f2a", "other.example")), first);
+    assert.equal(new Set([first, of("more", "r1", remoteAt("4f2a")), of("files", "r2", remoteAt("4f2a")), of("files", "r1", remoteAt("9c1e")), of("files", "r1", null),
+      of("files", "r1", remoteAt("4f2a"), "u2"), of("files", "r1", remoteAt("4f2a"), null), of("files", "r1", remoteAt("4f2a"), "u1", "merge")]).size, 8);
   });
 
   test("fails on a file it can't stat for a reason other than its absence, rather than reading it as missing", async () => {

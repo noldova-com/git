@@ -55,7 +55,7 @@ export class StatusParser {
         entries.push(entry);
         if (!Object.isNull(entry.conflict))
           versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.readStages(record));
-        else if (StatusPaths.isDiscardable(entry) && entry.index !== FileState.Untracked)
+        else if (StatusPaths.isChanged(entry) && entry.index !== FileState.Untracked)
           versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.MARKED.includes(entry.worktree) ? null : StatusParser.readVersion(record));
       }
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")

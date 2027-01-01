@@ -12,7 +12,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { ProcessExit } from "@noldova/desktop.runtime";
-import { ConflictResolution, FailureCode, GitNames, GitSeenRepository, type GitStatus, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
+import { ConflictResolution, FailureCode, GitNames, GitSeenRepository, type GitStatus, OperationKind, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
@@ -193,6 +193,10 @@ describe("A value a write relies on that changes right before git starts", () =>
     await gitAsync("symbolic-ref", "HEAD", "refs/heads/aside");
   };
   const operationAsync = async (): Promise<void> => await writeFile(path.join(repository.gitFolder, "REVERT_HEAD"), `${await gitAsync("rev-parse", "HEAD")}\n`);
+  const stageTextAsync = async (file: string): Promise<void> => {
+    const blob = (await repository.runGitAsync(["hash-object", "-w", "--stdin"], LATER)).trim();
+    await gitAsync("update-index", "--cacheinfo", `100644,${blob},${file}`);
+  };
   const versionAsync = async (): Promise<void> => {
     const blob = (await repository.runGitAsync(["hash-object", "-w", "--stdin"], LATER)).trim();
     await repository.runGitAsync(["update-index", "--index-info"], `100644 ${blob} 2\ta.txt\n`);
@@ -208,7 +212,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         await repository.writeAsync("c.txt", "edited\n");
         return new StageWriter(runner, hooks, filters, ["a.txt", "c.txt"]);
       },
-      changes: { ...head, "the first file": () => repository.writeAsync("a.txt", LATER), "the second file": () => repository.writeAsync("c.txt", LATER), "the index": stageAsync }
+      changes: { ...head, "the index": stageAsync }
     },
     {
       name: "the second part of a stage", at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway("1 of 2 files were staged."),
@@ -217,26 +221,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         await repository.writeAsync("c.txt", "edited\n");
         return new StageWriter(runner, hooks, filters, ["a.txt", "c.txt"]);
       },
-      changes: { ...head, "its file": () => repository.writeAsync("c.txt", LATER), "the index": stageAsync }
-    },
-    {
-      name: "a stage of a deleted file", at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => {
-        await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
-        return new StageWriter(runner, hooks, filters, ["a.txt"]);
-      },
-      changes: { "the file, which is there again": () => rename(path.join(repository.root, "a.txt"), fileOf("a.txt")) }
-    },
-    {
-      name: "a stage of a submodule", at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => {
-        await gitAsync("clone", "--quiet", remote, "sub");
-        await gitAsync("add", "sub");
-        await gitAsync("commit", "--quiet", "-m", "Add sub");
-        await gitAsync("-C", "sub", "commit", "--quiet", "--allow-empty", "-m", "Ahead");
-        return new StageWriter(runner, hooks, filters, ["sub"]);
-      },
-      changes: { "its commit": () => gitAsync("-C", "sub", "commit", "--quiet", "--allow-empty", "-m", "Later") }
+      changes: { ...head, "what is staged for its file": () => stageTextAsync("c.txt") }
     },
     {
       name: "a new branch", at: 1, code: FailureCode.Stale,
@@ -473,6 +458,32 @@ describe("A value a write relies on that changes right before git starts", () =>
     assert.ok(startedWrites() >= moment.at);
   });
 
+  test("stages what the files hold as git starts, also in a later part, and when another file is staged meanwhile", async () => {
+    await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+    await repository.writeAsync("c.txt", "edited\n");
+    runner.onWrite = async count => {
+      if (count === 2) {
+        await stageAsync();
+        await repository.writeAsync("c.txt", LATER);
+      }
+    };
+
+    assert.equal(await runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "c.txt"])), null);
+    assert.equal(`${await gitAsync("show", ":c.txt")}\n`, LATER);
+    assert.equal(await gitAsync("diff", "--cached", "--name-only"), "a.txt\nc.txt\nstaged.txt");
+  });
+
+  test("stages a submodule in a later part", async () => {
+    await gitAsync("clone", "--quiet", remote, "sub");
+    await gitAsync("add", "sub");
+    await gitAsync("commit", "--quiet", "-m", "Add sub");
+    await gitAsync("-C", "sub", "commit", "--quiet", "--allow-empty", "-m", "Ahead");
+    await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+
+    assert.equal(await runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "sub"])), null);
+    assert.equal(await gitAsync("diff", "--cached", "--name-only"), "a.txt\nsub");
+  });
+
   test.each(["the branch", "the first commit", "the operation in progress"])("makes no branch in a repository without a commit: %s", async value => {
     const first = await gitAsync("rev-parse", "HEAD");
     const outcomes: unknown[] = [];
@@ -567,7 +578,7 @@ describe("A value a write relies on that changes right before git starts", () =>
       const failure = await runAsync(write);
 
       assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one"));
+      assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one" ? OperationKind.Rebase : null));
       assert.equal(startedWrites(), 0);
     });
 

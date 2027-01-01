@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { GitOperation } from "@noldova/git.protocol";
 
 import { OperationLeftException } from "../exceptions/operation-left.exception.ts";
 import { RepositoryMovedException } from "../exceptions/repository-moved.exception.ts";
@@ -39,7 +40,7 @@ export class StartedOperation {
   // Fails when something is left, or when nothing tells whether it is.
   public async endAsync(output: IUntrustedText, signal?: AbortSignal): Promise<void> {
     try {
-      if (!await this.isLeftAsync())
+      if (Object.isNull(await this.readLeftAsync()))
         return;
       const { top, gitFolder, commonGitFolder } = this.folders;
       const abort = ProgramRun.writeGit(new GitArguments([this.command, Resources.abortOption]), top, gitFolder, commonGitFolder, this.limits, signal);
@@ -51,14 +52,19 @@ export class StartedOperation {
       if (signal?.aborted === true || error instanceof RepositoryMovedException)
         throw error;
       if (!(error instanceof StatusMovedException))
-        throw new OperationLeftException(this.command, output, false);
+        throw new OperationLeftException(this.command, output, null);
     }
-    const isLeft = await this.isLeftAsync().catch(() => null);
-    if (isLeft !== false)
-      throw new OperationLeftException(this.command, output, isLeft === true);
+    let left: GitOperation | null;
+    try {
+      left = await this.readLeftAsync();
+    } catch {
+      throw new OperationLeftException(this.command, output, null);
+    }
+    if (!Object.isNull(left))
+      throw new OperationLeftException(this.command, output, left.kind);
   }
 
-  private async isLeftAsync(): Promise<boolean> {
-    return !Object.isNull(await OperationReader.readAsync(this.folders.gitFolder));
+  private async readLeftAsync(): Promise<GitOperation | null> {
+    return await OperationReader.readAsync(this.folders.gitFolder);
   }
 }

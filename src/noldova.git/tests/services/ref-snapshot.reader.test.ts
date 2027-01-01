@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { chmod, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
@@ -16,6 +16,7 @@ import { FailureCode } from "@noldova/git.protocol";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
+import { IndexCopies } from "../../src/services/index-copies.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -88,17 +89,32 @@ describe("RefSnapshotReader", () => {
     assert.equal((await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true)).index, null);
   });
 
-  test("reads the index's tree without running the repository's post-index-change hook, though the read writes the index", async () => {
+  test("reads the index's tree without running the repository's post-index-change hook and without writing its index, and marks the index the tree is of", async () => {
     await repository.writeAsync("c.txt", "c\n");
     await repository.runGitAsync(["update-index", "--add", "c.txt"]);
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");
     await writeFile(hook, "#!/bin/sh\ntouch \"$(git rev-parse --git-dir)/hook-ran\"\n");
     await chmod(hook, 0o755);
 
+    const mark = await IndexCopies.markAsync(folders.gitFolder);
+
     const snapshot = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true);
 
     assert.ok(!(await readdir(repository.gitFolder)).includes("hook-ran"));
+    assert.deepEqual([snapshot.indexMark, await IndexCopies.markAsync(folders.gitFolder)], [mark, mark]);
+    assert.deepEqual(await readdir(path.join(await supervisor.context.getWorkFolderAsync(), "index-copies")), []);
     assert.equal(snapshot.index, (await repository.runGitAsync(["write-tree"])).trim());
+  });
+
+  test("reads an index that isn't there yet as an empty one, and one that can't be read as no tree", async () => {
+    const index = path.join(repository.gitFolder, "index");
+    await rename(index, path.join(repository.root, "index"));
+    const mark = await IndexCopies.markAsync(folders.gitFolder);
+    const missing = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true);
+    await mkdir(index);
+    const unread = await new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true);
+
+    assert.deepEqual([missing.index, missing.indexMark, unread.index, unread.indexMark], ["4b825dc642cb6eb9a060e54bf8d69288fbee4904", mark, null, null]);
   });
 
   test("leaves the index's tree unread when the configuration has a hook the read can't switch off", async () => {

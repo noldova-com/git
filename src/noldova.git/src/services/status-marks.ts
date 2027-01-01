@@ -18,17 +18,15 @@ import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 
 // What the file system said of each path of a status as it was read: its size, times and mode, or that nothing was there; and the version the index held of each
-// file changed in the working folder, with the commit each submodule was at. A write that waits after its status tells by them whether a path changed since.
+// file changed in the working folder. A write that waits after its status tells by them whether a path changed since.
 export class StatusMarks {
   private static readonly KEPT: WeakMap<GitStatus, StatusMarks> = new WeakMap();
   private readonly marks: ReadonlyMap<string, string>;
   private readonly versions: ReadonlyMap<string, string | null>;
-  private readonly heads: ReadonlyMap<string, string>;
 
-  private constructor(marks: ReadonlyMap<string, string>, versions: ReadonlyMap<string, string | null>, heads: ReadonlyMap<string, string> = new Map()) {
+  private constructor(marks: ReadonlyMap<string, string>, versions: ReadonlyMap<string, string | null>) {
     this.marks = marks;
     this.versions = versions;
-    this.heads = heads;
   }
 
   // Every path's mark, in the entries' order.
@@ -53,13 +51,9 @@ export class StatusMarks {
   }
 
   // Whether something stands again at the path of a file that was deleted, where a folder is `WorktreeRoom`'s to judge: one that new files just left is empty.
-  public static async hasComeBackAsync(top: string, file: string | GitPath): Promise<boolean> {
-    const stats = await StatusMarks.statAsync(Object.isString(file) ? path.join(top, file) : file.fileIn(top));
+  public static async hasComeBackAsync(top: string, file: string): Promise<boolean> {
+    const stats = await StatusMarks.statAsync(path.join(top, file));
     return !Object.isNull(stats) && !stats.isDirectory();
-  }
-
-  public withHeads(heads: ReadonlyMap<string, string>): StatusMarks {
-    return new StatusMarks(this.marks, this.versions, heads);
   }
 
   public keepFor(status: GitStatus): GitStatus {
@@ -68,19 +62,8 @@ export class StatusMarks {
   }
 
   // Whether the path holds something else than it did then, nothing included.
-  public async hasChangedAsync(top: string, file: string | GitPath): Promise<boolean> {
-    const named = Object.isString(file) ? new GitPath(file, undefined) : file;
-    return await StatusMarks.ofAsync(named.fileIn(top)) !== this.marks.get(GitPath.keyOf(named.text, named.bytes));
-  }
-
-  // Of the paths, the submodules the status listed.
-  public submodulesIn(paths: readonly GitPath[]): readonly string[] {
-    return paths.map(t => t.text).filter(t => this.heads.has(t));
-  }
-
-  // Whether the submodule's folder was at another commit then, or git can't tell, then or now.
-  public hasOtherHead(submodule: string, head: string | undefined): boolean {
-    return head !== this.heads.get(submodule) || head?.startsWith(Resources.readHeadPrefix) !== true;
+  public async hasChangedAsync(top: string, file: string): Promise<boolean> {
+    return StatusMarks.markOf(await StatusMarks.statAsync(path.join(top, file))) !== this.marks.get(file);
   }
 
   // The same at once, for a write that lets nothing happen between the look and itself.

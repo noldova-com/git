@@ -27,11 +27,11 @@ export class IndexVersionsReader {
     this.runner = runner;
   }
 
-  // The whole entry the index has for each of the paths, by path: git's tag for it, which tells one the index holds back from the working folder, its mode, id and
+  // The whole entry the index has for each of the paths, by its key, which is the path itself where it is text: git's tag for it, which tells one the index holds back from the working folder, its mode, id and
   // stage, one for each stage of a file in conflict; or null for one that `git add -N` only marked, which the index lists as it lists an empty file. It lists the whole
   // index, since matching thousands of paths takes git longer.
-  public async readAsync(top: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
-    const wanted = new Map(paths.map(t => [new GitPath(t, undefined).raw, t]));
+  public async readAsync(top: string, paths: readonly (string | GitPath)[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
+    const wanted = new Map(paths.map(t => Object.isString(t) ? new GitPath(t, undefined) : t).map(t => [t.raw, GitPath.keyOf(t.text, t.bytes)]));
     const versions = new Map<string, string | null>();
     let hasEmpty = false;
     for (const record of await this.listAsync(IndexVersionsReader.ARGUMENTS, Resources.lsFilesCommand, top, signal)) {

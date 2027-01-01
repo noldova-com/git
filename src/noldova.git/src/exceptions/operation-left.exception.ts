@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FailureCode, type GitCode } from "@noldova/git.protocol";
+import { FailureCode, type GitCode, type OperationKind } from "@noldova/git.protocol";
 
 import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { Resources } from "../resources.ts";
@@ -18,8 +18,8 @@ export class OperationLeftException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText;
 
-  public constructor(command: string, output: IUntrustedText, isKnown: boolean) {
-    super(Resources.formatOperationLeft(command, isKnown));
+  public constructor(command: string, output: IUntrustedText, left: OperationKind | null) {
+    super(Resources.formatOperationLeft(command, left));
 
     this.output = output;
   }

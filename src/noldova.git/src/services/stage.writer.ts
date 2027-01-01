@@ -17,7 +17,6 @@ import { StoppedPartwayException } from "../exceptions/stopped-partway.exception
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
-import { LimitedMap } from "../models/limited-map.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -26,12 +25,11 @@ import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
-import { IndexCopies } from "./index-copies.ts";
+import { IndexVersionsReader } from "./index-versions.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { ShownFileCheck } from "./shown-file.check.ts";
 import { StatusMarks } from "./status-marks.ts";
-import { SubmoduleHeadsReader } from "./submodule-heads.reader.ts";
 import { WriteGuard } from "./write-guard.ts";
 
 export class StageWriter implements IGitWrite {
@@ -109,7 +107,6 @@ export class StageWriter implements IGitWrite {
       ...StageWriter.batchesOf(StageWriter.DELETED, paths.filter(t => deleted.has(t.raw))), ...StageWriter.batchesOf(StageWriter.PRESENT, paths.filter(t => !deleted.has(t.raw)))
     ];
     let done = 0;
-    let index: string | null = null;
     for (const [gitArguments, batch] of batches) {
       // A cancel, or the call's signal, such as an agent tool's deadline, stops the stage between batches, never git itself, which would leave index.lock.
       if (signal?.aborted === true && done === 0)
@@ -118,35 +115,28 @@ export class StageWriter implements IGitWrite {
         throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
       if (signal?.aborted === true || this.isCancelled())
         return;
-      const [before, mark] = [done, index];
+      const before = done;
       try {
         await this.stageAsync(folders, gitArguments, batch, done, paths.length, async () => {
-          // The guard compares the branch, its commit and the index before the first batch, which itself changes the index.
-          if (before > 0) {
-            await WriteGuard.requireBaseAsync();
-            if (!await IndexCopies.isStillAsync(folders.gitFolder, mark))
-              throw new StatusMovedException();
-          }
-          await this.requireFilesAsync(folders.top, batch, deleted, StatusMarks.of(status), signal);
+          if (before > 0)
+            await this.requireStagedAsync(folders.top, batch, StatusMarks.of(status), signal);
           await this.shown?.requireAsync(folders, status);
         });
       } catch (error) {
         throw before > 0 && error instanceof StatusMovedException ? new StoppedPartwayException(Resources.formatStagedSoFar(before, paths.length)) : error;
       }
-      index = await IndexCopies.markAsync(folders.gitFolder);
       this.hasWritten = true;
       done += batch.length;
       this.onProgress?.(done, paths.length);
     }
   }
 
-  // Git stages what each file holds as it starts, so each one has to hold what the status was read on: a deleted one still nothing, and a submodule its commit.
-  private async requireFilesAsync(top: string, batch: readonly GitPath[], deleted: ReadonlySet<string>, marks: StatusMarks, signal?: AbortSignal): Promise<void> {
-    const submodules = marks.submodulesIn(batch.filter(t => !deleted.has(t.raw)));
-    const heads = await new SubmoduleHeadsReader(this.runner).readAsync(top, submodules, signal);
-    const changed = await LimitedMap.mapAsync(batch, Resources.filesReadAtOnce, async t => deleted.has(t.raw) ? await StatusMarks.hasComeBackAsync(top, t)
-      : heads.has(t.text) ? marks.hasOtherHead(t.text, heads.get(t.text)) : await marks.hasChangedAsync(top, t));
-    if (changed.includes(true))
+  // The guard compares the branch, its commit, the operation in progress and the index before the first batch, which itself changes the index, so a later one compares
+  // what is staged for its own files. What a file holds may be newer than what was shown, as with `git add`: staging it loses nothing.
+  private async requireStagedAsync(top: string, batch: readonly GitPath[], marks: StatusMarks, signal?: AbortSignal): Promise<void> {
+    await WriteGuard.requireBaseAsync();
+    const versions = await new IndexVersionsReader(this.runner).readAsync(top, batch, signal);
+    if (batch.map(t => GitPath.keyOf(t.text, t.bytes)).some(t => marks.hasOtherVersion(t, versions.get(t))))
       throw new StatusMovedException();
   }
 

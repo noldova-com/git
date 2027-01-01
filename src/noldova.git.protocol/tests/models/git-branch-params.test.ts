@@ -57,6 +57,16 @@ describe("GitBranchParams", () => {
     assert.throws(() => GitBranchParams.fromJson({ folder: "/repo", name: "main", basedOn: "f1", commit: "abc" }), { name: "ProtocolFieldException", field: "$.commit" });
   });
 
+  it("says that the branch is a remote's only when it is, and refuses an answer that isn't yes or no", () => {
+    const json = { folder: "/repo", name: "main", basedOn: "f1" };
+    const params = new GitBranchParams("/repo", "main", "f1", undefined, null, null, true);
+
+    assert.deepEqual([params.fromRemote, new GitBranchParams("/repo", "main", "f1").fromRemote], [true, false]);
+    assert.deepEqual(params.toJson(), { ...json, fromRemote: true });
+    assert.deepEqual(GitBranchParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitBranchParams.fromJson({ ...json, fromRemote: "yes" }), { name: "JsonException", path: "$.fromRemote" });
+  });
+
   it("refuses a relative folder, an empty or missing fingerprint and an unknown field, naming its path", () => {
     assert.throws(() => new GitBranchParams("repo", "main", "f"), { name: "ProtocolFieldException", field: "folder" });
     assert.throws(() => new GitBranchParams("/repo", "main", ""), { name: "ProtocolFieldException", field: "basedOn" });

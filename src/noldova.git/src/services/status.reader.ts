@@ -18,6 +18,7 @@ import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import type { ParsedStatus } from "../models/parsed-status.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
@@ -33,7 +34,6 @@ import { RepositoryIdentity } from "./repository-identity.ts";
 import { StatusFingerprint } from "./status-fingerprint.ts";
 import { StatusMarks } from "./status-marks.ts";
 import { StatusParser } from "./status.parser.ts";
-import { SubmoduleHeadsReader } from "./submodule-heads.reader.ts";
 
 export class StatusReader {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
@@ -41,12 +41,12 @@ export class StatusReader {
   private static readonly WITHOUT_RENAMES: GitArguments = new GitArguments([...Resources.statusArguments, Resources.noRenamesOption]);
   private static readonly UPSTREAM_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly UPSTREAM: GitArguments = new GitArguments(Resources.upstreamIdArguments);
+  private static readonly SUBMODULE_HEAD: GitArguments = new GitArguments(Resources.headCommitCheckArguments);
   private readonly runner: ProgramRunner;
   private readonly counts: LineCountsReader;
   private readonly remotes: RemoteReader;
   private readonly filters: FilterOptionsReader;
   private readonly pointers: LfsPointerReader;
-  private readonly submodules: SubmoduleHeadsReader;
 
   public constructor(runner: ProgramRunner, databases: AppDatabases) {
     this.runner = runner;
@@ -54,7 +54,6 @@ export class StatusReader {
     this.remotes = new RemoteReader(runner);
     this.filters = new FilterOptionsReader(runner);
     this.pointers = new LfsPointerReader(runner, databases);
-    this.submodules = new SubmoduleHeadsReader(runner);
   }
 
   public async readAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<GitStatus> {
@@ -89,9 +88,9 @@ export class StatusReader {
     const [checked, marks, heads] = await Promise.all([
       this.pointers.cleanAsync(folders.top, parsed.entries, signal),
       StatusMarks.readAsync(folders.top, parsed.entries, parsed.versions),
-      this.submodules.readAsync(folders.top, parsed.entries.filter(t => !Object.isNull(t.submodule)).map(t => t.path), signal)
+      this.readSubmoduleHeadsAsync(folders, parsed, signal)
     ]);
-    const files = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, Buffer.from([...heads.values()].join("")));
+    const files = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, heads);
     const [entries, operation, operationMark, remote, upstreamId, fetchedAt, repository] = await Promise.all([
       counted ? this.counts.countAsync(folders, checked.entries, filters, signal) : checked.entries,
       OperationReader.readAsync(folders.gitFolder),
@@ -102,7 +101,7 @@ export class StatusReader {
       RepositoryIdentity.ofAsync(folders)
     ]);
     const fingerprint = StatusFingerprint.of(files, repository, remote, upstreamId, operationMark);
-    return marks.withHeads(heads).keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt, repository));
+    return marks.keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt, repository));
   }
 
   // Finding renames compares contents, so a partial clone that left some of them out has its status read without renames.
@@ -116,6 +115,14 @@ export class StatusReader {
         throw error;
       return await runAsync(StatusReader.WITHOUT_RENAMES);
     }
+  }
+
+  private async readSubmoduleHeadsAsync(folders: RepositoryFolders, parsed: ParsedStatus, signal?: AbortSignal): Promise<Buffer> {
+    const heads = await Promise.all(parsed.entries.filter(t => !Object.isNull(t.submodule)).map(async t => {
+      const result = await this.runner.runAsync(ProgramRun.readGit(StatusReader.SUBMODULE_HEAD, path.join(folders.top, t.path), StatusReader.UPSTREAM_LIMITS, signal));
+      return Buffer.concat([Buffer.from(`${result.exit.code}${Resources.recordSeparator}`), result.output]);
+    }));
+    return Buffer.concat(heads);
   }
 
   private static async readFetchedAtAsync(gitFolder: string): Promise<string | null> {

@@ -10,7 +10,7 @@ import { LineChange } from "@noldova/code.editor.diff";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ClonePhase, ConflictKind, ConflictResolution, DiffHunk, DiffLine, DiffScope, DiffScopeKind, FailureCode, FileState, GitAvatar, GitBranches,
-  GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
+  GitBranchTip, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
   GitJournal, GitMarkerCheck, GitPrediction, GitPushDestination, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan,
   GitStageProgress, GitStatus, GitStatusEntries, GitStatusEntriesParams, GitUndoProgress, LineKind, OperationKind, PredictionAction,
   PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
@@ -285,22 +285,40 @@ describe("GitRuntimeClient", () => {
     expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Git view ignored an undo's progress event it could not read: ProtocolFieldException: The field \$\.progress /u);
   });
 
-  it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on", async () => {
+  it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on, and the commit it was shown at where there is one", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { "git.renameBranch": null, "git.deleteBranch": null, "git.createTag": null, "git.deleteTag": null });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
     const id: string = "0123456789abcdef0123456789abcdef01234567";
 
-    await client.renameBranchAsync(folder, "old", "new", "f1");
-    await client.deleteBranchAsync(folder, "done", "f2");
+    await client.renameBranchAsync(folder, "old", "new", "f1", id);
+    await client.deleteBranchAsync(folder, "done", "f2", null);
     await client.createTagAsync(folder, "v1", id, "f3");
-    await client.deleteTagAsync(folder, "v1", "f4");
+    await client.deleteTagAsync(folder, "v1", "f4", id);
 
     expect(context.callsOf("requestAsync")).toEqual([
-      ["git.renameBranch", { folder, name: "old", newName: "new", basedOn: "f1" }],
+      ["git.renameBranch", { folder, name: "old", newName: "new", basedOn: "f1", commit: id }],
       ["git.deleteBranch", { folder, name: "done", basedOn: "f2" }],
       ["git.createTag", { folder, name: "v1", id, basedOn: "f3" }],
-      ["git.deleteTag", { folder, name: "v1", basedOn: "f4" }]
+      ["git.deleteTag", { folder, name: "v1", basedOn: "f4", commit: id }]
+    ]);
+  });
+
+  it("switches to a listed branch at the commit it was listed with, and to one the list has no local branch of only as a remote's", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.switchBranch": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const id: string = "0123456789abcdef0123456789abcdef01234567";
+    const listed: GitBranches = new GitBranches("main", ["listed", "main"], [], [], [], [new GitBranchTip("listed", id, "2027-01-01T10:00:00+01:00")]);
+
+    await client.switchListedBranchAsync(folder, "listed", "f1", listed);
+    await client.switchListedBranchAsync(folder, "elsewhere", "f1", listed);
+    await client.switchListedBranchAsync(folder, "unlisted", "f1", null);
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.switchBranch", { folder, name: "listed", basedOn: "f1", commit: id }],
+      ["git.switchBranch", { folder, name: "elsewhere", basedOn: "f1", fromRemote: true }],
+      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1" }]
     ]);
   });
 
