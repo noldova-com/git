@@ -207,7 +207,7 @@ describe("PullWriter", () => {
     await cleanUps.runAsync();
   });
 
-  test("asks an agent's pull at medium risk with the upstream, the branch and the hooks that will run, and refuses before asking what can't fast-forward", async () => {
+  test("asks an agent's pull at medium risk with the upstream, the branch and the hooks that may run, and refuses before asking what can't fast-forward", async () => {
     await pulls.trackAsync();
     const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
     const call: AgentCall = new AgentCall();
@@ -216,7 +216,7 @@ describe("PullWriter", () => {
       action: "git.pull",
       subject: folders.top,
       title: "Pull origin/main into main",
-      details: [{ label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }],
+      details: [{ label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" }],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny],
       labels: { [PermissionOption.AllowAlways]: "Always allow in this repository" }

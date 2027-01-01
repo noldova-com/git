@@ -13,7 +13,7 @@ import { describe, it } from "vitest";
 import { GitHooks } from "../../src/models/git-hooks.ts";
 
 describe("GitHooks", () => {
-  it("keeps the hooks that will run, none included, and reads back the same", () => {
+  it("keeps the hooks that may run, none included, and reads back the same", () => {
     const hooks = new GitHooks(["post-merge", "reference-transaction"]);
     const none = new GitHooks([]);
 

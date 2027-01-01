@@ -204,7 +204,7 @@ describe("AzureDevOpsAddReviewerComponent", () => {
     await search.untilAsync(() => !search.field.disabled);
 
     expect([ActionNotices.posted(search.context), search.element.querySelector("[role=alert]"), search.added, search.people().length]).toEqual([
-      [ActionNotices.failed("Add reviewer", cannot), ActionNotices.failed("Add reviewer", "Azure DevOps didn't answer, so nothing changed. Try again.")], null, [], 1]);
+      [ActionNotices.failed("Add reviewer", cannot), ActionNotices.failed("Add reviewer", "Azure DevOps didn't answer, so this may have gone through. Refresh before you try again.")], null, [], 1]);
     expect(search.context.callsOf("log").map(t => String(t[0]).includes("git-azure-devops.addReviewer"))).toEqual([true, true]);
   });
 

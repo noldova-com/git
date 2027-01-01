@@ -49,9 +49,9 @@ describe("Resources", () => {
     expect(Resources.formatUpstreamGone("origin/a")).toBe("origin/a is gone from its remote");
     expect(Resources.formatHostRowFailed("x")).toBe("The Git view shows the plain remote line, since a host row's claim failed: x");
     expect([Resources.formatPullHooks(null), Resources.formatPullHooks([]), Resources.formatPullHooks(["post-merge", "reference-transaction"])]).toEqual([
-      "Fetches and fast-forwards only, running the repository's hooks",
-      "Fetches and fast-forwards only. Hooks that will run: None",
-      "Fetches and fast-forwards only. Hooks that will run: post-merge, reference-transaction"
+      "Fetches and fast-forwards only",
+      "Fetches and fast-forwards only. Hooks that may run: None",
+      "Fetches and fast-forwards only. Hooks that may run: post-merge, reference-transaction"
     ]);
     expect(Resources.formatPullHooksFailed("x")).toBe("The Git view couldn't read the hooks a pull runs: x");
     expect(Resources.formatOpenHistoryFailed("/work/a", "x")).toBe("The Git view couldn't open the history of /work/a: x");

@@ -182,7 +182,7 @@ describe("PickWriter", () => {
     assert.throws(() => write.refuse(status), failsWith(PickDuringOperationException, GitCode.Conflict));
   });
 
-  test("asks an agent's merge at medium risk, once only, with the commit's subject and the merge hooks that will run", async () => {
+  test("asks an agent's merge at medium risk, once only, with the commit's subject and the merge hooks that may run", async () => {
     const { folders, status } = await readAsync();
     const id = await idOf("side");
     const hook = path.join(repository.gitFolder, "hooks", "post-merge");
@@ -194,7 +194,7 @@ describe("PickWriter", () => {
     assert.deepEqual([request?.action, request?.title, request?.details, request?.risk, request?.options], [
       "git.merge",
       `Merge ${id.slice(0, 7)} into main`,
-      [{ label: "Commit", kind: PermissionDetailKind.Text, value: "Change a on side" }, { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-merge" }],
+      [{ label: "Commit", kind: PermissionDetailKind.Text, value: "Change a on side" }, { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "post-merge" }],
       ToolRisk.Medium,
       [PermissionOption.AllowOnce, PermissionOption.Deny]
     ]);
@@ -203,7 +203,7 @@ describe("PickWriter", () => {
     assert.equal((await new PickWriter(runner, hooks, GitNames.mergeMethod, id).requestAsync(folders, detached, call))?.title, `Merge ${id.slice(0, 7)} into the detached HEAD`);
   });
 
-  test("asks an agent's pick at medium risk, once only, with the commit's subject and the hooks that will run", async () => {
+  test("asks an agent's pick at medium risk, once only, with the commit's subject and the hooks that may run", async () => {
     const { folders, status } = await readAsync();
     const id = await idOf("side~1");
 
@@ -211,7 +211,7 @@ describe("PickWriter", () => {
       action: "git.cherryPick",
       subject: folders.top,
       title: `Cherry-pick ${id.slice(0, 7)} onto main`,
-      details: [{ label: "Commit", kind: PermissionDetailKind.Text, value: "Add b" }, { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }],
+      details: [{ label: "Commit", kind: PermissionDetailKind.Text, value: "Add b" }, { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" }],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     });

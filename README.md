@@ -1,6 +1,6 @@
 # Git
 
-Git shows a repository's state in a Noldova desktop app and lets the app's AI agents work with it, and with the service that hosts it, with the person's approval.
+Git shows a repository's state in a Noldova desktop app and lets the app's AI agents work with it, and with the service that hosts it.
 It is a set of modules for apps built on [Noldova Desktop](https://github.com/noldova-com/desktop):
 
 - **Git**: the local repository, its changes, branches, commits and history, read and written through the person's own `git`.
@@ -10,7 +10,7 @@ The GitHub module is separate, so an app that needs only the local repository ad
 GitHub is the name of its owner's service; the module names it only to connect to it.
 The modules are product-neutral: an app adds their packages and configures them through their published API, and they hold no app's names, text or behavior.
 
-Each change an agent wants to make, such as a commit, a push or a comment, first raises a permission request, and the app's policy decides whether the person is asked.
+When an agent wants to make a change, such as a commit, a push or a comment, the app's policy decides when to ask you.
 
 It targets Windows, macOS and Linux on x64 and ARM64.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
