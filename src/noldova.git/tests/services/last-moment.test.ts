@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -136,6 +136,7 @@ describe("A value a write relies on that changes right before git starts", () =>
   let started: string[][];
   const cleanUps: CleanUps = new CleanUps();
 
+  const remoteOf = (fixture: RepositoryFixture): string => path.join(fixture.root, "remote.git");
   const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
   const fileOf = (name: string): string => path.join(repository.folder, name);
   const commitAsync = async (message: string, parent: string = "HEAD"): Promise<string> => await gitAsync("commit-tree", `${parent}^{tree}`, "-p", parent, "-m", message);
@@ -148,15 +149,21 @@ describe("A value a write relies on that changes right before git starts", () =>
   // Everything of the repository and its files that a write may change, read without writing the index anew.
   const pictureAsync = async (): Promise<readonly unknown[]> => {
     const names = (await readdir(repository.folder, { withFileTypes: true })).filter(t => t.isFile()).map(t => t.name).sort();
-    return [
-      await readFile(path.join(repository.gitFolder, "HEAD"), "utf8"), await gitAsync("for-each-ref"), await gitAsync("log", "--walk-reflogs", "--format=%H", "--all"),
-      await gitAsync("ls-files", "--stage"), await gitAsync("config", "--local", "--list"), await Promise.all(names.map(async t => [t, await readFile(fileOf(t), "utf8")]))
-    ];
+    return await Promise.all([
+      readFile(path.join(repository.gitFolder, "HEAD"), "utf8"), gitAsync("for-each-ref"), gitAsync("log", "--walk-reflogs", "--format=%H", "--all"),
+      gitAsync("ls-files", "--stage"), gitAsync("config", "--local", "--list"), Promise.all(names.map(async t => [t, await readFile(fileOf(t), "utf8")]))
+    ]);
   };
 
   beforeAll(async () => {
     template = await RepositoryFixture.createAsync();
     storage = await DesktopStorage.createAsync();
+    await template.writeAsync("c.txt", "c\n");
+    await template.runGitAsync(["add", "c.txt"]);
+    await template.runGitAsync(["commit", "--quiet", "-m", "Add c"]);
+    await template.runGitAsync(["clone", "--quiet", "--bare", template.folder, remoteOf(template)]);
+    await template.runGitAsync(["remote", "add", "origin", remoteOf(template)]);
+    await template.runGitAsync(["fetch", "--quiet", "origin"]);
   });
 
   afterAll(async () => {
@@ -168,13 +175,11 @@ describe("A value a write relies on that changes right before git starts", () =>
     cleanUps.add(() => repository.disposeAsync());
     desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
     cleanUps.add(() => desktop.disposeAsync());
-    await repository.writeAsync("c.txt", "c\n");
-    await gitAsync("add", "c.txt");
-    await gitAsync("commit", "--quiet", "-m", "Add c");
-    remote = path.join(repository.root, "remote.git");
-    await gitAsync("clone", "--quiet", "--bare", repository.folder, remote);
-    await gitAsync("remote", "add", "origin", remote);
-    await gitAsync("fetch", "--quiet", "origin");
+    remote = remoteOf(repository);
+    await cp(remoteOf(template), remote, { recursive: true });
+    await gitAsync("remote", "set-url", "origin", remote);
+    // The copied files have other times than the index has for them.
+    await gitAsync("update-index", "--refresh");
     started = [];
     runner = new SteppedRunner({ startProcessAsync: async request => {
       started.push([...request.arguments]);
