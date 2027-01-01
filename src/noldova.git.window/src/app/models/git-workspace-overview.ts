@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type GitRemote, type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
+import { type GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 
 import { Resources } from "../../resources.ts";
 import { GitAgentState } from "../enums/git-agent-state.ts";
@@ -97,33 +97,8 @@ export class GitWorkspaceOverview {
     return runs.filter(t => t.row.state === GitAgentState.Working);
   }
 
-  public static pushTargetsOf(shared: GitSharedBranch): readonly GitBulkTarget[] {
-    return shared.rows.map(row => {
-      const summary: GitRepositorySummary | null = row.summary();
-      const remote: GitRemote | null = summary?.remote ?? null;
-      return new GitBulkTarget(row.folder, row.name, shared.branch, GitWorkspaceOverview.pushUpstreamOf(summary?.upstream ?? null, remote), remote);
-    });
-  }
-
-  public static pushUpstreamOf(upstream: string | null, remote: GitRemote | null): string | null {
-    return !Object.isNull(upstream) && !Object.isNull(remote) && upstream.startsWith(Resources.formatRemotePrefix(remote.name)) ? upstream : null;
-  }
-
-  public static isSameRemote(read: GitRemote | null, confirmed: GitRemote | null): boolean {
-    if (Object.isNull(read) || Object.isNull(confirmed))
-      return read === confirmed;
-    return read.name === confirmed.name && read.host === confirmed.host && read.path === confirmed.path && read.transport === confirmed.transport;
-  }
-
-  public static placeOf(remote: GitRemote | null): string | null {
-    return Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path) ? null : `${remote.host}/${remote.path}`;
-  }
-
-  public static pullTargetsOf(rows: readonly GitWorkspaceRow[]): readonly GitBulkTarget[] {
-    return rows.map(row => {
-      const summary: GitRepositorySummary | null = row.summary();
-      return new GitBulkTarget(row.folder, row.name, summary?.branch ?? null, summary?.upstream ?? null, summary?.remote ?? null, summary?.head ?? null);
-    });
+  public static targetsOf(rows: readonly GitWorkspaceRow[]): readonly GitBulkTarget[] {
+    return rows.map(t => new GitBulkTarget(t.folder, t.name, t.summary()?.status ?? null));
   }
 
   public static scanLinesOf(folder: string, scan: GitRepositoryScan): readonly string[] {

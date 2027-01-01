@@ -619,7 +619,7 @@ export class GitViewStateService {
   // Creates the branch in the repository the dialog named, also when the view shows another one by the time the person answers.
   public async newBranchAsync(): Promise<void> {
     await this.target()?.askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) =>
-      this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn), null, undefined, asked.renewed(this.target())));
+      this.writeAsync(Resources.createBranchTitle, (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn, asked.seen), null, undefined, asked));
   }
 
   public async forcePushAsync(offer: GitForcePushOffer): Promise<boolean> {
@@ -769,7 +769,8 @@ export class GitViewStateService {
         }
       if (Object.isNull(before) || Object.isNull(before.branch) || Object.isNull(before.upstream) || Object.isNull(head)
         || head === before.head || Object.isNull(after) || after.branch !== before.branch || after.head !== head || after.upstream?.name !== before.upstream.name
-        || after.upstream.id !== before.upstream.id || !GitWorkspaceOverview.isSameRemote(after.remote, before.remote))
+        || after.upstream.id !== before.upstream.id || after.repository !== before.repository
+        || after.remote?.location !== before.remote?.location)
         await this.notices.warnAsync(warned, Resources.pushMovedMessage);
       else if (Object.isNull(destination))
         await this.notices.warnAsync(warned, Resources.pushUnreadMessage);

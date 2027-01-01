@@ -17,7 +17,6 @@ import { HostKeyUnknownException } from "../exceptions/host-key-unknown.exceptio
 import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { NothingToPushException } from "../exceptions/nothing-to-push.exception.ts";
 import { PushBehindException } from "../exceptions/push-behind.exception.ts";
-import { PushDestinationMovedException } from "../exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../exceptions/push-detached.exception.ts";
 import { PushNoRemoteException } from "../exceptions/push-no-remote.exception.ts";
 import { PushRemoteAheadException } from "../exceptions/push-remote-ahead.exception.ts";
@@ -41,11 +40,12 @@ import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import { MethodFailures } from "./method-failures.ts";
 import type { ProgramRunner } from "./program-runner.ts";
-import { PushDestinationReader } from "./push-destination.reader.ts";
+import { RemoteBinding } from "./remote-binding.ts";
 import type { SessionBranches } from "./session-branches.ts";
 
 export class PushWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.None;
+  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.configOutputBytes, Resources.gitReadMilliseconds);
   private static readonly ONCE: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
@@ -119,14 +119,13 @@ export class PushWriter implements IGitWrite {
       isAlways ? PushWriter.ALWAYS : PushWriter.ONCE);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
     const { branch, head, remote } = PushWriter.targetOf(status);
     const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);
-    // Read last, since the status's fingerprint doesn't hold the addresses a push goes to.
-    if (!Object.isNull(this.destination) && (await new PushDestinationReader(this.runner).readAsync(folders.top, remote.name, signal)).id !== this.destination)
-      throw new PushDestinationMovedException();
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal));
+    const bound = await new RemoteBinding(this.runner).pushAsync(folders.top, remote.name, this.destination, signal);
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal)
+      .withVariables(bound).after(look));
     if (result.exit.code !== 0)
       throw PushWriter.failureOf(result);
     if (!Object.isNull(status.upstream))

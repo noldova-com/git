@@ -12,7 +12,6 @@ import { ButtonComponent, ButtonVariant, DialogComponent } from "@noldova/ui.com
 
 import { Resources } from "../../../resources.ts";
 import type { GitBulkTarget } from "../../models/git-bulk-target.ts";
-import { GitWorkspaceOverview } from "../../models/git-workspace-overview.ts";
 
 @Component({
   selector: "nol-git-bulk-push-dialog",
@@ -29,5 +28,5 @@ export class GitBulkPushDialogComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly title: Signal<string> = computed(() => Resources.formatPushAllTitle(this.branch()));
   protected readonly lines: Signal<readonly string[]> = computed(() => this.targets().map(t => Object.isNull(t.upstream) ? Resources.formatPushSkipped(t.repository, this.branch())
-    : Object.isNull(t.destination) ? Resources.formatPushUnread(t.repository) : Resources.formatPushTarget(t.repository, this.branch(), t.upstream, GitWorkspaceOverview.placeOf(t.remote))));
+    : Object.isNull(t.destination) ? Resources.formatPushUnread(t.repository) : Resources.formatPushTarget(t.repository, this.branch(), t.upstream, t.destination.places)));
 }

@@ -5,6 +5,8 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { createHash } from "node:crypto";
+
 import "@noldova/context.core";
 import { type GitRemote, UntrustedSource } from "@noldova/git.protocol";
 
@@ -46,8 +48,7 @@ export class RemoteReader {
     if (Object.isNull(name) || Object.isUndefined(configured))
       return null;
     const urls: string = await this.readUrlsAsync(top, name, configured, signal);
-    return RemoteUrl.toRemote(name, RemoteReader.firstOf(urls), createHash(Resources.digestAlgorithm)
-      .update(name).update(Resources.recordSeparator).update(urls).digest(Resources.hexEncoding));
+    return RemoteUrl.toRemote(name, RemoteReader.firstOf(urls), RemoteReader.locationOf(name, urls, output));
   }
 
   private async readConfigAsync(top: string, signal?: AbortSignal): Promise<string | null> {
@@ -59,10 +60,19 @@ export class RemoteReader {
     return result.output.toString(Resources.utf8Encoding);
   }
 
-  // Every address git has for the remote after insteadOf, a line each; a fetch takes the first. They may hold a password, so only their hash leaves.
+  // Every address git has for the remote after insteadOf, a line each; a fetch takes the first.
   private async readUrlsAsync(top: string, name: string, configured: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments([...Resources.remoteUrlArguments, name]), top, RemoteReader.LIMITS, signal));
     return result.exit.code !== 0 || result.isTruncated ? configured : result.output.toString(Resources.utf8Encoding);
+  }
+
+  // Where a fetch goes, and the settings that send a push elsewhere. They may hold a password, so only their hash leaves.
+  private static locationOf(name: string, urls: string, output: string): string {
+    const pushes: readonly string[] = output.split(Resources.recordSeparator).filter(t => {
+      const key: string = RemoteReader.keyOf(t);
+      return key === Resources.formatPushUrlKey(name) || key.startsWith(Resources.urlKeyPrefix);
+    });
+    return createHash(Resources.digestAlgorithm).update(JSON.stringify([name, urls, pushes])).digest(Resources.hexEncoding);
   }
 
   private static firstOf(urls: string): string {

@@ -27,7 +27,7 @@ export class GitStatusCounts {
     });
 
     return new GitStatus(next.branch, next.head, next.upstream, entries, next.truncated, next.fingerprint, next.operation, next.remote, next.uncheckedLfsFiles,
-      next.fetchedAt);
+      next.fetchedAt, false, undefined, next.repository);
   }
 
   // Tells apart entries whose paths read the same because they aren't UTF-8.

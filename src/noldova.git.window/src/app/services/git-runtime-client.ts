@@ -70,6 +70,7 @@ import {
   type RebaseStep,
   GitPushDestination,
   GitPushDestinationParams,
+  GitSeenRepository,
   GitPushParams,
   GitResolveParams,
   GitSaveFileParams, type GitShownFile,
@@ -311,12 +312,12 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn, repository).toJson());
   }
 
-  public async createBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
+  public async createBranchAsync(folder: string, name: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, null, seen).toJson());
   }
 
-  public async switchBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
+  public async switchBranchAsync(folder: string, name: string, basedOn: string, commit: string | null = null, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit, seen).toJson());
   }
 
   public async commitAsync(folder: string, message: string, basedOn: string): Promise<string | null> {
@@ -329,8 +330,8 @@ export class GitRuntimeClient {
     return Object.isString(result) ? result : null;
   }
 
-  public async pushAsync(folder: string, basedOn: string, destination: string | null = null): Promise<void> {
-    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn, undefined, destination).toJson());
+  public async pushAsync(folder: string, basedOn: string, destination: string | null = null, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn, undefined, destination, seen).toJson());
   }
 
   public async undoCommitAsync(folder: string, basedOn: string): Promise<void> {
@@ -349,8 +350,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.fetchMethod, new GitFetchParams(folder, basedOn, allRemotes).toJson());
   }
 
-  public async pullAsync(folder: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.pullMethod, new GitPullParams(folder, basedOn).toJson());
+  public async pullAsync(folder: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.pullMethod, new GitPullParams(folder, basedOn, undefined, seen).toJson());
   }
 
   public async createBranchAtAsync(folder: string, name: string, id: string, basedOn: string): Promise<void> {
@@ -389,8 +390,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.cherryPickMethod, new GitPickParams(folder, id, basedOn).toJson());
   }
 
-  public async mergeAsync(folder: string, id: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.mergeMethod, new GitPickParams(folder, id, basedOn).toJson());
+  public async mergeAsync(folder: string, id: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.mergeMethod, new GitPickParams(folder, id, basedOn, undefined, seen).toJson());
   }
 
   public async revertAsync(folder: string, id: string, basedOn: string): Promise<void> {
@@ -594,6 +595,6 @@ export class GitRuntimeClient {
     }
 
     return status.more ? new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote,
-      status.uncheckedLfsFiles, status.fetchedAt) : status;
+      status.uncheckedLfsFiles, status.fetchedAt, false, undefined, status.repository) : status;
   }
 }

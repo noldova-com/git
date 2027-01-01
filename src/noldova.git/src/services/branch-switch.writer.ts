@@ -12,6 +12,7 @@ import { FileState, GitNames, type GitStatus, UndoMode, UntrustedSource } from "
 import { AlreadyOnBranchException } from "../exceptions/already-on-branch.exception.ts";
 import { BranchCheckedOutException } from "../exceptions/branch-checked-out.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { SwitchChangesInTheWayException } from "../exceptions/switch-changes-in-the-way.exception.ts";
 import { SwitchDuringOperationException } from "../exceptions/switch-during-operation.exception.ts";
 import { SwitchNoBranchException } from "../exceptions/switch-no-branch.exception.ts";
@@ -31,6 +32,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 export class BranchSwitchWriter implements IGitWrite {
   public readonly method: string = GitNames.switchBranchMethod;
   public readonly undo: UndoMode = UndoMode.Switch;
+  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.checkoutMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly SHOW_BRANCH: GitArguments = new GitArguments(Resources.showRefArguments);
@@ -40,11 +42,13 @@ export class BranchSwitchWriter implements IGitWrite {
   private readonly runner: ProgramRunner;
   private readonly risks: CheckoutRisksReader;
   private readonly name: string;
+  private readonly commit: string | null;
 
-  public constructor(runner: ProgramRunner, risks: CheckoutRisksReader, name: string) {
+  public constructor(runner: ProgramRunner, risks: CheckoutRisksReader, name: string, commit: string | null = null) {
     this.runner = runner;
     this.risks = risks;
     this.name = name;
+    this.commit = commit;
   }
 
   public refuse(status: GitStatus): void {
@@ -119,9 +123,23 @@ export class BranchSwitchWriter implements IGitWrite {
     return result.exit.code === 0;
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+  // Git takes a branch to switch to by its name alone, so its commit is compared right before.
+  private async requireCommitAsync(top: string, signal?: AbortSignal): Promise<void> {
+    if (Object.isNull(this.commit))
+      return;
+    const gitArguments = new GitArguments([...Resources.refIdArguments, Resources.formatBranchRef(this.name)]);
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchSwitchWriter.READ_LIMITS, signal));
+    if (result.exit.code !== 0 || result.output.toString(Resources.utf8Encoding).trim() !== this.commit)
+      throw new StatusMovedException();
+  }
+
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
     const gitArguments = new GitArguments([Resources.switchCommand, this.name]);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchSwitchWriter.LIMITS, signal));
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchSwitchWriter.LIMITS, signal)
+      .after(async () => {
+        await this.requireCommitAsync(folders.top, signal);
+        await look();
+      }));
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);

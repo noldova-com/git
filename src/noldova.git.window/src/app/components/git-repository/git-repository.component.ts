@@ -244,8 +244,8 @@ export class GitRepositoryComponent {
 
   protected async newBranchAsync(folder: string, status: GitStatus): Promise<void> {
     await new GitWriteTarget(folder, status).askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) => {
-      const { folder: at, basedOn }: GitWriteTarget = asked.renewed(GitWriteTarget.of(this.folder(), this.status()));
-      return this.writeAsync(at, Resources.createBranchTitle, () => this.client.createBranchAsync(at, name, basedOn));
+      const { folder: at, basedOn, seen }: GitWriteTarget = asked;
+      return this.writeAsync(at, Resources.createBranchTitle, () => this.client.createBranchAsync(at, name, basedOn, seen));
     });
   }
 

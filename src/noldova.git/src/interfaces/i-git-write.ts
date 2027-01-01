@@ -24,6 +24,11 @@ export interface IGitWrite {
   /** True when the write may take the status the change monitor vouches for, in place of reading it again: one the undo journal can put back. */
   readonly isVouchable?: boolean;
 
+  /**
+   * True when `runAsync` calls `look` itself, in the turn of its git and right before it starts, as a write does whose git looks up the branch that is checked out.
+   */
+  readonly looksLast?: boolean;
+
   refuse(status: GitStatus): void;
 
   /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
@@ -34,5 +39,9 @@ export interface IGitWrite {
   /** What the write reads last, in its turn and before it counts as sent, so a refusal here tells an agent's tool that nothing ran. */
   prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 
-  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
+  /**
+   * Writes. `look` compares the repository once more with what the person saw and fails when it moved; until it has passed, nothing counts as sent. Only a write
+   * with `looksLast` gets one that isn't done yet.
+   */
+  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look?: () => Promise<void>): Promise<void>;
 }

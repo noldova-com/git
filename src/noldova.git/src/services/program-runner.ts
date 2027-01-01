@@ -59,6 +59,7 @@ export class ProgramRunner {
     if (Object.isNull(commonGitFolder))
       return await this.startAsync(run);
     return await this.writes.runAsync(commonGitFolder, async () => {
+      await run.before?.();
       const finish = run.isLogged ? this.commands?.start(commonGitFolder, run.arguments) : undefined;
       let exitCode: number | null = null;
       try {

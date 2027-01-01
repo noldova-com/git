@@ -33,6 +33,10 @@ export class ProgramRun {
   public readonly onOutput: ((chunk: Buffer) => void) | null;
   // The file git takes for the repository's index, or null for its own.
   public readonly indexFile: string | null;
+  // Settings for this run alone, kept out of its arguments, since an address may hold a password.
+  public readonly variables: Readonly<Record<string, string>>;
+  // What runs last before the program starts, once the run has its turn, so nothing of the module's own comes between; when it fails, the program doesn't start.
+  public readonly before: (() => Promise<void>) | null;
 
   private constructor(
     program: Program,
@@ -47,7 +51,9 @@ export class ProgramRun {
     isLogged: boolean = true,
     onErrors: ((chunk: Buffer) => void) | null = null,
     onOutput: ((chunk: Buffer) => void) | null = null,
-    indexFile: string | null = null) {
+    indexFile: string | null = null,
+    variables: Readonly<Record<string, string>> = {},
+    before: (() => Promise<void>) | null = null) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -65,6 +71,8 @@ export class ProgramRun {
     this.onErrors = onErrors;
     this.onOutput = onOutput;
     this.indexFile = indexFile;
+    this.variables = variables;
+    this.before = before;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
@@ -77,23 +85,27 @@ export class ProgramRun {
   }
 
   public withInput(input: Buffer): ProgramRun {
-    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
-      this.isLogged, this.onErrors, this.onOutput, this.indexFile);
+    return this.with({ input });
   }
 
   public withIndex(indexFile: string | null): ProgramRun {
-    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      this.isLogged, this.onErrors, this.onOutput, indexFile);
+    return this.with({ indexFile });
   }
 
   public watchingOutput(onOutput: (chunk: Buffer) => void): ProgramRun {
-    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      this.isLogged, this.onErrors, onOutput, this.indexFile);
+    return this.with({ onOutput });
   }
 
   public unlogged(): ProgramRun {
-    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, this.input,
-      false, this.onErrors, this.onOutput, this.indexFile);
+    return this.with({ isLogged: false });
+  }
+
+  public withVariables(variables: Readonly<Record<string, string>>): ProgramRun {
+    return this.with({ variables });
+  }
+
+  public after(before: () => Promise<void>): ProgramRun {
+    return this.with({ before });
   }
 
   public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {
@@ -139,6 +151,14 @@ export class ProgramRun {
 
   public static runGh(access: Access, ghArguments: readonly string[], workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
     return new ProgramRun(Program.Gh, access, ghArguments, workingFolder, null, null, limits, signal);
+  }
+
+  private with(changes: Partial<Pick<ProgramRun, "input" | "isLogged" | "onOutput" | "indexFile" | "variables" | "before">>): ProgramRun {
+    const { input, isLogged, onOutput, indexFile, variables, before } = {
+      input: this.input, isLogged: this.isLogged, onOutput: this.onOutput, indexFile: this.indexFile, variables: this.variables, before: this.before, ...changes
+    };
+    return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
+      isLogged, this.onErrors, onOutput, indexFile, variables, before);
   }
 
   private static requireAbsolute(name: string, folder: string | null): void {

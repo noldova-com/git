@@ -32,6 +32,10 @@ export class FieldCheck {
     return Object.isNull(child) ? null : fromReader(child);
   }
 
+  public static readOptionalModel<T>(reader: JsonReader, field: string, fromReader: (reader: JsonReader) => T): T | null {
+    return reader.hasField(field) ? FieldCheck.readNullableModel(reader, field, fromReader) : null;
+  }
+
   public static readModel<T>(reader: JsonReader, field: string, fromReader: (reader: JsonReader) => T): T {
     return fromReader(reader.readObject(field));
   }

@@ -24,6 +24,7 @@ import type { SessionBranches } from "./session-branches.ts";
 export class BranchCreateWriter implements IGitWrite {
   public readonly method: string = GitNames.createBranchMethod;
   public readonly undo: UndoMode = UndoMode.Switch;
+  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
@@ -56,10 +57,11 @@ export class BranchCreateWriter implements IGitWrite {
       BranchCreateWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
     const onRemote = Object.isNull(this.session) ? false : await this.isOnRemoteAsync(folders.top, signal);
-    const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name]);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchCreateWriter.LIMITS, signal));
+    // The commit the person saw by its id, so a HEAD that moves after the last look still gives the branch they asked for.
+    const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name, ...Object.isNull(status.head) ? [] : [status.head]]);
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchCreateWriter.LIMITS, signal).after(look));
     if (result.exit.code !== 0)
       throw BranchCreateWriter.failure(Resources.formatGitCommand(gitArguments.options), result.errors);
     if (!Object.isNull(this.session) && !onRemote)

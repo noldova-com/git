@@ -30,7 +30,8 @@ export class GitRepositorySummary {
   public readonly isFetching: boolean;
   public readonly failure: string | null;
   public readonly isRepository: boolean;
-  private readonly status: GitStatus | null;
+  // The status the row shows, for an action on it, or null while none was read.
+  public readonly status: GitStatus | null;
 
   public constructor(folder: string, status: GitStatus | null, isFetching: boolean, failure: string | null, isRepository: boolean = true) {
     const groups: readonly GitFileGroup[] = GitFileGroup.groupsOf(status?.entries ?? []);

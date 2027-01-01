@@ -104,13 +104,13 @@ export class GitWorkspaceAcrossComponent {
   }
 
   protected canPush(shared: GitSharedBranch): boolean {
-    return GitWorkspaceOverview.pushTargetsOf(shared).some(t => !Object.isNull(t.upstream));
+    return GitWorkspaceOverview.targetsOf(shared.rows).some(t => !Object.isNull(t.upstream));
   }
 
   // Reads where each push goes before it asks, so what the person confirms is where the pushes go.
   protected async confirmPushAsync(shared: GitSharedBranch): Promise<void> {
     this.isWriting.set(true);
-    const targets: readonly GitBulkTarget[] = await this.bulk.readDestinationsAsync(GitWorkspaceOverview.pushTargetsOf(shared));
+    const targets: readonly GitBulkTarget[] = await this.bulk.readDestinationsAsync(GitWorkspaceOverview.targetsOf(shared.rows));
     this.isWriting.set(false);
     const dialog = this.dialogs.open(GitBulkPushDialogComponent, ".cancel");
     dialog.componentRef?.setInput("branch", shared.branch);
@@ -123,7 +123,7 @@ export class GitWorkspaceAcrossComponent {
   }
 
   protected pullAsync(): Promise<void> {
-    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.pullTargetsOf(this.behind());
+    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.targetsOf(this.behind());
     return this.writeAsync(Resources.pulledVerb, targets, () => this.bulk.pullAsync(targets));
   }
 

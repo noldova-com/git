@@ -253,6 +253,7 @@ export class Resources {
   public static readonly showRefArguments: readonly string[] = ["show-ref", "--verify", "--quiet"];
   public static readonly refMissingExitCode: number = 1;
   public static readonly upstreamIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "@{upstream}^{commit}"];
+  public static readonly refIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet"];
   public static readonly upstreamIdCommand: string = "rev-parse";
   public static readonly worktreeAddArguments: readonly string[] = ["worktree", "add", "--lock", "--reason", Resources.lockReason];
   public static readonly worktreeUnlockArguments: readonly string[] = ["worktree", "unlock"];
@@ -499,9 +500,13 @@ export class Resources {
   public static readonly trackedDiffArguments: readonly string[] = [...Resources.diffSettings, "--literal-pathspecs", "diff", ...Resources.diffFormatOptions, "--find-renames", "--no-relative"];
   public static readonly untrackedDiffArguments: readonly string[] = [...Resources.diffSettings, "diff", "--no-index", ...Resources.diffFormatOptions];
   public static readonly untrackedListArguments: readonly string[] = ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard"];
-  public static readonly remoteConfigArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(remote\\..+\\.url|branch\\..+\\.remote)$"];
+  public static readonly remoteConfigArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(remote\\..+\\.(push)?url|branch\\..+\\.remote|url\\..+\\.(push)?insteadof)$"];
   public static readonly remoteKeyPrefix: string = "remote.";
   public static readonly urlKeySuffix: string = ".url";
+  public static readonly urlKeyPrefix: string = "url.";
+  public static readonly settingsCountVariable: string = "GIT_CONFIG_COUNT";
+  public static readonly settingKeyVariable: string = "GIT_CONFIG_KEY_";
+  public static readonly settingValueVariable: string = "GIT_CONFIG_VALUE_";
   public static readonly lineEndByte: number = 0x0a;
   public static readonly colonByte: number = 0x3a;
   public static readonly backslashByte: number = 0x5c;
@@ -1605,6 +1610,20 @@ export class Resources {
 
   public static formatFilterOverrides(name: string): string[] {
     return ["-c", `filter.${name}.clean=`, "-c", `filter.${name}.process=`, "-c", `filter.${name}.required=false`];
+  }
+
+  public static formatUrlKey(remote: string): string {
+    return `remote.${remote}.url`;
+  }
+
+  public static formatPushUrlKey(remote: string): string {
+    return `remote.${remote}.pushurl`;
+  }
+
+  // Settings for one run of git, in its environment.
+  public static formatSettingsVariables(settings: readonly (readonly [key: string, value: string])[]): Readonly<Record<string, string>> {
+    return Object.fromEntries([[Resources.settingsCountVariable, String(settings.length)], ...settings.flatMap(([key, value], i) => [
+      [`${Resources.settingKeyVariable}${i}`, key], [`${Resources.settingValueVariable}${i}`, value]])]);
   }
 
   public static formatBranchRemoteKey(branch: string): string {

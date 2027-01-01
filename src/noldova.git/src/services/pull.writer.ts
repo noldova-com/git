@@ -30,10 +30,12 @@ import { Resources } from "../resources.ts";
 import type { CheckoutRisksReader } from "./checkout-risks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { RemoteBinding } from "./remote-binding.ts";
 
 export class PullWriter implements IGitWrite {
   public readonly method: string = GitNames.pullMethod;
   public readonly undo: UndoMode = UndoMode.Keep;
+  public readonly looksLast: boolean = true;
   private static readonly PULL_LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.checkoutMilliseconds);
   private static readonly COUNT_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly PULL: GitArguments = new GitArguments(Resources.pullArguments);
@@ -60,8 +62,10 @@ export class PullWriter implements IGitWrite {
     ], ToolRisk.Medium, PullWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const result = await this.runner.runAsync(ProgramRun.writeGit(PullWriter.PULL, folders.top, folders.gitFolder, folders.commonGitFolder, PullWriter.PULL_LIMITS, signal));
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
+    const bound = Object.isNull(status.remote) ? {} : await new RemoteBinding(this.runner).fetchAsync(folders.top, status.remote.name, signal);
+    const result = await this.runner.runAsync(ProgramRun.writeGit(PullWriter.PULL, folders.top, folders.gitFolder, folders.commonGitFolder, PullWriter.PULL_LIMITS, signal)
+      .withVariables(bound).after(look));
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);

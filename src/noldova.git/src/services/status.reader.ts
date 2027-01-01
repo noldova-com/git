@@ -29,6 +29,7 @@ import { LineCountsReader } from "./line-counts.reader.ts";
 import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { RemoteReader } from "./remote.reader.ts";
+import { RepositoryIdentity } from "./repository-identity.ts";
 import { StatusFingerprint } from "./status-fingerprint.ts";
 import { StatusMarks } from "./status-marks.ts";
 import { StatusParser } from "./status.parser.ts";

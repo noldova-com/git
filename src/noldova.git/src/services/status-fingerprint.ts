@@ -9,6 +9,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
+import type { GitRemote } from "@noldova/git.protocol";
+
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import { Resources } from "../resources.ts";
 import { StatusMarks } from "./status-marks.ts";

@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDecision, type PermissionOutcome } from "@noldova/desktop.runtime";
-import { FailureCode, type GitJournalEntry, type GitStatus, UndoMode } from "@noldova/git.protocol";
+import { FailureCode, type GitJournalEntry, type GitSeenRepository, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { RequestDeniedException } from "../exceptions/request-denied.exception.ts";
@@ -60,24 +60,36 @@ export class WriteRunner {
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal,
-    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, repository: string | null = null): Promise<void> {
+    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, repository: string | null = null,
+    seen: GitSeenRepository | null = null): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     try {
       await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
         if (this.isRestoring(folders.top))
           throw new RestoreRunningException();
-        const status = await this.readAsync(folders, basedOn, write, stoppable, write.isVouchable === true);
+        const readAsync = (): Promise<GitStatus> => this.readAsync(folders, basedOn, write, stoppable, write.isVouchable === true, seen);
+        const status = await readAsync();
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
         await write.prepareAsync?.(folders, status, stoppable);
-        await RepositoryIdentity.requireAsync(folders, repository);
-        call?.markSending();
-        this.onWriting(folders.top);
+        let isSending = false;
+        const look = async (): Promise<void> => {
+          if (write.looksLast === true)
+            await readAsync();
+          await RepositoryIdentity.requireAsync(folders, repository);
+          isSending = true;
+          call?.markSending();
+          this.onWriting(folders.top);
+        };
+        if (write.looksLast !== true)
+          await look();
         try {
-          await write.runAsync(folders, status, stoppable);
+          await write.runAsync(folders, status, stoppable, look);
           await this.recordAsync(folders, write, before, (after, entry) => recorded?.(after, status, entry));
         } catch (error) {
+          if (!isSending)
+            throw error;
           if (error instanceof UndoSettingsKeptException || write.hasWritten === true)
             await this.recordAsync(folders, write, before);
           if (error instanceof UndoSettingsKeptException)
@@ -86,7 +98,8 @@ export class WriteRunner {
             throw new WriteOutcomeUnknownException(error);
           throw error;
         } finally {
-          this.onWritten(folders.top);
+          if (isSending)
+            this.onWritten(folders.top);
         }
       }));
     } finally {
@@ -140,15 +153,24 @@ export class WriteRunner {
     return request;
   }
 
-  private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal, vouches: boolean = false): Promise<GitStatus> {
+  private async readAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, signal?: AbortSignal, vouches: boolean = false,
+    seen: GitSeenRepository | null = null): Promise<GitStatus> {
     const vouched = vouches ? await this.vouchAsync(folders.top, basedOn, signal) : null;
     const read = (): Promise<GitStatus> => this.statuses.readUncountedAsync(folders, signal);
     const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
-    if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
+    if (!Object.isNull(seen))
+      WriteRunner.requireSeen(status, seen);
+    else if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
       throw new StatusMovedException();
     write.refuse(status);
 
     return status;
+  }
+
+  // Each part the person saw is compared, also one that can't be read anymore. Where a push goes is the push's own to compare, since a status doesn't read it.
+  private static requireSeen(status: GitStatus, seen: GitSeenRepository): void {
+    if (!seen.isStill(status))
+      throw new StatusMovedException();
   }
 
   private static requireAllowed(outcome: PermissionOutcome): void {

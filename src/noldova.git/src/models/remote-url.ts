@@ -13,13 +13,22 @@ import { Required } from "./required.ts";
 
 export class RemoteUrl {
 
-  public static toRemote(name: string, url: string): GitRemote {
+  public static toRemote(name: string, url: string, location: string | null = null): GitRemote {
     if (Resources.urlSchemePattern.test(url))
-      return RemoteUrl.fromUrl(name, url);
+      return RemoteUrl.fromUrl(name, url, location);
     const scp = Resources.drivePattern.test(url) ? null : Resources.scpPattern.exec(url);
     if (Object.isNull(scp))
-      return new GitRemote(name, null, null, RemoteTransport.File);
-    return new GitRemote(name, RemoteUrl.hostOf(Required.at(scp, 1, Resources.remoteCommand, Resources.remoteUrlPart)), RemoteUrl.pathOf(Required.at(scp, 2, Resources.remoteCommand, Resources.remoteUrlPart)), RemoteTransport.Ssh);
+      return new GitRemote(name, null, null, RemoteTransport.File, undefined, location);
+    return new GitRemote(name, RemoteUrl.hostOf(Required.at(scp, 1, Resources.remoteCommand, Resources.remoteUrlPart)), RemoteUrl.pathOf(Required.at(scp, 2, Resources.remoteCommand, Resources.remoteUrlPart)), RemoteTransport.Ssh, undefined, location);
+  }
+
+  // What the person can be shown of an address: its host, with a port it names, and its path, or nothing when it names no host, as a folder does.
+  public static placeOf(url: string): string {
+    const { host, path } = RemoteUrl.toRemote(Resources.cloneRemoteName, url);
+    if (Object.isNull(host) || Object.isNull(path))
+      return "";
+    const port: string = Resources.urlSchemePattern.test(url) ? RemoteUrl.parse(url)?.port ?? "" : "";
+    return `${host}${port.length === 0 ? "" : `:${port}`}/${path}`;
   }
 
   public static userOf(url: string): string | null {
@@ -47,13 +56,13 @@ export class RemoteUrl {
     }
   }
 
-  private static fromUrl(name: string, url: string): GitRemote {
+  private static fromUrl(name: string, url: string, location: string | null): GitRemote {
     const parsed: URL | null = RemoteUrl.parse(url);
     if (Object.isNull(parsed))
-      return new GitRemote(name, null, null, RemoteTransport.Other);
+      return new GitRemote(name, null, null, RemoteTransport.Other, undefined, location);
     const scheme = parsed.protocol.toLowerCase();
     if (scheme === Resources.fileScheme)
-      return new GitRemote(name, null, null, RemoteTransport.File);
+      return new GitRemote(name, null, null, RemoteTransport.File, undefined, location);
     const transport = Resources.sshSchemes.includes(scheme) ? RemoteTransport.Ssh
       : Resources.httpSchemes.includes(scheme) ? RemoteTransport.Https : RemoteTransport.Other;
     let pathname: string;
@@ -64,7 +73,7 @@ export class RemoteUrl {
         throw error;
       pathname = parsed.pathname;
     }
-    return new GitRemote(name, RemoteUrl.hostOf(parsed.hostname), RemoteUrl.pathOf(pathname), transport);
+    return new GitRemote(name, RemoteUrl.hostOf(parsed.hostname), RemoteUrl.pathOf(pathname), transport, undefined, location);
   }
 
   private static hostOf(host: string): string | null {

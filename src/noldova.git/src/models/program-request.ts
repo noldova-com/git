@@ -33,7 +33,7 @@ export class ProgramRequest extends ProcessRequest {
   }
 
   private static environmentOf(run: ProgramRun): Readonly<Record<string, string>> {
-    const environment = ProgramRequest.ENVIRONMENTS[run.access];
+    const environment = { ...ProgramRequest.ENVIRONMENTS[run.access], ...run.variables };
     return Object.isNull(run.indexFile) ? environment : { ...environment, [Resources.indexFileVariable]: run.indexFile };
   }
 }

@@ -1876,12 +1876,10 @@ export class Resources {
   public static readonly pushedVerb: string = "Pushed";
   public static readonly pulledVerb: string = "Pulled";
   public static readonly bulkNoUpstream: string = "it has no upstream on its remote";
-  public static readonly bulkBranchChanged: string = "its branch, upstream or remote changed since you confirmed";
   public static readonly bulkAddressUnread: string = "the address it pushes to couldn't be read";
-  public static readonly bulkPushMoved: string = "its files or the address it pushes to changed since you confirmed";
-  public static readonly bulkPullChanged: string = "its branch, upstream or remote changed since you chose Pull";
+  public static readonly bulkPushMoved: string = "its branch, last commit, upstream or remote changed since you confirmed";
+  public static readonly bulkPullChanged: string = "its branch, last commit, upstream or remote changed since you chose Pull";
   public static readonly bulkBaseChanged: string = "it isn't on the branch and commit the page showed when you chose New branch";
-  public static readonly bulkNotBehind: string = "it is no longer only behind its upstream";
   public static readonly stackIcon: IconName = "stacks";
   public static readonly bulkBranchNameRefused: string = "Git doesn't take that branch name";
   public static readonly newBranchIcon: IconName = "call_split";
@@ -1964,8 +1962,10 @@ export class Resources {
 
   public static readonly pushAllText: string = "Each push sends the branch to its upstream as the toolbar's Push does, never forced, with the repository's hooks; a failure stops only its own repository.";
 
-  public static formatPushTarget(repository: string, branch: string, upstream: string, remote: string | null): string {
-    return `${repository}: ${branch} to ${upstream}${Object.isNull(remote) ? "" : ` on ${remote}`}`;
+  // The places are where the push goes, which can differ from where a fetch comes from; an empty one has no host to name.
+  public static formatPushTarget(repository: string, branch: string, upstream: string, places: readonly string[]): string {
+    const named: readonly string[] = places.map(t => t.length === 0 ? "an address without a host name" : t);
+    return `${repository}: ${branch} to ${upstream}${named.length === 0 ? "" : ` on ${named.join(" and ")}`}`;
   }
 
   public static formatPushSkipped(repository: string, branch: string): string {
