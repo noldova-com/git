@@ -92,10 +92,12 @@ export class BranchSwitchWriter implements IGitWrite {
   }
 
   // The branch git switches to: the remote's that was chosen, while there is no local one of the name, or else the local one, or else the remote's it makes one from.
-  // One that was shown with its commit has to be there, at that commit, and a remote's that was chosen is never another one's.
+  // One that was shown with its commit has to be there, at that commit. A remote's that was chosen is that one or none: never a local one, nor another remote's.
   private async targetAsync(top: string, signal?: AbortSignal): Promise<SwitchTarget> {
     const local = await this.refs.readAsync(top, Resources.formatBranchRef(this.name), signal);
-    if (!Object.isNull(this.remoteBranch) && Object.isNull(local)) {
+    if (!Object.isNull(this.remoteBranch)) {
+      if (!Object.isNull(local))
+        throw new StatusMovedException();
       const remote = await this.refs.readAsync(top, `${Resources.remoteRefsPrefix}${this.remoteBranch}`, signal);
       if (Object.isNull(remote) && Object.isNull(this.commit))
         throw new SwitchNoBranchException(this.remoteBranch);
@@ -103,7 +105,7 @@ export class BranchSwitchWriter implements IGitWrite {
         throw new StatusMovedException();
       return new SwitchTarget(remote, this.remoteBranch);
     }
-    if (!Object.isNull(this.commit) && (!Object.isNull(this.remoteBranch) || local?.id !== this.commit))
+    if (!Object.isNull(this.commit) && local?.id !== this.commit)
       throw new StatusMovedException();
     if (!Object.isNull(local))
       return new SwitchTarget(local, null);

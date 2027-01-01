@@ -19,6 +19,7 @@ import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
 import { SwitchNoBranchException } from "../../src/exceptions/switch-no-branch.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
@@ -898,19 +899,21 @@ export class LastMoments {
       assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "--track", "refs/remotes/second/topic"]]]);
     });
 
-    test("switches to no other remote's branch when the chosen one is gone, and to the local one of the name when nothing was listed", async () => {
-      await gitAsync("remote", "add", "second", remote);
-      await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
-      const write = (): BranchSwitchWriter => new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic");
+    // Chosen without a commit, as the list hadn't the branch.
+    test.each([["the remote has it", true, true], ["the remote hasn't it", false, true], ["the remote hasn't it", false, false]] as const)(
+      "switches to the chosen remote's branch or to none, and never to a local one or another remote's: %s (%s), with a local one: %s", async (_, isThere, isLocal) => {
+        await gitAsync("remote", "add", "second", remote);
+        await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
+        if (isThere)
+          await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
+        if (isLocal)
+          await gitAsync("branch", "--no-track", "topic");
 
-      const failure = await runAsync(write());
-      assert.ok(failure instanceof SwitchNoBranchException, String(failure));
-      assert.deepEqual([failure.branch, startedWrites(), await gitAsync("branch", "--show-current")], ["origin/topic", 0, "main"]);
+        const failure = await runAsync(new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic"));
 
-      await gitAsync("branch", "--no-track", "topic");
-      assert.equal(await runAsync(write()), null);
-      assert.deepEqual(runner.given, [["switch", "topic"]]);
-    });
+        assert.ok(isLocal ? failure instanceof StatusMovedException : failure instanceof SwitchNoBranchException && failure.branch === "origin/topic", String(failure));
+        assert.deepEqual([startedWrites(), await gitAsync("branch", "--show-current")], [0, "main"]);
+      });
 
     // What a write starts from, and the write; each one's undo puts branches back.
     const UNDONE: Readonly<Record<string, () => Promise<IGitWrite>>> = {
@@ -945,7 +948,7 @@ export class LastMoments {
         return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Pick, null)], true);
       }
     };
-    test.each(Object.keys(UNDONE).flatMap(t => [[t, "nothing else"], [t, "another program's branch"]] as const))("offers the undo of %s only when its own branches are all that moved: %s", async (name, moved) => {
+    test.each(Object.keys(UNDONE).flatMap(t => [[t, "nothing else"], [t, "another program's branch"]] as const))("offers the undo of %s only when no branch moved that it doesn't change: %s", async (name, moved) => {
       await gitAsync("branch", "aside");
       const write = await UNDONE[name]?.();
       assert.ok(!Object.isUndefined(write));
