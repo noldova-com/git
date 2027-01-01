@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { cp, link, readFile, rename, writeFile } from "node:fs/promises";
+import { cp, link, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -116,8 +116,13 @@ describe("A write bound to the repository its diff was read in", () => {
     }
     const file = path.join(folder, ".git");
     const before = await readFile(file);
-    await writeFile(file, `gitdir: ${otherGitFolder.replaceAll("\\", "/")}\n`);
-    return () => writeFile(file, before);
+    // Git hides this file on Windows, which lets nobody write over a hidden one.
+    const replaceAsync = async (content: string | Buffer): Promise<void> => {
+      await unlink(file);
+      await writeFile(file, content);
+    };
+    await replaceAsync(`gitdir: ${otherGitFolder.replaceAll("\\", "/")}\n`);
+    return () => replaceAsync(before);
   };
 
   const writeOf = (name: (typeof WRITES)[number], basedOn: string): IGitWrite => {

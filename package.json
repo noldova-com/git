@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git",
-  "version": "0.0.94",
+  "version": "0.0.95",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -17,7 +17,7 @@
     "test:timing-root": "node scripts/timing/test-timing.ts --root"
   },
   "dependencies": {
-    "@noldova/checkpoints.protocol": "0.0.31",
+    "@noldova/checkpoints.protocol": "0.0.32",
     "@noldova/diff": "0.0.4"
   },
   "devDependencies": {
