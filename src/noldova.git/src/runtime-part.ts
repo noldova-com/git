@@ -399,6 +399,8 @@ export class RuntimePart implements IRuntimePart {
         return null;
       })
     });
+    const boundToAsync = async (params: IWriteParams, folders: RepositoryFolders): Promise<() => Promise<void>> =>
+      await repositories.boundToAsync(params.folder, folders, params.repository ?? params.seen?.repository ?? null);
     const registerWrite = <T extends IWriteParams>(
       name: string,
       parse: (payload: unknown) => T,
@@ -410,13 +412,14 @@ export class RuntimePart implements IRuntimePart {
           const params = parse(request.payload);
           const action = write(params);
           let answer: JsonValue = null;
-          await writes.runAsync(await repositories.readBoundAsync(params), params.basedOn, action, null, request.signal, (after, status, entry) => {
+          const folders = await repositories.readBoundAsync(params);
+          await writes.runAsync(folders, params.basedOn, action, null, request.signal, (after, status, entry) => {
             if (action instanceof DiscardWriter)
               answer = entry.toJson();
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
               answer = after.head;
-          }, params.repository ?? null, params.seen ?? null);
+          }, await boundToAsync(params, folders), params.seen ?? null);
           return answer;
         })
       });
@@ -435,8 +438,12 @@ export class RuntimePart implements IRuntimePart {
           ? null
           : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
         const cancel = new StageCancel(keyOf(request.connection, progress));
-        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readBoundAsync(params), params.basedOn,
-          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined, params.repository));
+        await stageCancels.runAsync(cancel, async () => {
+          const folders = await repositories.readBoundAsync(params);
+          await writes.runAsync(folders, params.basedOn,
+            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
+            await boundToAsync(params, folders));
+        });
         return null;
       })
     });
@@ -481,9 +488,11 @@ export class RuntimePart implements IRuntimePart {
           if (!Object.isNull(progress))
             undoProgress.publishTo(request.connection, window, new GitUndoProgress(progress).toJson());
         });
-        await undoCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
-          new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
-          AbortSignal.any([request.signal, cancel.signal])));
+        await undoCancels.runAsync(cancel, async () => {
+          const folders = await repositories.readAsync(params.folder);
+          await writes.runAsync(folders, params.basedOn, new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
+            AbortSignal.any([request.signal, cancel.signal]), undefined, await boundToAsync(params, folders));
+        });
         return null;
       })
     });

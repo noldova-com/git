@@ -16,11 +16,13 @@ export class FileSides {
   public readonly original: string | null;
   public readonly modified: string | null;
   public readonly missing: boolean;
+  public readonly stagedMissing: boolean;
 
-  public constructor(original: string | null, modified: string | null, missing: boolean) {
+  public constructor(original: string | null, modified: string | null, missing: boolean, stagedMissing: boolean) {
     this.original = original;
     this.modified = modified;
     this.missing = missing;
+    this.stagedMissing = stagedMissing;
   }
 
   public get mayChangeLineEnds(): boolean {

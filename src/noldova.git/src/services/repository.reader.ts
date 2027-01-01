@@ -65,6 +65,15 @@ export class RepositoryReader {
     return folders;
   }
 
+  // What a write calls right before it runs: it looks the folder's repository up again, since a linked worktree's folder can name another one while the folders found
+  // before are all still there, and refuses any but the one the caller named, or else the one found when the call came.
+  public async boundToAsync(folder: string, folders: RepositoryFolders, repository: string | null = null): Promise<() => Promise<void>> {
+    const bound: IFolderParams = { folder, repository: repository ?? await RepositoryIdentity.ofAsync(folders) };
+    return async () => {
+      await this.readBoundAsync(bound);
+    };
+  }
+
   public async isReftableAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<boolean> {
     const result = await this.runner.runAsync(ProgramRun.readGit(RepositoryReader.REF_STORAGE, folders.top, RepositoryReader.LIMITS, signal));
     if (result.exit.code === Resources.configNotFoundExitCode)

@@ -85,12 +85,12 @@ export class UnstageWriter implements IGitWrite {
     this.input = await this.inputAsync(folders, status, signal);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const input = this.input ?? await this.inputAsync(folders, status, signal);
     if (input.length === 0)
       return;
     const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
-      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input);
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).after(look);
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
   }
 

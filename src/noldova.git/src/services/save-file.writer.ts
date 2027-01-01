@@ -11,7 +11,7 @@ import { type FileHandle, lstat, open } from "node:fs/promises";
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { GitNames, UndoMode } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { FileChangedException } from "../exceptions/file-changed.exception.ts";
 import { FileNotSavableException } from "../exceptions/file-not-savable.exception.ts";
@@ -52,19 +52,19 @@ export class SaveFileWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status?: GitStatus, _signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const target = await SaveFileWriter.targetAsync(folders, this.file);
     if (await this.databases.includesAsync(target))
       throw new FileNotSavableException(Resources.databaseNotSavable);
     const handle = await SaveFileWriter.openAsync(target);
     try {
-      await this.saveAsync(folders, handle, target);
+      await this.saveAsync(folders, handle, target, look);
     } finally {
       await handle.close();
     }
   }
 
-  private async saveAsync(folders: RepositoryFolders, handle: FileHandle, target: string): Promise<void> {
+  private async saveAsync(folders: RepositoryFolders, handle: FileHandle, target: string, look: () => Promise<void>): Promise<void> {
     const [opened, entry] = await Promise.all([handle.stat({ bigint: true }), lstat(target, { bigint: true })]);
     if (!entry.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino)
       throw new FileNotSavableException();
@@ -76,7 +76,7 @@ export class SaveFileWriter implements IGitWrite {
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
     if (bytes.length > Resources.fileTextBytes)
       throw new FileNotSavableException(Resources.fileTooLargeToSave);
-    await this.files.writeAsync(folders, handle, target, opened, content, bytes);
+    await this.files.writeAsync(folders, handle, target, opened, content, bytes, look);
   }
 
   private static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {

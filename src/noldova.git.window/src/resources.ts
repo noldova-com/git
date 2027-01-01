@@ -1449,6 +1449,12 @@ export class Resources {
     return `Nothing was discarded: ${path} stands for a file name that isn't UTF-8, so Git can't bring that file back, and another file can be shown the same. Rename the file first.`;
   }
 
+  public static formatMoveInexact(path: string, staged: boolean): string {
+    return staged
+      ? `Nothing was unstaged: ${path} stands for a file name that isn't UTF-8, so this diff can't tell which file it shows. Unstage it from its row in Staged instead.`
+      : `Nothing was staged: ${path} stands for a file name that isn't UTF-8, so this diff can't tell which file it shows. Stage it from its row in Changes instead.`;
+  }
+
   public static formatAskLeft(folder: string): string {
     return `Nothing changed, since the Git view shows another repository now. Show ${Resources.formatHistoryTitle(folder)} in the Git view and try again.`;
   }

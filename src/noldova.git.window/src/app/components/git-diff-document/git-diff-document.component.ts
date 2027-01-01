@@ -441,7 +441,8 @@ export class GitDiffDocumentComponent {
 
   // The file as the document last showed or saved it.
   private shownFile(): GitShownFile {
-    return new GitShownFile(this.texts()?.binary === true ? null : this.loaded, this.missing());
+    const texts: GitFileTexts | null = this.texts();
+    return new GitShownFile(texts?.binary === true ? null : this.loaded, this.missing() || texts?.stagedMissing === true);
   }
 
   protected showInFolder(path: string): void {

@@ -77,6 +77,7 @@ describe("A write held to what the person saw", () => {
   let desktop: DesktopFixture;
   let runner: ProgramRunner;
   let statuses: StatusReader;
+  let reader: RepositoryReader;
   let snapshots: PreparingSnapshots;
   let writes: WriteRunner;
   let folders: RepositoryFolders;
@@ -119,7 +120,8 @@ describe("A write held to what the person saw", () => {
     } });
     statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new PreparingSnapshots(runner, desktop.context);
-    folders = await new RepositoryReader(runner, new GitVersionReader(runner)).readAsync(repository.folder);
+    reader = new RepositoryReader(runner, new GitVersionReader(runner));
+    folders = await reader.readAsync(repository.folder);
     writes = new WriteRunner(statuses, snapshots, new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
   });
 
@@ -232,7 +234,7 @@ describe("A write held to what the person saw", () => {
           await step();
         }
       }, null));
-    await Promise.all([...running, writes.runAsync(folders, status.fingerprint, write, null, undefined, undefined, null, seen)]);
+    await Promise.all([...running, writes.runAsync(folders, status.fingerprint, write, null, undefined, undefined, await reader.boundToAsync(folders.top, folders, seen?.repository ?? null), seen)]);
   };
 
   test.each(Object.keys(ACTIONS).flatMap(t => MOMENTS.map(moment => [t, moment] as const)))(

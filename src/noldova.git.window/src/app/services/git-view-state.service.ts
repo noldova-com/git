@@ -397,20 +397,19 @@ export class GitViewStateService {
   }
 
   // Stages or unstages the one file a diff showed, in the repository the diff was read in, only while the file still is as it was shown.
-  public moveFileAsync(path: string, staged: boolean, shown: GitShownFile, repository: string | null, target: GitWriteTarget): Promise<boolean> {
+  public async moveFileAsync(path: string, staged: boolean, shown: GitShownFile, repository: string | null, target: GitWriteTarget): Promise<boolean> {
+    const entries: readonly StatusEntry[] = target.status.entries.filter(t => t.path === path);
+    if (entries.length > 0 && entries.every(t => !Object.isUndefined(t.pathBytes))) {
+      await this.notices.warnAsync(staged ? Resources.unstageLabel : Resources.stageLabel, Resources.formatMoveInexact(path, staged));
+      return false;
+    }
     const paths: readonly string[] = [path];
-    const bytes: readonly string[] | null = GitViewStateService.bytesOf(target.status, path);
-    return staged
+    const bytes: readonly string[] = [""];
+    return await (staged
       ? this.moveAsync(Resources.unstageLabel, t => GitStatusMoves.unstaged(t, paths, bytes),
         (folder, basedOn) => this.client.unstageAsync(folder, paths, basedOn, bytes, repository, shown), target, true)
       : this.moveAsync(Resources.stageLabel, t => GitStatusMoves.staged(t, paths, bytes),
-        (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress, bytes, repository, shown)), target, true);
-  }
-
-  // The path's own bytes, so that it names its file alone, never a folder of that name; null when several files are shown as it, which the runtime refuses.
-  private static bytesOf(status: GitStatus, path: string): readonly string[] | null {
-    const entries: readonly StatusEntry[] = status.entries.filter(t => t.path === path);
-    return entries.length > 1 ? null : [entries[0]?.pathBytes ?? ""];
+        (folder, basedOn) => this.showingStageAsync(progress => this.client.stageAsync(folder, paths, basedOn, progress, bytes, repository, shown)), target, true));
   }
 
   public setGroupOpen(kind: GitFileGroupKind, isOpen: boolean): void {

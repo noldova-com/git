@@ -101,5 +101,8 @@ describe("GitPathsParams", () => {
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a", "b"], basedOn: "f1", shown: { missing: false } }),
       { name: "ProtocolFieldException", field: "$.paths", message: "The field $.paths is invalid: expected one path, and no all." });
     assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a"], basedOn: "f1", shown: { text: "x" } }), { name: "JsonException", path: "$.shown.missing" });
+    for (const pathBytes of [undefined, ["Yf9i"]])
+      assert.throws(() => GitPathsParams.fromJson({ folder: "/repo", paths: ["a\uFFFDb"], basedOn: "f1", ...Object.isUndefined(pathBytes) ? {} : { pathBytes }, shown: { missing: false } }),
+        { name: "ProtocolFieldException", field: "$.pathBytes", message: "The field $.pathBytes is invalid: expected one empty text, which names the file shown by its exact path." });
   });
 });

@@ -28,7 +28,6 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
-import { RepositoryIdentity } from "./repository-identity.ts";
 import type { StatusReader } from "./status.reader.ts";
 import { WriteQueue } from "./write-queue.ts";
 import type { WriteWork } from "./write-work.ts";
@@ -60,7 +59,7 @@ export class WriteRunner {
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal,
-    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, repository: string | null = null,
+    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, requireBound: () => Promise<void> = () => Promise.resolve(),
     seen: GitSeenRepository | null = null): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     try {
@@ -77,7 +76,9 @@ export class WriteRunner {
         const look = async (): Promise<void> => {
           if (write.looksLast === true)
             await readAsync();
-          await RepositoryIdentity.requireAsync(folders, repository);
+          await requireBound();
+          if (isSending)
+            return;
           isSending = true;
           call?.markSending();
           this.onWriting(folders.top);

@@ -40,8 +40,9 @@ export interface IGitWrite {
   prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 
   /**
-   * Writes. `look` compares the repository once more with what the person saw and fails when it moved; until it has passed, nothing counts as sent. Only a write
-   * with `looksLast` gets one that isn't done yet.
+   * Writes. `look` looks up once more which repository the folder is in, and for a write with `looksLast` the whole record of what the person saw, and fails when
+   * it moved; until it has passed once, nothing counts as sent. A write with `looksLast` gets one that isn't done yet, and any other that waits for anything of its
+   * own calls it again right before it changes the repository or a file.
    */
   runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look?: () => Promise<void>): Promise<void>;
 }

@@ -15,7 +15,7 @@ import { FieldCheck } from "./field-check.ts";
 
 export class GitFileTexts {
   private static readonly FIELDS: readonly string[] = [Resources.pathField, Resources.originalField, Resources.modifiedField, Resources.binaryField,
-    Resources.missingField, Resources.lineEndsField, Resources.byteOrderMarkField, Resources.repositoryField];
+    Resources.missingField, Resources.lineEndsField, Resources.byteOrderMarkField, Resources.repositoryField, Resources.stagedMissingField];
 
   public readonly path: string;
   public readonly original: string;
@@ -25,9 +25,11 @@ export class GitFileTexts {
   public readonly lineEnds: LineEndChange | null;
   public readonly byteOrderMark: boolean | null;
   public readonly repository: string | null;
+  public readonly stagedMissing: boolean;
 
   public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader,
-    lineEnds: LineEndChange | null = null, byteOrderMark: boolean | null = null, repository: string | null = null) {
+    lineEnds: LineEndChange | null = null, byteOrderMark: boolean | null = null, repository: string | null = null,
+    stagedMissing: boolean = false) {
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     GitFileTexts.requireSide(original, binary, Resources.originalField, reader);
     GitFileTexts.requireSide(modified, binary, Resources.modifiedField, reader);
@@ -42,6 +44,7 @@ export class GitFileTexts {
     this.lineEnds = lineEnds;
     this.byteOrderMark = byteOrderMark;
     this.repository = repository;
+    this.stagedMissing = stagedMissing;
   }
 
   public static fromJson(value: unknown, path?: string): GitFileTexts {
@@ -56,7 +59,8 @@ export class GitFileTexts {
       reader,
       reader.hasField(Resources.lineEndsField) ? reader.readOneOf(Resources.lineEndsField, Object.values(LineEndChange)) : null,
       reader.hasField(Resources.byteOrderMarkField) ? reader.readBoolean(Resources.byteOrderMarkField) : null,
-      reader.readOptionalString(Resources.repositoryField) ?? null);
+      reader.readOptionalString(Resources.repositoryField) ?? null,
+      reader.hasField(Resources.stagedMissingField) && reader.readBoolean(Resources.stagedMissingField));
   }
 
   public toJson(): JsonObject {
@@ -68,7 +72,8 @@ export class GitFileTexts {
       [Resources.missingField]: this.missing,
       ...Object.isNull(this.lineEnds) ? {} : { [Resources.lineEndsField]: this.lineEnds },
       ...Object.isNull(this.byteOrderMark) ? {} : { [Resources.byteOrderMarkField]: this.byteOrderMark },
-      ...Object.isNull(this.repository) ? {} : { [Resources.repositoryField]: this.repository }
+      ...Object.isNull(this.repository) ? {} : { [Resources.repositoryField]: this.repository },
+      ...this.stagedMissing ? { [Resources.stagedMissingField]: true } : {}
     };
   }
 
