@@ -550,7 +550,12 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
   });
 
   it("names the repository the file was first read in with each later read, save and stage, and stages the file as it was just saved", async () => {
-    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": read.toJson(), "git.saveFile": null, "git.stageChange": null, "git.stage": null });
+    // A read after a save answers what was saved, or the document would show the first text again and take the next edit with it.
+    const onDisk = (): string => Object(screen.requested("git.saveFile").at(-1)).text ?? read.modified;
+    const screen: GitDiffScreen = GitDiffScreen.render({
+      "git.fileTexts": () => new GitFileTexts("src/a.ts", read.original, onDisk(), false, false, undefined, null, null, "r1").toJson(),
+      "git.saveFile": null, "git.stageChange": null, "git.stage": null
+    });
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
     await screen.typeAndCompareAsync("x");
