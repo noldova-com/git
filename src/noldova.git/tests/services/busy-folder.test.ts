@@ -139,8 +139,8 @@ describe("A write while other files keep changing", () => {
       const shown = await statuses.readUncountedAsync(folders);
       await runAsync(shown, stage(shown, "a.txt", "b.txt"));
       seen.push(await stagedAsync());
-      const shown = await statuses.readUncountedAsync(folders);
-      await runAsync(shown, unstage(shown, "b.txt"));
+      const staged = await statuses.readUncountedAsync(folders);
+      await runAsync(staged, unstage(staged, "b.txt"));
       seen.push(await stagedAsync());
       await runAsync(await statuses.readUncountedAsync(folders), commit("While saving"));
     });
