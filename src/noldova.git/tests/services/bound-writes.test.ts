@@ -7,13 +7,14 @@
  */
 
 import assert from "node:assert/strict";
-import { cp, link, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { cp, link, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { FailureCode, GitChangeParams } from "@noldova/git.protocol";
+import { FailureCode, GitChangeParams, GitShownFile } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { FileChangedException } from "../../src/exceptions/file-changed.exception.ts";
 import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { GitPath } from "../../src/models/git-path.ts";
@@ -21,6 +22,7 @@ import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { ChangeWriter } from "../../src/services/change.writer.ts";
 import { FileCopier } from "../../src/services/file-copier.ts";
+import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -29,6 +31,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
+import { ShownFileCheck } from "../../src/services/shown-file.check.ts";
 import { StageWriter } from "../../src/services/stage.writer.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { UnstageWriter } from "../../src/services/unstage.writer.ts";
@@ -56,6 +59,7 @@ class WaitingDatabases extends AppDatabases {
 
 const WRITES = ["save", "save in place", "stage", "unstage", "stage change", "unstage change"] as const;
 const CHANGES = ["the linked worktree names another repository", "another checkout is in its place"] as const;
+const LOOKS = { "before it starts": 0, "while it is prepared": 1, "right before it writes": 2 } as const;
 const LAST = "right before it writes";
 const MOMENTS = ["while it is prepared", "while it asks for the databases", LAST] as const;
 
@@ -189,5 +193,78 @@ describe("A write bound to the repository its diff was read in", () => {
 
     assert.deepEqual(refused, before);
     assert.notDeepEqual(await stateAsync(), before);
+  });
+
+  // The whole-file buttons of a diff, which showed the file at the path with the text, run with the step at the moment. Answers what came of it and the index after the
+  // step and after the write.
+  const runShownAsync = async (staged: boolean, file: string, shown: GitShownFile, moment: keyof typeof LOOKS, stepAsync: Step): Promise<readonly [unknown, string, string]> => {
+    const entriesAsync = (): Promise<string> => gitAsync("-C", folder, "ls-files", "--stage");
+    let after = "";
+    const moveAsync = async (): Promise<void> => {
+      await stepAsync();
+      after = await entriesAsync();
+    };
+    if (moment === "before it starts")
+      await moveAsync();
+    const { fingerprint } = await statuses.readAsync(folders);
+    const check = new ShownFileCheck(new FileTextsReader(runner, AppDatabases.none), file, staged, shown);
+    const hooks = new HooksReader(runner, AppDatabases.none);
+    const paths = [new GitPath(file, undefined)];
+    let looks = 0;
+    const failure = await writes.runAsync(folders, fingerprint, staged ? new UnstageWriter(runner, hooks, paths, false, check)
+      : new StageWriter(runner, hooks, new FilterOptionsReader(runner), paths, false, null, undefined, check), null, undefined, undefined, async () => {
+      if (++looks === LOOKS[moment])
+        await moveAsync();
+    }).then(() => null, (error: unknown) => error);
+    return [failure, after, await entriesAsync()];
+  };
+
+  const showAsync = async (staged: boolean, text: string | null): Promise<void> => {
+    await (Object.isNull(text) ? rm(path.join(folder, "a.txt"), { force: true }) : writeFile(path.join(folder, "a.txt"), text));
+    await gitAsync("-C", folder, ...staged ? ["add", "--all", "a.txt"] : ["reset", "--quiet", "--", "a.txt"]);
+  };
+
+  test.for([false, true].flatMap(t => ["changed\n", null].map(u => [t, u] as const)))(
+    "writes nothing for the whole file (staged: %s, text: %j) once it changed or came into conflict at any moment, and writes once only another file did", async ([staged, text]) => {
+      const shown = new GitShownFile(text ?? "", Object.isNull(text));
+      const blob = await gitAsync("-C", folder, "rev-parse", "HEAD:a.txt");
+      const changes: Readonly<Record<string, Step>> = {
+        newer: () => showAsync(staged, "newer\n"),
+        conflict: () => repository.runGitAsync(["-C", folder, "update-index", "--index-info"],
+          `0 ${"0".repeat(blob.length)}\ta.txt\n${[1, 2, 3].map(t => `100644 ${blob} ${t}\ta.txt\n`).join("")}`)
+      };
+      for (const moment of ["before it starts", "while it is prepared", LAST] as const) {
+        for (const [name, stepAsync] of Object.entries(changes)) {
+          await showAsync(staged, text);
+          const [failure, before, after] = await runShownAsync(staged, "a.txt", shown, moment, stepAsync);
+          assert.ok(failure instanceof FileChangedException, `${name} ${moment}: ${String(failure)}`);
+          assert.equal(after, before);
+        }
+      }
+
+      await showAsync(staged, text);
+      const [failure, before, after] = await runShownAsync(staged, "a.txt", shown, LAST, async () => {
+        await writeFile(path.join(folder, "other.txt"), "other\n");
+        await gitAsync("-C", folder, "add", "other.txt");
+      });
+
+      assert.equal(failure, null);
+      assert.notEqual(after, before);
+      assert.ok(after.includes("\tother.txt"));
+    });
+
+  test("writes nothing for a renamed file whose old path came back to the index, with a text of its own", async () => {
+    for (const moment of ["while it is prepared", LAST] as const) {
+      await gitAsync("-C", folder, "reset", "--quiet", "--hard");
+      await gitAsync("-C", folder, "mv", "a.txt", "moved.txt");
+
+      const [failure, before, after] = await runShownAsync(true, "moved.txt", new GitShownFile("a\n", false), moment, async () => {
+        await writeFile(path.join(folder, "a.txt"), "another\n");
+        await gitAsync("-C", folder, "add", "a.txt");
+      });
+
+      assert.ok(failure instanceof FileChangedException, `${moment}: ${String(failure)}`);
+      assert.equal(after, before);
+    }
   });
 });

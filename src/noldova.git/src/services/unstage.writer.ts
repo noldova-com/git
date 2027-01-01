@@ -81,16 +81,21 @@ export class UnstageWriter implements IGitWrite {
 
   // Checks the choice against the index as it is right before the write, so a refusal comes before anything is sent.
   public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    await this.shown?.requireAsync(folders, status, signal);
     this.input = await this.inputAsync(folders, status, signal);
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const input = this.input ?? await this.inputAsync(folders, status, signal);
-    if (input.length === 0)
+    // With nothing left to write the file may still be another one than its diff showed, which the person is told.
+    if (input.length === 0) {
+      await this.shown?.requireAsync(folders, status);
       return;
+    }
     const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
-      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).after(look);
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).after(async () => {
+      await look();
+      await this.shown?.requireAsync(folders, status);
+    });
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
   }
 
