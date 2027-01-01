@@ -1469,6 +1469,7 @@ describe("RuntimePart", () => {
     });
 
     it("refuses a whole file as its diff showed it without its exact path, also once a folder took its name", async () => {
+      await mkdir(path.join(repository.folder, "new.txt"));
       await repository.writeAsync("new.txt/inner.txt", "other\n");
       const params = { folder: repository.folder, paths: ["new.txt"], basedOn: await basedOnAsync() };
 
