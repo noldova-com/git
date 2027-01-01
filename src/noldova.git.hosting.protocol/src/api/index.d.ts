@@ -2565,13 +2565,13 @@ export declare class BranchPullRequest {
 
   /**
    * Whether the signed-in account can merge the pull request, or null when there is no pull request or the read doesn't say, as only
-   * `git-github.readPullRequestBatch` does.
+   * `git-github.readPullRequestBatch` does. It is the host's own answer and doesn't check which merge methods the repository allows.
    */
   public readonly mergeState: PullRequestMergeState | null;
 
   /**
-   * How many reviews are still asked for, each person and each team counted once, or null when there is no pull request or the read doesn't say, as
-   * only `git-github.readPullRequestBatch` does. The host may let the pull request be merged without them.
+   * How many review requests are still open, as the host counts them, those to teams and bots included, or null when there is no pull request or the
+   * read doesn't say, as only `git-github.readPullRequestBatch` does. The host may let the pull request be merged without them.
    */
   public readonly reviewsAsked: number | null;
 
@@ -2584,7 +2584,7 @@ export declare class BranchPullRequest {
    * @param approvals How many reviewers approve, a whole number, zero or more, only with a pull request; null, by default, when the host doesn't count them.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param mergeState Whether the signed-in account can merge it, only with a pull request; null, by default, when the read doesn't say.
-   * @param reviewsAsked How many reviews are still asked for, a whole number, zero or more, only with a pull request; null, by default, when the read
+   * @param reviewsAsked How many review requests are still open, a whole number, zero or more, only with a pull request; null, by default, when the read
    * doesn't say.
    * @throws {HostingArgumentException} Without a reader, when the item isn't a pull request, there are checks, approvals, a merge state or
    * reviews asked for with no pull request, a count is below zero, or the review decision is null for a pull request or set without one, naming the

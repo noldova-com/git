@@ -80,6 +80,8 @@ describe("GitHubPullRequestBatch", () => {
       + "$owner1: String!, $name1: String!, $branch1: String!, $after1: String) { "
       + "e0: repository(owner: $owner0, name: $name0) { nameWithOwner pullRequests(headRefName: $branch0, first: 100, after: $after0, "));
     assert.ok(rig.query(1).includes(" e2: repository(owner: $owner2, name: $name2) { isArchived viewerPermission pullRequest(number: $number2) { ...Read } } } fragment Read on PullRequest { "));
+    const read: string = rig.query(1).slice(rig.query(1).indexOf("fragment Read on PullRequest"));
+    assert.deepEqual([/ mergeable /u, / mergeStateStatus /u, / isMergeQueueEnabled /u, / reviewRequests \{ totalCount \} /u].filter(t => !t.test(read)), []);
     assert.ok(!rig.github.requests.some((_, index) => /octocat|fix-bug|gho_/u.test(rig.query(index))));
   });
 
@@ -102,7 +104,7 @@ describe("GitHubPullRequestBatch", () => {
     assert.deepEqual(entries.slice(5).map(t => t.answer?.reviewDecision), [ReviewDecision.ChangesRequested, ReviewDecision.Approved, ReviewDecision.Waiting]);
   });
 
-  it("says of each pull request whether the account can merge it, and that GitHub hasn't worked it out yet, in one request for 20", async () => {
+  it("says of each pull request whether the account can merge it, and that GitHub hasn't worked it out yet, in one request", async () => {
     const { Ready, Blocked, NotKnown } = PullRequestMergeState;
     const unknown = { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" };
     const pulls: readonly (readonly [PullRequestMergeState, Fields, Fields])[] = [
@@ -112,6 +114,7 @@ describe("GitHubPullRequestBatch", () => {
       [Blocked, { isDraft: true }, {}], [Blocked, { isMergeQueueEnabled: true }, {}], [Blocked, { ...unknown, state: "MERGED", mergedAt: Graph.ended, closedAt: Graph.ended }, {}],
       [Blocked, { ...unknown, state: "CLOSED", closedAt: Graph.ended }, {}], [Blocked, {}, { viewerPermission: "READ" }], [Blocked, {}, { viewerPermission: "TRIAGE" }],
       [Blocked, unknown, { viewerPermission: null }], [Blocked, {}, { isArchived: true, viewerPermission: "ADMIN" }], [Blocked, { mergeStateStatus: "A_LATER_ONE" }, {}],
+      ...["CLEAN", "UNSTABLE", "HAS_HOOKS"].map(t => [Blocked, { mergeable: "A_LATER_ONE", mergeStateStatus: t }, {}] as const),
       [NotKnown, unknown, {}], [NotKnown, { mergeable: "UNKNOWN" }, {}], [NotKnown, { mergeStateStatus: "UNKNOWN" }, {}]];
     const rig = new Rig();
     rig.github.answer(Graph.answer(...pulls.map(([, pull, repository], index) => Graph.pull(index + 1, pull, undefined, repository))));
@@ -128,6 +131,17 @@ describe("GitHubPullRequestBatch", () => {
     const entries = await rig.referencesAsync(Graph.reference(1), Graph.reference(2), Graph.reference(3));
 
     assert.deepEqual(entries.map(t => [t.answer?.mergeState, t.answer?.reviewsAsked]), [["Ready", 2], ["Ready", 0], ["Ready", null]]);
+  });
+
+  it("fails only the entry whose count of reviews asked for is below zero, also when its checks go on to another page", async () => {
+    const rig = new Rig();
+    const wrong = { reviewRequests: { totalCount: -1 } };
+    rig.github.answer(Graph.answer(Graph.pull(1, wrong), Graph.pull(2), Graph.pull(3, wrong, Graph.rollup([], "more"))));
+
+    const entries = await rig.referencesAsync(Graph.reference(1), Graph.reference(2), Graph.reference(3));
+
+    assert.deepEqual([entries, rig.github.requests.length], [[Graph.failed(PullRequestReadFailure.Unavailable), Graph.answered(2),
+      Graph.failed(PullRequestReadFailure.Unavailable)], 1]);
   });
 
   it("reads every check run, the ones past the first 100 by the head commit a page at a time, and only for the pull requests that have more", async () => {

@@ -512,6 +512,7 @@ export class Resources {
   public static readonly graphMergeAllowedField: string = "mergeCommitAllowed";
   public static readonly graphSquashAllowedField: string = "squashMergeAllowed";
   public static readonly graphRebaseAllowedField: string = "rebaseMergeAllowed";
+  public static readonly graphMergeableState: string = "MERGEABLE";
   public static readonly graphConflictingState: string = "CONFLICTING";
   public static readonly graphDirtyState: string = "DIRTY";
   public static readonly graphUnknownState: string = "UNKNOWN";

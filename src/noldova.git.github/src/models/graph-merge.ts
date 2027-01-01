@@ -22,7 +22,7 @@ export class GraphMerge {
       return PullRequestMergeState.Blocked;
     if (mergeable === Resources.graphUnknownState || status === Resources.graphUnknownState)
       return PullRequestMergeState.NotKnown;
-    return Resources.graphMergeableStates.includes(status) ? PullRequestMergeState.Ready : PullRequestMergeState.Blocked;
+    return mergeable === Resources.graphMergeableState && Resources.graphMergeableStates.includes(status) ? PullRequestMergeState.Ready : PullRequestMergeState.Blocked;
   }
 
   public static isOpen(pull: JsonReader): boolean {
