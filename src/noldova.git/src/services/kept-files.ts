@@ -46,6 +46,10 @@ export class KeptFiles {
     return this.versions.has(path);
   }
 
+  public isVersion(path: string, version: string): boolean {
+    return this.versions.get(path) === version;
+  }
+
   public isSameFor(paths: readonly string[], other: KeptFiles): boolean {
     return paths.every(t => this.versions.get(t) === other.versions.get(t));
   }

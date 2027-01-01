@@ -1882,8 +1882,9 @@ export declare class GitStatus {
   public readonly truncated: boolean;
 
   /**
-   * What the runtime read the status from, which changes when HEAD, the index, a changed path, the repository at the folder or the address its remote fetches from does; a write takes the fingerprint its caller
-   * showed and fails as `Stale` when it has moved in what matters to that write: a stage, an unstage and a commit go on when only other files changed.
+   * What the runtime read the status from, which changes when HEAD, the index, a changed path, the repository at the folder or the address its remote fetches from does. A write takes the fingerprint of the
+   * status its caller showed, and fails as `Stale` when a part of the status it relies on has moved since; which parts those are is each write's own. It also fails as `Stale` when anything moved and that part
+   * can't be compared by itself, as when `truncated` is true or the runtime no longer keeps what the fingerprint stands for.
    */
   public readonly fingerprint: string;
 
@@ -3192,7 +3193,9 @@ export declare class GitPathsParams {
   public readonly paths: readonly string[];
 
   /**
-   * The fingerprint of the status the caller showed; the call fails as `Stale` when it has moved.
+   * The fingerprint of the status the caller showed. A stage and an unstage fail as `Stale` when the repository, the branch, its commit, the operation in progress or what is staged for their own files moved
+   * since, and a stage also when a path no longer stands for the change that status showed; another file's change doesn't matter to them. A discard fails when anything in the status moved. All of them fail
+   * when anything moved and the runtime can't compare those parts by themselves, as {@link GitStatus.fingerprint} says.
    */
   public readonly basedOn: string;
 
@@ -3302,7 +3305,8 @@ export declare class GitBranchParams {
   public readonly name: string;
 
   /**
-   * The fingerprint of the status the caller showed; the call fails as `Stale` when it has moved.
+   * The fingerprint of the status the caller showed. A branch's deletion fails as `Stale` when the repository, the branch HEAD is on, its commit or the operation in progress moved since, and a new branch and a
+   * switch when anything in the status did, or, for a switch with `seen`, when what that names did.
    */
   public readonly basedOn: string;
 
@@ -3404,7 +3408,8 @@ export declare class GitCommitParams {
   public readonly message: string;
 
   /**
-   * The fingerprint of the status the caller showed; the call fails as `Stale` when it has moved.
+   * The fingerprint of the status the caller showed. The call fails as `Stale` when the repository, the branch, its commit, the operation in progress or anything that is staged moved since, and not when only
+   * files in the working folder changed; when anything moved and the runtime can't compare those parts by themselves, it fails too, as {@link GitStatus.fingerprint} says.
    */
   public readonly basedOn: string;
 

@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@nol
 import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommandOutput, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, FileState, GitCode, GitCommandLog, GitCommandOutput, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitShownFile, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -1278,6 +1278,57 @@ describe("RuntimePart", () => {
       assert.equal(await writeAsync(GitNames.amendMethod, { folder: repository.folder, message: "Change a again", basedOn: await basedOnAsync() }),
         (await repository.runGitAsync(["rev-parse", "HEAD"])).trim());
       assert.deepEqual((await repository.runGitAsync(["log", "-2", "--format=%s"])).trim().split("\n"), ["Change a again", "Revert \"Change a\""]);
+    });
+
+    describe("a stage of what the list showed", () => {
+      const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["diff", "--cached", "--name-status"]);
+      const moveAsync = async (): Promise<void> => {
+        await rename(path.join(repository.folder, "a.txt"), path.join(repository.folder, "b.txt"));
+        await repository.runGitAsync(["add", "--intent-to-add", "b.txt"]);
+      };
+      // Each choice of the changes: by name, by its folder and all of them.
+      const stageAsync = async (basedOn: string, paths: readonly string[]): Promise<JsonValue> =>
+        await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: [...paths], basedOn, ...paths.length === 0 ? { all: true } : {} });
+      const refusesAsync = async (basedOn: string, paths: readonly string[]): Promise<void> => {
+        await assert.rejects(stageAsync(basedOn, paths), failure(DesktopCode.Conflict, FailureCode.Stale), paths.join());
+        assert.equal(await stagedAsync(), "");
+      };
+
+      it("refuses a folder by its name once a file took its place", async () => {
+        await mkdir(path.join(repository.folder, "src"));
+        await repository.writeAsync("src/one", "one\n");
+        const basedOn = await basedOnAsync();
+        await rm(path.join(repository.folder, "src"), { recursive: true });
+        await repository.writeAsync("src", "not shown\n");
+
+        for (const named of ["src", "./src/"])
+          await refusesAsync(basedOn, [named]);
+      });
+
+      it("refuses a shown new file once a rename pairs it with a file the list didn't show, by its name, with others or with all", async () => {
+        await repository.writeAsync("c.txt", "new\n");
+        await writeFile(path.join(repository.folder, "b.txt"), await readFile(path.join(repository.folder, "a.txt")));
+        const basedOn = await basedOnAsync();
+        await rm(path.join(repository.folder, "b.txt"));
+        await moveAsync();
+        assert.deepEqual(GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder: repository.folder })).entries.map(t => [t.path, t.worktree, t.originalPath]),
+          [["b.txt", FileState.Renamed, "a.txt"], ["c.txt", FileState.Untracked, null]]);
+
+        for (const paths of [["b.txt"], ["a.txt"], ["c.txt", "b.txt"], ["."], []])
+          await refusesAsync(basedOn, paths);
+        await stageAsync(basedOn, ["c.txt"]);
+        assert.match(await stagedAsync(), /^A\tc\.txt\n$/v);
+      });
+
+      it("takes both paths of a rename the list showed, while other files change", async () => {
+        await moveAsync();
+        const basedOn = await basedOnAsync();
+        await repository.writeAsync("late.txt", "late\n");
+
+        await stageAsync(basedOn, []);
+
+        assert.equal(await stagedAsync(), "R100\ta.txt\tb.txt\n");
+      });
     });
 
     it("stages and unstages chosen lines for a person's click and answers null, refusing a moved status as Stale before git runs", async () => {
