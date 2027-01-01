@@ -259,7 +259,8 @@ describe("Resources", () => {
     assert.deepEqual([Resources.aheadPattern.exec("ahead 3, behind 2")?.[1], Resources.behindPattern.exec("ahead 3, behind 2")?.[1]], ["3", "2"]);
     assert.deepEqual(Resources.currentBranchArguments, ["symbolic-ref", "--quiet", "HEAD"]);
     assert.deepEqual(Resources.remotesArguments, ["remote"]);
-    assert.deepEqual(Resources.remoteHeadsArguments, ["for-each-ref", "--format=%(refname)%09%(objectname)%00", "refs/remotes"]);
+    assert.deepEqual(Resources.remoteHeadsArguments,
+      ["for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)%09%(committerdate:unix)%00", "refs/remotes"]);
     assert.deepEqual(Resources.remoteTracksArguments, ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"]);
     assert.deepEqual(Resources.headCommitCheckArguments, ["rev-parse", "--verify", "--quiet", "HEAD"]);
     assert.equal(Resources.noCommitExitCode, 1);

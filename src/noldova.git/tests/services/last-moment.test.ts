@@ -1100,6 +1100,34 @@ describe("A value a write relies on that changes right before git starts", () =>
     assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], whose === "its own" ? [2, start, false] : [1, start, true]);
   });
 
+  test.each([["cherry-pick", "continue"], ["cherry-pick", "abort"], ["revert", "continue"], ["revert", "abort"]] as const)("leaves a %s that a hook stopped in progress and says so, for the person to %s", async (command, end) => {
+    const isRevert = command === "revert";
+    const start = await gitAsync("rev-parse", "HEAD");
+    await repository.writeAsync("topic.txt", "topic\n");
+    await gitAsync("add", "topic.txt");
+    await gitAsync("commit", "--quiet", "-m", "Topic");
+    const topic = await gitAsync("rev-parse", "HEAD");
+    if (!isRevert)
+      await gitAsync("reset", "--quiet", "--hard", start);
+    const before = await gitAsync("rev-parse", "HEAD");
+    const hook = path.join(repository.gitFolder, "hooks", "prepare-commit-msg");
+    await mkdir(path.dirname(hook), { recursive: true });
+    await writeFile(hook, "#!/bin/sh\nexit 1\n");
+    await chmod(hook, 0o755);
+
+    const failure = await runAsync(new PickWriter(runner, hooks, isRevert ? GitNames.revertMethod : GitNames.cherryPickMethod, topic));
+    const left = await statuses.readAsync(folders);
+    await unlink(hook);
+
+    const kind = isRevert ? OperationKind.Revert : OperationKind.CherryPick;
+    assert.ok(failure instanceof OperationLeftException, `${String(failure)} ${JSON.stringify(left.toJson())} ${(await readdir(repository.gitFolder)).join(" ")}`);
+    assert.equal(failure.message, Resources.formatOperationLeft(command, kind));
+    assert.deepEqual([left.operation?.kind, left.operation?.from, left.entries.map(t => t.path), await gitAsync("rev-parse", "HEAD")], [kind, topic, ["topic.txt"], before]);
+    assert.equal(await runAsync(new OperationWriter(runner, hooks, end === "continue" ? GitNames.continueOperationMethod : GitNames.abortOperationMethod)), null);
+    const after = await statuses.readAsync(folders);
+    assert.deepEqual([after.operation, after.entries, await gitAsync("rev-parse", end === "continue" ? "HEAD^" : "HEAD")], [null, [], before]);
+  });
+
   test("ends the cherry-pick it started itself, which one that changes nothing left, and only while the branch is at the commit it was", async () => {
     const empty = await commitAsync("Empty");
     const pick = (): PickWriter => new PickWriter(runner, hooks, GitNames.cherryPickMethod, empty);

@@ -323,10 +323,11 @@ export class GitRuntimeClient {
 
   // Switches to a branch of the list the person saw, held to its commit there: the local one of the name, or else the remote's they chose, such as `origin/topic`.
   public async switchListedBranchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null = null): Promise<void> {
-    const place: number = Object.isNull(listed) || Object.isNull(remoteBranch) || remoteBranch === name || listed.branches.includes(name) ? -1 : listed.remoteBranches.indexOf(remoteBranch);
-    const commit: string | null = place < 0 ? GitRuntimeClient.tipOf(listed, name) : listed?.remoteIds[place] ?? null;
+    const remote: string | null = Object.isNull(listed) || Object.isNull(remoteBranch) || remoteBranch === name || listed.branches.includes(name)
+      || !listed.remoteBranches.includes(remoteBranch) ? null : remoteBranch;
+    const commit: string | null = Object.isNull(remote) ? GitRuntimeClient.tipOf(listed, name) : listed?.remoteTips.find(t => t.branch === remote)?.id ?? null;
     await this.context.requestAsync(GitNames.switchBranchMethod,
-      new GitBranchParams(folder, name, basedOn, undefined, commit, null, place < 0 ? null : remoteBranch).toJson());
+      new GitBranchParams(folder, name, basedOn, undefined, commit, null, remote).toJson());
   }
 
   public static tipOf(listed: GitBranches | null, name: string): string | null {

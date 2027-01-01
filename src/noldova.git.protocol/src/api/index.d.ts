@@ -1222,9 +1222,10 @@ export declare class GitBranches {
   public readonly tips: readonly GitBranchTip[];
 
   /**
-   * The full id of the commit each of `remoteBranches` points at, in the same order, or empty when they weren't read. Its JSON form leaves the field out when empty.
+   * The commit each of `remoteBranches` points at, in git's order, without one that points at no commit; empty when they weren't read; untrusted. Its JSON form leaves the
+   * field out when empty.
    */
-  public readonly remoteIds: readonly string[];
+  public readonly remoteTips: readonly GitBranchTip[];
 
   /**
    * Creates the branches.
@@ -1235,8 +1236,8 @@ export declare class GitBranches {
    * @param tracks How far branches are from their upstreams; each one of `branches`; none by default.
    * @param tips The commit each local branch points at; each one of `branches`, each branch once; none by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @param remoteIds The full id of the commit of each of `remoteBranches`, in the same order, or none, the default.
-   * @throws {ProtocolFieldException} When the current branch, a branch or a remote is empty, a remote branch is a name git refuses, a track names no local branch, a tip names no local branch or one twice, or the remote ids are some of them only or not full object ids.
+   * @param remoteTips The commit each of `remoteBranches` points at; each one of `remoteBranches`, each branch once; none by default.
+   * @throws {ProtocolFieldException} When the current branch, a branch or a remote is empty, a remote branch is a name git refuses, a track names no local branch, a tip names no local branch or one twice, or a remote tip names no remote's branch or one twice.
    * @example
    * ```ts
    * import { GitBranches } from "@noldova/git.protocol";
@@ -1244,7 +1245,7 @@ export declare class GitBranches {
    * ```
    */
   public constructor(current: string | null, branches: readonly string[], remotes: readonly string[], remoteBranches: readonly string[], tracks?: readonly GitBranchTrack[],
-    tips?: readonly GitBranchTip[], reader?: JsonReader, remoteIds?: readonly string[]);
+    tips?: readonly GitBranchTip[], reader?: JsonReader, remoteTips?: readonly GitBranchTip[]);
 
   /**
    * Reads the branches from their JSON form.
@@ -1262,7 +1263,7 @@ export declare class GitBranches {
   public static fromJson(value: unknown, path?: string): GitBranches;
 
   /**
-   * Writes the branches' JSON form, with the fields `current`, `branches`, `remotes`, `remoteBranches`, `tracks` and `tips`, and `remoteIds` when there are any.
+   * Writes the branches' JSON form, with the fields `current`, `branches`, `remotes`, `remoteBranches`, `tracks` and `tips`, and `remoteTips` when there are any.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -4836,8 +4837,8 @@ export declare class GitTagParams {
   public readonly commit: string | null;
 
   /**
-   * The tag's own object as it was shown, or `null`, for no check. An annotated tag has one of its own, so this tells it from another tag at the same commit, for which
-   * the call fails as `Stale` with nothing written. Its JSON form leaves the field out when `null`.
+   * The object the tag named itself as it was shown, or `null`, for no check: an annotated tag's own, and the commit for a lightweight tag, which has none of its own. The
+   * call fails as `Stale` with nothing written when the tag names another object, also when that is another tag at the same commit. Its JSON form leaves the field out when `null`.
    */
   public readonly object: string | null;
 
@@ -5128,8 +5129,8 @@ export declare class GitTag {
   public readonly id: string;
 
   /**
-   * The full id of the object the tag names itself, an annotated tag's own or else the commit's, or `null` when it wasn't read. Its JSON form leaves the field out when
-   * `null`.
+   * The full id of the object the tag names itself: an annotated tag's own, and the commit, the same as `id`, for a lightweight tag, which has none of its own; `null` when
+   * it wasn't read. Its JSON form leaves the field out when `null`.
    */
   public readonly object: string | null;
 

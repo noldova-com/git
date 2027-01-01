@@ -291,7 +291,8 @@ export class Resources {
   public static readonly remotesArguments: readonly string[] = ["remote"];
   public static readonly allAddressesArguments: readonly string[] = ["remote", "--verbose"];
   public static readonly defaultRemoteArguments: readonly string[] = ["config", "--get", "checkout.defaultRemote"];
-  public static readonly remoteHeadsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(objectname)%00", "refs/remotes"];
+  public static readonly remoteHeadsArguments: readonly string[] = [
+    "for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)%09%(committerdate:unix)%00", "refs/remotes"];
   public static readonly remoteTracksArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"];
   public static readonly remoteTrackPattern: RegExp = /^refs\/remotes\/([^\t]+)(?:\t(\d+) (\d+))?$/v;
   public static readonly headCommitCheckArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];

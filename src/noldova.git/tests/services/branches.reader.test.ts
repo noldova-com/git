@@ -91,7 +91,7 @@ describe("BranchesReader", () => {
       tracks: [{ branch: "Zeta", ahead: 0, behind: 1 }, { branch: "main", ahead: 1, behind: 0 }],
       tips: [{ branch: "Zeta", id: zeta, committedAt: await timeOf("Zeta") }, { branch: "feature/login", id: login, committedAt: await timeOf("feature/login") },
         { branch: "main", id: main, committedAt: await timeOf("main") }],
-      remoteIds: [zeta, main]
+      remoteTips: [{ branch: "origin/main", id: zeta, committedAt: await timeOf("Zeta") }, { branch: "upstream/feature/login", id: main, committedAt: await timeOf("main") }]
     });
   });
 
@@ -106,6 +106,17 @@ describe("BranchesReader", () => {
     const tips = (await reader.readAsync(repository.folder)).tips;
 
     assert.deepEqual(tips.map(t => [t.branch, t.branch === "odd" ? t.committedAt : t.id]), [["main", head], ["odd", "2023-11-14T22:13:20Z"]]);
+  });
+
+  test("lists a remote's branch that names no commit, without a tip, beside the others", async () => {
+    const head: string = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+    await repository.runGitAsync(["remote", "add", "origin", "https://host/c/d"]);
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    await repository.runGitAsync(["update-ref", "refs/remotes/origin/tree", "HEAD^{tree}"]);
+
+    const branches = await reader.readAsync(repository.folder);
+
+    assert.deepEqual([branches.remoteBranches, branches.remoteTips.map(t => [t.branch, t.id])], [["origin/main", "origin/tree"], [["origin/main", head]]]);
   });
 
   test("skips a remote branch whose name the list can't carry, and keeps a branch named HEAD under a folder, dropping only each remote's own HEAD", async () => {

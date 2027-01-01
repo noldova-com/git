@@ -15,7 +15,7 @@ import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
-  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
+  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, GitBranchTip, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
   GitPushDestination, type GitRemote, GitRepositoryScan, GitSeenRepository, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
 } from "@noldova/git.protocol";
 import { onTestFinished } from "vitest";
@@ -92,7 +92,7 @@ export class GitFixtures {
 
   public static branches(current: string | null, branches: readonly string[], remoteBranches: readonly string[] = [], tracks: readonly GitBranchTrack[] = []): GitBranches {
     return new GitBranches(current, branches, remoteBranches.map(t => t.slice(0, t.indexOf("/"))).filter((t, i, all) => all.indexOf(t) === i), remoteBranches, tracks, [], undefined,
-      remoteBranches.map((_, index) => GitFixtures.remoteIdOf(index)));
+      remoteBranches.map((t, index) => new GitBranchTip(t, GitFixtures.remoteIdOf(index), "2026-11-23T10:00:00+01:00")));
   }
 
   public static diff(path: string, ...lines: readonly FixtureLine[]): GitDiff {
