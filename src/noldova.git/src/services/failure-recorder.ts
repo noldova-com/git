@@ -70,7 +70,7 @@ export class FailureRecorder {
   private static lineOf(error: GitFailureException, run: FailedRun | null): string {
     if (!Object.isNull(run) && run.run.access === Access.Write)
       return CommandLog.lineOf(run.run.arguments);
-    const command = Object.isNull(run) ? error instanceof GitFailedException ? error.command : "" : run.run.arguments.find(t => Resources.commandNamePattern.test(t)) ?? "";
-    return CommandLog.lineOf([command.split(" ", 1)[0] ?? ""].filter(t => t.length > 0));
+    const words: readonly string[] = !Object.isNull(run) ? run.run.arguments.filter(t => Resources.commandNamePattern.test(t)) : error instanceof GitFailedException ? error.command.split(" ") : [];
+    return CommandLog.lineOf(words.slice(0, 1));
   }
 }
