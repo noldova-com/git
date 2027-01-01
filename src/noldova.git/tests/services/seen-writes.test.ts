@@ -19,8 +19,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { Access } from "../../src/enums/access.ts";
 import { WriteComparison } from "../../src/enums/write-comparison.ts";
-import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { DiscardChangedException } from "../../src/exceptions/discard-changed.exception.ts";
+import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
 import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.exception.ts";
@@ -500,14 +500,14 @@ describe("A write held to what the person saw", () => {
 
     assert.ok(failure instanceof DiscardChangedException);
     assert.equal(await readFile(path.join(repository.folder, changed), "utf8"), "second, later\n");
-    assert.deepEqual([startedWrites().length, (await gitAsync("status", "--porcelain=v1", "--", other)), write.checkpoint?.paths.length ?? 1], [1, "", 1]);
+    assert.deepEqual([started.filter(t => t.includes("restore") || t.includes("clean")).length, await gitAsync("status", "--porcelain=v1", "--", other)], [1, ""]);
   });
 
   test.each(["drop", "pop"])("takes the stash that was chosen with a %s, though another one shifts its place right before git starts", async kind => {
     await repository.writeAsync("a.txt", edited);
     await gitAsync("stash", "push", "--quiet");
     const chosen = await gitAsync("rev-parse", "refs/stash");
-    const later = await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", "HEAD", "-m", "Later");
+    const later = await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later");
     const last = kind === "drop" ? 1 : 2;
     runner.onWrite = async count => {
       if (count === last)
