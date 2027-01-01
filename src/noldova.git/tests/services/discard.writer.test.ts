@@ -24,7 +24,6 @@ import { NameSharedException } from "../../src/exceptions/name-shared.exception.
 import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
-import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
