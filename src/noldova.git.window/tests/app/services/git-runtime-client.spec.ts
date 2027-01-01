@@ -351,7 +351,7 @@ describe("GitRuntimeClient", () => {
     await client.switchBranchAsync(folder, "main", "f4");
     await client.commitAsync(folder, "Fix it", "f5");
     await client.pushAsync(folder, "f6");
-    await client.forcePushAsync(folder, "0123456789abcdef0123456789abcdef01234567", "f6");
+    await client.forcePushAsync(folder, "0123456789abcdef0123456789abcdef01234567", "f6", "to");
     await client.fetchAsync(folder, "f6");
     await client.fetchAsync(folder, "f6", true);
     await client.stashAsync(folder, "Lanes", false, "f6");
@@ -376,7 +376,7 @@ describe("GitRuntimeClient", () => {
       ["git.switchBranch", { folder, name: "main", basedOn: "f4" }],
       ["git.commit", { folder, message: "Fix it", basedOn: "f5" }],
       ["git.push", { folder, basedOn: "f6" }],
-      ["git.forcePush", { folder, expected: "0123456789abcdef0123456789abcdef01234567", basedOn: "f6" }],
+      ["git.forcePush", { folder, expected: "0123456789abcdef0123456789abcdef01234567", basedOn: "f6", destination: "to" }],
       ["git.fetch", { folder, basedOn: "f6" }],
       ["git.fetch", { folder, basedOn: "f6", allRemotes: true }],
       ["git.stash", { folder, message: "Lanes", includeUntracked: false, basedOn: "f6" }],

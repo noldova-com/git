@@ -865,6 +865,7 @@ export class Resources {
   public static readonly forcePushHeadField: string = "head";
   public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
+  public static readonly forcePushDestinationField: string = "destination";
   public static readonly pushTitle: string = "Git: Push";
   public static readonly pushKey: string = "Mod+P";
   public static readonly stashCommand: string = "git.stashChanges";
@@ -1403,6 +1404,8 @@ export class Resources {
   public static readonly forcePushLabel: string = "Force push";
   public static readonly switchMergeTitle: string = "Switch and merge?";
   public static readonly switchMergeLabel: string = "Switch and merge";
+  public static readonly dropMovedMessage: string =
+    "Nothing was merged, since another branch or commit is out now than when you dropped the branch. Look at the history and try again.";
   public static readonly recentActionNames: Readonly<Record<string, string>> = {
     "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard", "git.createBranch": "Create a branch", "git.switchBranch": "Switch branch",
     "git.commit": "Commit", "git.amend": "Amend the last commit", "git.push": "Push", "git.pull": "Pull", "git.cherryPick": "Cherry-pick", "git.revert": "Revert",
@@ -1522,6 +1525,14 @@ export class Resources {
 
   public static formatSwitchMergeText(source: string, target: string): string {
     return `Git first switches to ${target}, then merges ${source} into it. You stay on ${target} afterwards.`;
+  }
+
+  public static formatSwitchMergeMoved(target: string): string {
+    return `Git switched to ${target}, but its last commit or the branch that is out changed meanwhile, so nothing was merged. Look at the history and try again.`;
+  }
+
+  public static formatSwitchMergeFilesChanged(target: string): string {
+    return `Git switched to ${target}, but files changed meanwhile, so nothing was merged. Commit or stash your changes and try again.`;
   }
 
   public static formatSwitchMergeChanges(target: string): string {
@@ -1866,6 +1877,10 @@ export class Resources {
   public static readonly pulledVerb: string = "Pulled";
   public static readonly bulkNoUpstream: string = "it has no upstream on its remote";
   public static readonly bulkBranchChanged: string = "its branch, upstream or remote changed since you confirmed";
+  public static readonly bulkAddressUnread: string = "the address it pushes to couldn't be read";
+  public static readonly bulkPushMoved: string = "its files or the address it pushes to changed since you confirmed";
+  public static readonly bulkPullChanged: string = "its branch, upstream or remote changed since you chose Pull";
+  public static readonly bulkBaseChanged: string = "it isn't on the branch and commit the page showed when you chose New branch";
   public static readonly bulkNotBehind: string = "it is no longer only behind its upstream";
   public static readonly stackIcon: IconName = "stacks";
   public static readonly bulkBranchNameRefused: string = "Git doesn't take that branch name";
@@ -1959,6 +1974,10 @@ export class Resources {
 
   public static formatRemotePrefix(remote: string): string {
     return `${remote}/`;
+  }
+
+  public static formatPushUnread(repository: string): string {
+    return `${repository}: skipped, since the address it pushes to couldn't be read`;
   }
 
   public static formatBulkBranchExists(name: string): string {

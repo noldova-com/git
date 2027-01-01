@@ -107,8 +107,11 @@ export class GitWorkspaceAcrossComponent {
     return GitWorkspaceOverview.pushTargetsOf(shared).some(t => !Object.isNull(t.upstream));
   }
 
-  protected confirmPush(shared: GitSharedBranch): void {
-    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.pushTargetsOf(shared);
+  // Reads where each push goes before it asks, so what the person confirms is where the pushes go.
+  protected async confirmPushAsync(shared: GitSharedBranch): Promise<void> {
+    this.isWriting.set(true);
+    const targets: readonly GitBulkTarget[] = await this.bulk.readDestinationsAsync(GitWorkspaceOverview.pushTargetsOf(shared));
+    this.isWriting.set(false);
     const dialog = this.dialogs.open(GitBulkPushDialogComponent, ".cancel");
     dialog.componentRef?.setInput("branch", shared.branch);
     dialog.componentRef?.setInput("targets", targets);

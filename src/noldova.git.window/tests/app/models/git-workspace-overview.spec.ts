@@ -100,7 +100,8 @@ describe("GitWorkspaceOverview", () => {
     expect(GitWorkspaceOverview.pushTargetsOf(shared).map(t => [t.folder, t.repository, t.branch, t.upstream, GitWorkspaceOverview.placeOf(t.remote)]))
       .toEqual([["/work/ui", "ui", "feature/kit", "origin/feature/kit", "github.com/example-owner/git"], ["/work/git", "git", "feature/kit", null, "github.com/example-owner/git"],
         ["/work/term", "term", "feature/kit", null, null]]);
-    expect(GitWorkspaceOverview.pullTargetsOf([rowOf("/work/a", "main")]).map(t => [t.folder, t.repository, t.branch, t.upstream, t.remote])).toEqual([["/work/a", "a", "main", null, null]]);
+    expect(GitWorkspaceOverview.pullTargetsOf([rowOf("/work/a", "main"), rowOf("/work/b", "main", new StatusUpstream("origin/main", 0, 2, false))]).map(t => [t.folder, t.repository, t.branch, t.upstream, t.head]))
+      .toEqual([["/work/a", "a", "main", null, "0123456789abcdef0123456789abcdef01234567"], ["/work/b", "b", "main", "origin/main", "0123456789abcdef0123456789abcdef01234567"]]);
   });
 
   it("pushes to the upstream only when it is on the branch's remote, as a push does, and names none otherwise", () => {

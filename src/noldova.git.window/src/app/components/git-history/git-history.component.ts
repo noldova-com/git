@@ -60,6 +60,7 @@ import { GitSwitchMergeDialogComponent } from "../git-switch-merge-dialog/git-sw
 
 interface DroppedBranch {
   readonly drop: GitBranchDrop;
+  readonly target: GitWriteTarget;
   readonly prediction: GitPrediction | null;
   readonly checking: boolean;
   readonly request: string | null;
@@ -378,7 +379,7 @@ export class GitHistoryComponent {
     const drop = new GitBranchDrop(dragged.branch, dragged.id, chip.branch, row.id, status.branch, chip.isLocalBranch);
     const predicted = drop.predicted;
     const request: string | null = GitPullRequests.newPullRequestUrlOf(status.remote, dragged.chip, dragged.labels, chip);
-    this.dropped.set({ drop, prediction: null, checking: !Object.isNull(predicted), request, left: event.clientX, top: event.clientY });
+    this.dropped.set({ drop, target: new GitWriteTarget(this.instance(), status), prediction: null, checking: !Object.isNull(predicted), request, left: event.clientX, top: event.clientY });
     if (!Object.isNull(predicted))
       void this.predictDropAsync(drop, predicted);
   }
@@ -387,23 +388,43 @@ export class GitHistoryComponent {
     this.dragged = null;
   }
 
-  protected mergeDropped(drop: GitBranchDrop): void {
+  protected mergeDropped({ drop, target }: DroppedBranch): void {
     this.dropped.set(null);
-    void this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn));
+    const asked: GitWriteTarget | null = this.askedOf(target, Resources.mergeLabel);
+    if (!Object.isNull(asked))
+      void this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn), asked);
   }
 
-  protected switchMergeDropped(drop: GitBranchDrop): void {
+  protected switchMergeDropped({ drop, target }: DroppedBranch): void {
     this.dropped.set(null);
-    const status: GitStatus | null = this.writable();
-    if (!Object.isNull(status) && status.entries.length > 0) {
+    const asked: GitWriteTarget | null = this.askedOf(target, Resources.switchMergeLabel);
+    if (Object.isNull(asked))
+      return;
+    if (asked.status.entries.length > 0) {
       void this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target)).catch((error: unknown) => this.report(error));
       return;
     }
-    void this.target()?.askAsync(() => this.confirmSwitchMergeAsync(drop), target => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
+    void asked.askAsync(() => this.confirmSwitchMergeAsync(drop), confirmed => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
       await this.client.switchBranchAsync(folder, drop.target, basedOn);
       const switched: GitStatus = await this.client.statusAsync(folder);
-      await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
-    }, target));
+      if (switched.branch !== drop.target || switched.head !== drop.targetId)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeMoved(drop.target));
+      else if (switched.entries.length > 0)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeFilesChanged(drop.target));
+      else
+        await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
+    }, confirmed));
+  }
+
+  // The repository the menu was shown for, with its newest status while the same branch is out at the same commit. Otherwise a notification says so.
+  private askedOf(shown: GitWriteTarget, action: string): GitWriteTarget | null {
+    const newest: GitWriteTarget | null = this.target();
+    const asked: GitWriteTarget = shown.renewed(newest);
+    if (asked === newest)
+      return asked;
+    if (!Object.isNull(newest))
+      void this.notices.failAsync(action, Resources.dropMovedMessage).catch((error: unknown) => this.report(error));
+    return null;
   }
 
   private confirmSwitchMergeAsync(drop: GitBranchDrop): Promise<true | null> {

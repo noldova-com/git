@@ -120,7 +120,10 @@ export class GitWorkspaceOverview {
   }
 
   public static pullTargetsOf(rows: readonly GitWorkspaceRow[]): readonly GitBulkTarget[] {
-    return rows.map(row => new GitBulkTarget(row.folder, row.name, row.branch(), null, null));
+    return rows.map(row => {
+      const summary: GitRepositorySummary | null = row.summary();
+      return new GitBulkTarget(row.folder, row.name, summary?.branch ?? null, summary?.upstream ?? null, summary?.remote ?? null, summary?.head ?? null);
+    });
   }
 
   public static scanLinesOf(folder: string, scan: GitRepositoryScan): readonly string[] {

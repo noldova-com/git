@@ -55,9 +55,9 @@ describe("GitBulkPushDialogComponent", () => {
   });
 
   it("titles the push for the branch and lists each repository's push to its upstream, on its remote's place when it has one", () => {
-    const dialog: Dialog = new Dialog("feature/kit", [new GitBulkTarget("/work/ui", "ui", "feature/kit", "origin/feature/kit", github),
-      new GitBulkTarget("/work/notes", "notes", "feature/kit", "nas/feature/kit", null),
-      new GitBulkTarget("/work/local", "local", "feature/kit", "origin/feature/kit", new GitRemote("origin", null, "srv/git/local", RemoteTransport.Ssh))]);
+    const dialog: Dialog = new Dialog("feature/kit", [new GitBulkTarget("/work/ui", "ui", "feature/kit", "origin/feature/kit", github, null, "to"),
+      new GitBulkTarget("/work/notes", "notes", "feature/kit", "nas/feature/kit", null, null, "to"),
+      new GitBulkTarget("/work/local", "local", "feature/kit", "origin/feature/kit", new GitRemote("origin", null, "srv/git/local", RemoteTransport.Ssh), null, "to")]);
 
     expect([dialog.texts(".nol-dialog-title"), dialog.texts("li"), dialog.texts("button[nolDialogAction]")]).toEqual([["Push feature/kit?"],
       ["ui: feature/kit to origin/feature/kit on github.com/example-owner/ui", "notes: feature/kit to nas/feature/kit", "local: feature/kit to origin/feature/kit"],
@@ -66,13 +66,19 @@ describe("GitBulkPushDialogComponent", () => {
   });
 
   it("says a repository whose branch has no upstream is skipped", () => {
-    const dialog: Dialog = new Dialog("draft", [new GitBulkTarget("/work/git", "git", "draft", null, github)]);
+    const dialog: Dialog = new Dialog("draft", [new GitBulkTarget("/work/git", "git", "draft", null, github, null, "to")]);
 
     expect(dialog.texts("li")).toEqual(["git: skipped, since draft has no upstream on its remote"]);
   });
 
+  it("says a repository whose push address couldn't be read is skipped", () => {
+    const dialog: Dialog = new Dialog("main", [new GitBulkTarget("/work/git", "git", "main", "origin/main", github)]);
+
+    expect(dialog.texts("li")).toEqual(["git: skipped, since the address it pushes to couldn't be read"]);
+  });
+
   it("answers true for Push and false for Cancel", () => {
-    const dialog: Dialog = new Dialog("main", [new GitBulkTarget("/work/ui", "ui", "main", "origin/main", github)]);
+    const dialog: Dialog = new Dialog("main", [new GitBulkTarget("/work/ui", "ui", "main", "origin/main", github, null, "to")]);
 
     dialog.click(".push");
     dialog.click(".cancel");

@@ -6186,14 +6186,20 @@ export declare class GitForcePushParams {
   public readonly basedOn: string;
 
   /**
+   * The {@link GitPushDestination.id} read earlier; the call pushes nothing and fails as `Stale` when a push goes elsewhere by now. Null pushes to wherever the remote says.
+   */
+  public readonly destination: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The repository's folder.
    * @param expected The commit the person saw on the remote's branch.
    * @param basedOn The status fingerprint.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param destination The mark of the destination read earlier, not empty, or null, the default, for none.
    * @throws {ProtocolFieldException} When a field holds a value the protocol refuses.
    */
-  public constructor(folder: string, expected: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, expected: string, basedOn: string, reader?: JsonReader, destination?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -6206,7 +6212,7 @@ export declare class GitForcePushParams {
   public static fromJson(value: unknown, path?: string): GitForcePushParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `expected` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `expected` and `basedOn`, and `destination` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

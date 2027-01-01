@@ -1069,10 +1069,10 @@ describe("GitViewComponent", () => {
     const id: string = "89abcdef0123456789abcdef0123456789abcdef";
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching, "git.forcePush": null, "git.push": GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The branch is behind its upstream."),
-      "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id)).toJson()
+      "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id), { remote: new GitRemote("origin", "example.com", "team/project", RemoteTransport.Https) }).toJson()
     });
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-force-push-dialog");
-    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f1");
+    const offer: GitForcePushOffer = new GitForcePushOffer(GitFixtures.folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f1", "to");
     let offering: Promise<void> = Promise.resolve();
     const askAsync = async (): Promise<string> => {
       offering = view.state.offerForcePushAsync(offer);
@@ -1103,7 +1103,7 @@ describe("GitViewComponent", () => {
       "Force push with lease?|This replaces the commits origin/main has that main doesn't with main's, only while origin/main still points at 89abcde, "
       + "as the last fetch saw it. If anyone pushed since, the remote refuses it and nothing changes.", true, 0
     ]);
-    expect(view.requested("git.forcePush")).toEqual([{ folder: GitFixtures.folder, expected: id, basedOn: "f1" }]);
+    expect(view.requested("git.forcePush")).toEqual([{ folder: GitFixtures.folder, expected: id, basedOn: "f1", destination: "to" }]);
   });
 
   it("posts a Fetch action, not a Force push, for a push the remote refused for commits the last fetch hadn't seen, and fetches on its command", async () => {

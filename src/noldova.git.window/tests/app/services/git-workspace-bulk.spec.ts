@@ -10,21 +10,24 @@ import { ErrorHandler } from "@angular/core";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, GitBranches, GitRemote, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
+import { FailureCode, GitBranches, GitPushDestination, GitRemote, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it, vi } from "vitest";
 
 import { GitBulkResult } from "../../../src/app/models/git-bulk-result.ts";
 import { GitBulkTarget } from "../../../src/app/models/git-bulk-target.ts";
 import { GitRuntimeClient } from "../../../src/app/services/git-runtime-client.ts";
 import { GitWorkspaceBulk } from "../../../src/app/services/git-workspace-bulk.ts";
+import { Resources } from "../../../src/resources.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../fixtures/git-held-requests.fixture.ts";
 
 describe("GitWorkspaceBulk", () => {
   const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https);
   const upstream = (ahead: number, behind: number, name: string = "origin/feature/kit"): StatusUpstream => new StatusUpstream(name, ahead, behind, false);
+  const head: string = "0123456789abcdef0123456789abcdef01234567";
   const target = (name: string, hasUpstream: boolean = true): GitBulkTarget =>
-    new GitBulkTarget(`/work/${name}`, name, "feature/kit", hasUpstream ? "origin/feature/kit" : null, remote);
+    new GitBulkTarget(`/work/${name}`, name, "feature/kit", hasUpstream ? "origin/feature/kit" : null, remote, head, "to");
+  const onMain = (name: string, upstreamName: string | null = null): GitBulkTarget => new GitBulkTarget(`/work/${name}`, name, "main", upstreamName, null, head);
 
   const contextOf = (statuses: Readonly<Record<string, JsonValue>>, writes: Readonly<Record<string, Error | null>>): FakeWindowPartContext => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -93,6 +96,59 @@ describe("GitWorkspaceBulk", () => {
     expect([beforeAnswers, (await pushing).done]).toEqual([4, ["a", "b", "c", "d", "e"]]);
   });
 
+  it("reads where each push goes before the question, and carries it, skipping one that can't be read or that the runtime refuses since it changed", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], {
+      "git.status": GitFixtures.status([], upstream(1, 0), { branch: "feature/kit", remote }).toJson(),
+      "git.pushDestination": params => {
+        const folder: string = JsonReader.fromValue(params).readString("folder");
+        return folder === "/work/locked" ? GitFixtures.failure(FailureCode.TimedOut) : folder === "/work/odd" ? new Error("The window went away.")
+          : new GitPushDestination(`of ${folder}`).toJson();
+      }
+    });
+    const errors: ErrorHandler = new ErrorHandler();
+    const reported: unknown[] = reportedBy(errors);
+    const bulk: GitWorkspaceBulk = new GitWorkspaceBulk(new GitRuntimeClient(context), errors);
+    const names: readonly string[] = ["a", "b", "c", "d", "late", "locked", "odd"];
+    const shown: readonly GitBulkTarget[] = [...names.map(t => new GitBulkTarget(`/work/${t}`, t, "feature/kit", "origin/feature/kit", remote, head)), target("none", false)];
+
+    const pushing: Promise<GitBulkResult> = bulk.pushAsync(await bulk.readDestinationsAsync(shown));
+    const answers: readonly (JsonValue | Error)[] = [null, GitFixtures.failure(FailureCode.Stale, null, "The address changed."), null, null,
+      GitFixtures.failure(FailureCode.Stale, null, "The address changed.")];
+    for (const answer of answers)
+      await held.answerAsync("git.push", answer);
+    const result: GitBulkResult = await pushing;
+
+    expect([result.done.length, result.skipped.length, result.failed]).toEqual([3, 5, []]);
+    expect(result.skipped.filter(t => ["late", "locked", "odd", "none"].includes(t.repository)).map(t => [t.repository, t.reason])).toEqual([["late", Resources.bulkPushMoved],
+      ["locked", Resources.bulkAddressUnread], ["odd", Resources.bulkAddressUnread], ["none", Resources.bulkNoUpstream]]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.push").map(t => JsonReader.fromValue(t[1])).map(t => [t.readString("folder"), t.readString("destination")]).sort())
+      .toEqual(["a", "b", "c", "d", "late"].map(t => [`/work/${t}`, `of /work/${t}`]));
+    expect(reported.map(t => t instanceof Error ? t.message : "")).toEqual(["The window went away."]);
+  });
+
+  it("neither pulls nor branches a repository that switched, moved or changed its upstream or remote since the action was chosen, and names each", async () => {
+    const status = (branch: string, options: Readonly<{ head?: string; remote?: GitRemote }> = {}, tracked: StatusUpstream | null = upstream(0, 2, "origin/main")): JsonValue =>
+      GitFixtures.status([], tracked, { branch, fingerprint: "s1", ...options }).toJson();
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const statuses: Readonly<Record<string, JsonValue>> = {
+      "/work/same": status("main"), "/work/switched": status("other"), "/work/committed": status("main", { head: "d".repeat(40) }),
+      "/work/upstream": status("main", {}, upstream(0, 2, "fork/main")), "/work/alone": status("main", {}, null), "/work/remote": status("main", { remote })
+    };
+    context.answer("requestAsync", async (method, params) => method === "git.branches" ? new GitBranches("main", ["main"], [], []).toJson()
+      : method === "git.status" ? statuses[JsonReader.fromValue(params).readString("folder")] ?? null : null);
+    const bulk: GitWorkspaceBulk = new GitWorkspaceBulk(new GitRuntimeClient(context), new ErrorHandler());
+
+    const pulled: GitBulkResult = await bulk.pullAsync(["same", "switched", "upstream", "alone", "remote"].map(t => onMain(t, "origin/main")));
+    const branched: GitBulkResult = await bulk.createBranchAsync(["same", "switched", "committed"].map(t => onMain(t, "origin/main")), "topic");
+
+    expect([pulled.done, pulled.skipped.map(t => [t.repository, t.reason]), pulled.failed])
+      .toEqual([["same"], ["switched", "upstream", "alone", "remote"].map(t => [t, Resources.bulkPullChanged]), []]);
+    expect([branched.done, branched.skipped.map(t => [t.repository, t.reason]), branched.failed])
+      .toEqual([["same"], ["switched", "committed"].map(t => [t, Resources.bulkBaseChanged]), []]);
+    expect([callsOf(context, "git.pull"), callsOf(context, "git.createBranch")]).toEqual([["/work/same s1"], ["/work/same s1"]]);
+  });
+
   it("pulls each repository still only behind its upstream on a status read just before it, skips one that isn't, and goes on past a failure", async () => {
     const status = (ahead: number, behind: number, fingerprint: string): JsonValue => GitFixtures.status([], upstream(ahead, behind), { branch: "main", fingerprint }).toJson();
     const context: FakeWindowPartContext = contextOf({ "/work/ahead": status(1, 2, "a1"), "/work/ui": status(0, 2, "u1"), "/work/term": status(0, 3, "t1") },
@@ -100,7 +156,7 @@ describe("GitWorkspaceBulk", () => {
     const errors: ErrorHandler = new ErrorHandler();
     const reported: unknown[] = reportedBy(errors);
 
-    const result: GitBulkResult = await new GitWorkspaceBulk(new GitRuntimeClient(context), errors).pullAsync([target("ahead"), target("ui"), target("term")]);
+    const result: GitBulkResult = await new GitWorkspaceBulk(new GitRuntimeClient(context), errors).pullAsync(["ahead", "ui", "term"].map(t => onMain(t, "origin/feature/kit")));
 
     expect([result.done, result.skipped.map(t => [t.repository, t.reason]), result.failed.map(t => [t.repository, t.reason])])
       .toEqual([["ui"], [["ahead", "it is no longer only behind its upstream"]], [["term", "Not possible to fast-forward."]]]);
@@ -128,7 +184,7 @@ describe("GitWorkspaceBulk", () => {
     const reported: unknown[] = reportedBy(errors);
     const bulk: GitWorkspaceBulk = new GitWorkspaceBulk(new GitRuntimeClient(context), errors);
 
-    const result: GitBulkResult = await bulk.createBranchAsync([target("ui"), target("git"), target("term"), target("odd")], "feature/kit");
+    const result: GitBulkResult = await bulk.createBranchAsync(["ui", "git", "term", "odd"].map(t => onMain(t)), "feature/kit");
     const before: number = context.callsOf("requestAsync").length;
     const refused: GitBulkResult = await bulk.createBranchAsync([target("ui"), target("git")], "a..b");
 

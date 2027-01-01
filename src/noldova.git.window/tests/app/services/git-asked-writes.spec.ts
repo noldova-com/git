@@ -66,6 +66,7 @@ class TwoRepositories {
         }
         return this.statusOf(folder).toJson();
       }
+      this.isSwitched ||= method === "git.switchBranch";
       if (method === "git.journal" && this.holdsJournal && GitFolderParams.fromJson(params).folder === TwoRepositories.first)
         await new Promise<void>(resolve => this.release = resolve);
       return GitFixtures.answerFor(answers, method);
@@ -73,12 +74,14 @@ class TwoRepositories {
   }
 
   public clean: boolean = false;
+  private isSwitched: boolean = false;
   // Refuses the next discard as stale, and holds the read of the first repository's status after it.
   public refuses: boolean = false;
 
   public statusOf(folder: string): GitStatus {
     const entries = ["src/a.ts", "src/b.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
-    return GitFixtures.status(this.clean ? [] : entries, new StatusUpstream("origin/main", 1, 1, false, "c".repeat(40)), { fingerprint: `of ${folder}` });
+    return GitFixtures.status(this.clean ? [] : entries, new StatusUpstream("origin/main", 1, 1, false, "c".repeat(40)), { fingerprint: `of ${folder}`,
+      ...this.isSwitched ? { branch: "topic", head: "c".repeat(40) } : {} });
   }
 
   public mount<T>(component: Type<T>, instance: string | null = null): ComponentFixture<T> {
@@ -190,7 +193,7 @@ describe("Git actions that ask before they write", () => {
     [["git.switchBranch", { folder: first, name: "topic", basedOn }], ["git.merge", { folder: first, id: "b".repeat(40), basedOn }]], []],
     ["Force push", async t => {
       const state: GitViewStateService = await t.mountViewAsync();
-      const offer: GitForcePushOffer | null = GitForcePushOffer.of(first, state.status());
+      const offer: GitForcePushOffer | null = GitForcePushOffer.of(first, state.status(), "to");
       if (Object.isNull(offer))
         throw new Error("The status offers no force push.");
       void state.offerForcePushAsync(offer);

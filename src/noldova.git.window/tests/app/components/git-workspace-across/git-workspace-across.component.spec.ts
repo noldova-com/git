@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { ConflictKind, FailureCode, FileState, GitRemote, type GitStatus, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitPushDestination, GitRemote, type GitStatus, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -33,6 +33,7 @@ import { GitWorkspaceRow } from "../../../../src/app/models/git-workspace-row.ts
 import { GitWorkspaceRun } from "../../../../src/app/models/git-workspace-run.ts";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
 import { RowLook } from "../../../fixtures/row-look.fixture.ts";
 
@@ -76,6 +77,8 @@ describe("GitWorkspaceAcrossComponent", () => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       context.answer("requestAsync", async (method, params) => {
         const folder: string = JsonReader.fromValue(params).readString("folder");
+        if (method === "git.pushDestination")
+          return new GitPushDestination(`of ${folder}`).toJson();
         const answer: GitStatus | Error | null | undefined = method === "git.status" ? statuses[folder] : writes[folder];
         if (Object.isUndefined(answer))
           throw new Error(`No ${method} for ${folder}.`);
@@ -255,20 +258,22 @@ describe("GitWorkspaceAcrossComponent", () => {
     await panel.fixture.whenStable();
 
     panel.click(".push-all");
-    await panel.fixture.whenStable();
+    await Wait.until(() => textsOf("nol-git-bulk-push-dialog li").length === 3);
+    const read: readonly string[] = [...panel.requested("git.pushDestination")].sort();
     const asked: readonly string[] = [...textsOf("nol-git-bulk-push-dialog .nol-dialog-title"), ...textsOf("nol-git-bulk-push-dialog li")];
     dialog()?.querySelector<HTMLElement>(".cancel")?.click();
     await panel.fixture.whenStable();
     const cancelled: readonly unknown[] = [dialog(), panel.requested("git.status"), panel.requested("git.push"), panel.written.length];
 
+    await Wait.until(() => !panel.find<HTMLButtonElement>(".push-all").disabled);
     panel.click(".push-all");
-    await panel.fixture.whenStable();
+    await Wait.until(() => !Object.isNull(dialog()?.querySelector(".push") ?? null));
     dialog()?.querySelector<HTMLElement>(".push")?.click();
     await panel.writtenAsync(1);
 
     expect(asked).toEqual(["Push feature/kit?", "ui: feature/kit to origin/feature/kit on github.com/example-owner/git", "git: skipped, since feature/kit has no upstream on its remote",
       "terminal: feature/kit to origin/feature/kit"]);
-    expect(cancelled).toEqual([null, [], [], 0]);
+    expect([read, cancelled]).toEqual([["/work/terminal", "/work/ui"], [null, [], [], 0]]);
     expect([dialog(), [...panel.requested("git.push")].sort(), panel.requested("git.forcePush"), panel.written]).toEqual([null, ["/work/terminal", "/work/ui"], [],
       [["/work/ui", "/work/git", "/work/terminal"]]]);
     expect(panel.texts(".result p")).toEqual(["Pushed ui.", "Skipped git: it has no upstream on its remote.", "terminal failed: The remote refused it."]);

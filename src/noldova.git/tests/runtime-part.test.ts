@@ -984,6 +984,27 @@ describe("RuntimePart", () => {
       assert.deepEqual((await repository.runGitAsync(["-C", remote, "rev-parse", "main", "other"])).trim().split("\n"), [expected, expected]);
     });
 
+    it("force pushes only to the destination read before, and nothing anywhere once a push goes elsewhere", async () => {
+      const folder = repository.folder;
+      const remotes = ["remote.git", "other.git"].map(t => path.join(repository.root, t));
+      for (const remote of remotes)
+        await repository.runGitAsync(["clone", "--quiet", "--bare", folder, remote]);
+      await repository.runGitAsync(["remote", "add", "origin", String(remotes[0])]);
+      await repository.runGitAsync(["push", "--quiet", "-u", "origin", "main"]);
+      const expected = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await repository.runGitAsync(["commit", "--quiet", "--amend", "--allow-empty", "-m", "Local"]);
+      const { id: destination } = GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder, remote: "origin" }));
+      const headsAsync = (): Promise<readonly string[]> => Promise.all(remotes.map(async t => (await repository.runGitAsync(["-C", t, "rev-parse", "main"])).trim()));
+
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", String(remotes[1])]);
+      await assert.rejects(writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected, destination }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      const refused = await headsAsync();
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", String(remotes[0])]);
+      await writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected, destination });
+
+      assert.deepEqual([refused, await headsAsync()], [[expected, expected], [(await repository.runGitAsync(["rev-parse", "HEAD"])).trim(), expected]]);
+    });
+
     const unauthorized = (error: unknown): boolean =>
       error instanceof MethodFailureException && error.failure.code === DesktopCode.Unauthorized
       && error.failure.message === "Only the app writes to a repository for a person's own click; an agent's write goes through its tools.";

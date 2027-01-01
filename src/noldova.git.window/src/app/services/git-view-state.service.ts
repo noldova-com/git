@@ -529,13 +529,18 @@ export class GitViewStateService {
     const folder: string | null = this.folder();
     if (Object.isNull(folder))
       return Promise.resolve(false);
-    const offer: GitForcePushOffer | null = GitForcePushOffer.of(folder, this.status());
-    return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), (at, basedOn) => this.client.pushAsync(at, basedOn), null,
-      GitViewStateService.pushOffersOf(folder, offer));
+    const status: GitStatus | null = this.status();
+    let offer: GitForcePushOffer | null = null;
+    return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), async (at, basedOn) => {
+      // Only a push the status already shows as behind is refused with an offer, which then carries where that push would have gone.
+      if (!Object.isNull(status) && !Object.isNull(status.upstream) && status.upstream.behind > 0)
+        offer = GitForcePushOffer.of(folder, status, await this.readDestinationAsync(at, status));
+      await this.client.pushAsync(at, basedOn);
+    }, null, error => GitViewStateService.pushOffersOf(folder, offer, error));
   }
 
-  private static pushOffersOf(folder: string, offer: GitForcePushOffer | null): (error: unknown) => readonly NotificationAction[] {
-    return error => GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
+  private static pushOffersOf(folder: string, offer: GitForcePushOffer | null, error: unknown): readonly NotificationAction[] {
+    return GitRuntimeClient.failureOf(error)?.gitCode !== GitCode.PushBehind ? [] : [Object.isNull(offer)
       ? new NotificationAction(Resources.fetchOfferLabel, new CommandRun(QualifiedName.parse(Resources.fetchCommand), { [Resources.fetchFolderField]: folder }))
       : new NotificationAction(Resources.forcePushOfferLabel, new CommandRun(QualifiedName.parse(Resources.forcePushChangesCommand), offer.toJson()))];
   }
@@ -582,7 +587,7 @@ export class GitViewStateService {
       await this.notices.warnAsync(Resources.forcePushLabel, Resources.pushMovedMessage);
       return false;
     }
-    return this.writeAsync(Resources.forcePushLabel, () => this.client.forcePushAsync(offer.folder, offer.expected, offer.basedOn), true);
+    return this.writeAsync(Resources.forcePushLabel, () => this.client.forcePushAsync(offer.folder, offer.expected, offer.basedOn, offer.destination), true);
   }
 
   public createBranchAtAsync(name: string, id: string): Promise<boolean> {
@@ -730,7 +735,7 @@ export class GitViewStateService {
         await this.notices.warnAsync(warned, Resources.pushUnreadMessage);
       else
         await this.tryWriteAsync(title, (at, basedOn) => this.client.pushAsync(at, basedOn, destination), new GitWriteTarget(folder, after), true,
-          GitViewStateService.pushOffersOf(folder, GitForcePushOffer.of(folder, after)));
+          error => GitViewStateService.pushOffersOf(folder, GitForcePushOffer.of(folder, after, destination), error));
     });
   }
 

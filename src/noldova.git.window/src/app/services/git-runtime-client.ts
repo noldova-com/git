@@ -335,8 +335,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.undoCommitMethod, new GitUndoCommitParams(folder, basedOn).toJson());
   }
 
-  public async forcePushAsync(folder: string, expected: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.forcePushMethod, new GitForcePushParams(folder, expected, basedOn).toJson());
+  public async forcePushAsync(folder: string, expected: string, basedOn: string, destination: string | null): Promise<void> {
+    await this.context.requestAsync(GitNames.forcePushMethod, new GitForcePushParams(folder, expected, basedOn, undefined, destination).toJson());
   }
 
   public async stashAsync(folder: string, message: string | null, includeUntracked: boolean, basedOn: string): Promise<void> {

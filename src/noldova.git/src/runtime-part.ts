@@ -491,7 +491,7 @@ export class RuntimePart implements IRuntimePart {
     });
     registerWrite(GitNames.resetMethod, t => GitResetParams.fromJson(t), t => new ResetWriter(runner, t.mode, t.id));
     registerWrite(GitNames.undoCommitMethod, t => GitUndoCommitParams.fromJson(t), () => new ResetWriter(runner, ResetMode.Soft, null));
-    registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
+    registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected, t.destination));
     registerWrite(GitNames.resolveConflictMethod, t => GitResolveParams.fromJson(t),
       t => new ResolveConflictWriter(runner, databases, hooks, filters, t.path, t.resolution, t.text));
     registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(copier, databases, t.path, t.text, t.expected));

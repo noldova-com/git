@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
     <p class="small card-text">{{ textOf(change) }}</p>
     <div class="card-actions">
       <button nol-button type="button" class="open-all" [variant]="secondary" [size]="compact" (click)="openAll(change)">{{ resources.formatOpenAll(change.rows.length) }}</button>
-      <button nol-button type="button" class="push-all" [variant]="secondary" [size]="compact" [disabled]="!canPush(change) || isWriting()" (click)="confirmPush(change)">{{
+      <button nol-button type="button" class="push-all" [variant]="secondary" [size]="compact" [disabled]="!canPush(change) || isWriting()" (click)="confirmPushAsync(change)">{{
         resources.pushAllLabel }}</button>
     </div>
   </section>

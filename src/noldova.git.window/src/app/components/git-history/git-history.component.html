@@ -128,7 +128,7 @@ LICENSE file in the root directory of this source tree.
     </cdk-virtual-scroll-viewport>
     @if (dropped(); as shown) {
       <nol-git-branch-drop [drop]="shown.drop" [prediction]="shown.prediction" [checking]="shown.checking" [busy]="writable() === null" [request]="shown.request"
-        [left]="shown.left" [top]="shown.top" (requested)="requestDropped($event)" (merged)="mergeDropped(shown.drop)" (switchMerged)="switchMergeDropped(shown.drop)" (rebased)="rebaseDropped(shown.drop)" (closed)="dropped.set(null)" />
+        [left]="shown.left" [top]="shown.top" (requested)="requestDropped($event)" (merged)="mergeDropped(shown)" (switchMerged)="switchMergeDropped(shown)" (rebased)="rebaseDropped(shown.drop)" (closed)="dropped.set(null)" />
     }
   }
 }
