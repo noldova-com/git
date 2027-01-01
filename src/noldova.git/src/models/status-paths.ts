@@ -44,13 +44,22 @@ export class StatusPaths {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.pathBytes ?? t.originalPathBytes))?.originalPath ?? null;
   }
 
+  // The files changed in the worktree by their paths' keys, each with the key of the file a rename there moved it from, or nothing.
+  public static changesIn(entries: readonly StatusEntry[]): ReadonlyMap<string, string> {
+    return new Map(entries.filter(t => StatusPaths.isChanged(t)).map(t => [GitPath.keyOf(t.path, t.pathBytes), StatusPaths.sourceOf(t)]));
+  }
+
   // The changed files of the worktree the paths name, each rename with the file it came from, refused when a file or a folder among them needs the place of one that
   // stays in the index. All of them, or those in a folder, are only the listed ones, when they are given, so a file that came after the list was shown stays out.
+  // What a path named by itself stages has to be listed the same way: a file in the place of a listed folder, or a rename that takes a file out the list showed apart, is refused.
   public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, listed: KeptFiles | null = null): readonly GitPath[] {
     const isListed = (entry: StatusEntry): boolean => StatusPaths.isChanged(entry) && listed?.has(GitPath.keyOf(entry.path, entry.pathBytes)) !== false;
     const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), isListed, StatusPaths.originalsIn(status, t => t.worktree));
+    const taken = StatusPaths.withOriginals(status, selected, t => t.worktree);
+    if (!Object.isNull(listed))
+      StatusPaths.requireListed(status, taken, listed);
 
-    return StatusPaths.alone(status, StatusPaths.withOriginals(status, selected, t => t.worktree), StatusPaths.deletedIn(status));
+    return StatusPaths.alone(status, taken, StatusPaths.deletedIn(status));
   }
 
   // The staged files the paths name, with a rename's old file and refused as `toStage` does.
@@ -113,6 +122,18 @@ export class StatusPaths {
       }
       return [new GitPath(path, undefined)];
     });
+  }
+
+  private static requireListed(status: GitStatus, taken: readonly GitPath[], listed: KeptFiles): void {
+    const raws = new Set(taken.map(t => t.raw));
+    for (const entry of status.entries.filter(t => StatusPaths.isChanged(t)))
+      if ([StatusPaths.pathOf(entry), ...StatusPaths.originalIn(entry, entry.worktree)].some(t => raws.has(t.raw))
+        && !listed.isVersion(GitPath.keyOf(entry.path, entry.pathBytes), StatusPaths.sourceOf(entry)))
+        throw new StatusMovedException();
+  }
+
+  private static sourceOf(entry: StatusEntry): string {
+    return StatusPaths.originalIn(entry, entry.worktree).map(t => GitPath.keyOf(t.text, t.bytes)).join("");
   }
 
   // A path is taken for its change of the kind, or changes nothing because the index holds it already; a conflicted one is held too. The old file of a rename counts on

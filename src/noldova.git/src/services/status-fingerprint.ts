@@ -12,7 +12,6 @@ import path from "node:path";
 import "@noldova/context.core";
 import type { GitRemote, StatusEntry } from "@noldova/git.protocol";
 
-import { GitPath } from "../models/git-path.ts";
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import { StatusPaths } from "../models/status-paths.ts";
 import { Resources } from "../resources.ts";
@@ -39,7 +38,7 @@ export class StatusFingerprint {
     // A list that was cut doesn't name every file, so it is taken for the same only when all of it is.
     const [staged, changed] = status.truncated ? [whole, whole] : [
       new KeptFiles(status.staged).keep().hash,
-      new KeptFiles(new Map(entries.filter(t => StatusPaths.isChanged(t)).map(t => [GitPath.keyOf(t.path, t.pathBytes), ""]))).keep().hash
+      new KeptFiles(StatusPaths.changesIn(entries)).keep().hash
     ];
     return [whole, StatusFingerprint.hashOf([repository, status.branch, status.head, operation]), staged, changed].join(Resources.fingerprintSeparator);
   }
