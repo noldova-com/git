@@ -28,6 +28,7 @@ import { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
 import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { StepLog } from "../../src/models/step-log.ts";
 import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
@@ -62,7 +63,6 @@ import { StageWriter } from "../../src/services/stage.writer.ts";
 import { StashEntryWriter } from "../../src/services/stash-entry.writer.ts";
 import { StashWriter } from "../../src/services/stash.writer.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
-import { StepLog } from "../../src/services/step-log.ts";
 import { UndoWriter } from "../../src/services/undo.writer.ts";
 import { UnstageWriter } from "../../src/services/unstage.writer.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
@@ -425,7 +425,7 @@ describe("A write held to what the person saw", () => {
       case "drop a stash":
         await repository.writeAsync("a.txt", edited);
         await gitAsync("stash", "push", "--quiet");
-        return new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.dropStashMethod, await gitAsync("rev-parse", "refs/stash"));
+        return new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.stashDropMethod, await gitAsync("rev-parse", "refs/stash"));
       case "rebase": {
         const [onto, ahead] = [await commitAsync("Elsewhere"), await commitAsync("Ahead")];
         await gitAsync("update-ref", "HEAD", ahead);

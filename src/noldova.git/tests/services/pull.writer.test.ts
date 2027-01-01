@@ -433,13 +433,13 @@ describe("PullWriter", () => {
     });
   });
 
-  test("starts no pull once the remote's address can't be read any more, and fails with git's answer as untrusted text", async () => {
+  test("starts no pull once the remote is gone, and fails as a status that moved", async () => {
     await pulls.trackAsync();
     const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
     const status = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
     await repository.runGitAsync(["remote", "remove", "origin"]);
 
-    await assert.rejects(write.runAsync(folders, status, undefined, () => Promise.reject(new Error("never looked at here"))), (error: unknown) => error instanceof GitFailedException && error.output.source === UntrustedSource.Repository);
+    await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof StatusMovedException && error.code === FailureCode.Stale);
 
     assert.ok(!commands.some(t => t.startsWith("pull")));
   });
