@@ -611,6 +611,21 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
     expect(screen.context.callsOf("postNotificationAsync").map(t => t[0])).toEqual([GitFixtures.failedNotice("Stage", "The file changed.")]);
   });
 
+  it("stages nothing once the diff is closed and the edits typed during its save are dropped", async () => {
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.stage": null }, false, ["git.saveFile"]);
+    await screen.untilEditorAsync();
+    await Wait.until(() => !Object.isNull(screen.state.status()));
+    screen.type("x");
+    const save: (answer: JsonValue | Error) => void = await screen.held.nextAsync("git.saveFile");
+    screen.find(".stage-file").click();
+    screen.type("y");
+    screen.fixture.destroy();
+    save(null);
+    await Wait.drainedAsync();
+
+    expect([screen.requested("git.saveFile").length, screen.requested("git.stage")]).toEqual([1, []]);
+  });
+
   it("offers only Stage this change for a file deleted from the working tree, which it can't write", async () => {
     const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": new GitFileTexts("src/a.ts", "one\ntwo\n", "", false, true).toJson() });
     await Wait.until(() => screen.actions().length > 0);
