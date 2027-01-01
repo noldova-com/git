@@ -266,7 +266,7 @@ describe("OperationWriter", () => {
       action: "git.continueOperation",
       subject: folders.top,
       title: "Continue the cherry-pick",
-      details: [{ label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }],
+      details: [{ label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" }],
       risk: ToolRisk.High,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
     });
@@ -283,7 +283,7 @@ describe("OperationWriter", () => {
       action: "git.skipOperation",
       subject: folders.top,
       title: "Skip this commit of the cherry-pick",
-      details: [{ label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
+      details: [{ label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" },
         { label: "Note", kind: PermissionDetailKind.Text,
           value: "Skipping drops the commit it stopped at in conflict, with its changes and any resolution made for it, and goes on to the next." }],
       risk: ToolRisk.High,

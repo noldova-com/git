@@ -42,9 +42,9 @@ describe("WritePermission", () => {
 
   test("names each hook that will run, or none", () => {
     assert.deepEqual(WritePermission.hooksDetail(["pre-push", "reference-transaction"]),
-      { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "pre-push, reference-transaction" });
-    assert.deepEqual(WritePermission.hooksDetail([]), { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" });
-    assert.deepEqual(WritePermission.hooksDetail(null), { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
+      { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "pre-push, reference-transaction" });
+    assert.deepEqual(WritePermission.hooksDetail([]), { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" });
+    assert.deepEqual(WritePermission.hooksDetail(null), { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" });
   });
 
   test("names each of the repository's filters that will run", () => {

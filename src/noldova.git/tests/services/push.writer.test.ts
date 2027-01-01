@@ -171,7 +171,7 @@ describe("PushWriter", () => {
         { label: "Remote", kind: PermissionDetailKind.Text, value: `origin ${remote}` },
         { label: "Branch", kind: PermissionDetailKind.Text, value: "main, the repository's default branch" },
         { label: "Commits", kind: PermissionDetailKind.Code, value: `${second} Second\n${first} First`, isBare: true },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" },
         { label: "Note", kind: PermissionDetailKind.Text, value: "The default branch is never allowed always." }
       ],
       risk: ToolRisk.High,
@@ -212,7 +212,7 @@ describe("PushWriter", () => {
     assert.deepEqual([elsewhere?.options, elsewhere?.risk, elsewhere?.labels], [once, ToolRisk.High, undefined]);
   });
 
-  test("refuses a branch whose upstream on the remote has another name, for a person and an agent, and names the hooks that will run once it tracks its own name", async () => {
+  test("refuses a branch whose upstream on the remote has another name, for a person and an agent, and names the hooks that may run once it tracks its own name", async () => {
     await repository.runGitAsync(["push", "--quiet", "origin", "main:shared"]);
     await repository.runGitAsync(["fetch", "--quiet", "origin"]);
     await repository.runGitAsync(["switch", "--quiet", "--create", "mine", "--track", "origin/shared"]);
@@ -231,7 +231,7 @@ describe("PushWriter", () => {
     const { status: tracking } = await readAsync();
     const asked = await write.requestAsync(folders, tracking, call);
     assert.deepEqual(asked?.details.map(t => t.value).slice(1, 2), ["mine"]);
-    assert.deepEqual(asked?.details[3], { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "pre-push" });
+    assert.deepEqual(asked?.details[3], { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "pre-push" });
   });
 
   test("remembers an agent's Always allow for the session that made the branch only, so another session's push asks again", async () => {

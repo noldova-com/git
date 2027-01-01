@@ -1,6 +1,6 @@
 # Git
 
-Git shows a repository's state in a Noldova desktop app and lets the app's AI agents work with it, and with the service that hosts it, with the person's approval.
+Git shows a repository's state in a Noldova desktop app and lets the app's AI agents work with it, and with the service that hosts it.
 It is a set of modules for apps built on [Noldova Desktop](https://github.com/noldova-com/desktop):
 
 - **Git**: the local repository, its changes, branches, commits and history, read and written through the person's own `git`.
@@ -10,7 +10,7 @@ The GitHub module is separate, so an app that needs only the local repository ad
 GitHub is the name of its owner's service; the module names it only to connect to it.
 The modules are product-neutral: an app adds their packages and configures them through their published API, and they hold no app's names, text or behavior.
 
-Each change an agent wants to make, such as a commit, a push or a comment, first raises a permission request, and the app's policy decides whether the person is asked.
+When an agent wants to make a change, such as a commit, a push or a comment, the app's policy decides when to ask you.
 
 It targets Windows, macOS and Linux on x64 and ARM64.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
@@ -120,7 +120,10 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.azure-devops.window/tests/app/components/azure-devops-work-item/azure-devops-work-item-look.spec.ts` | 4.4 s | 36 look tests draw an Azure DevOps work item in light, dark and forced colours and measure it. |
 | `src/noldova.git/tests/services/write.runner.test.ts` | 4.2 s | 22 tests run each write's real git after reading the status again, and when the person denies or the repository changes. |
 | `src/noldova.git/tests/services/seen-writes.test.ts` | 43.0 s | 65 tests start every write in a real repository while what the person saw of it changes, at each moment before git starts. |
-| `src/noldova.git/tests/services/last-moment.test.ts` | 82.0 s | 458 tests run each step of every write in a real repository while one value of ARCHITECTURE.md's table changes right before that step, with and without checkpoints, and again with nothing changed. |
+| `src/noldova.git/tests/services/last-moment.test.ts` | 18.0 s | 68 tests check that no value of ARCHITECTURE.md's table misses its case, and run real writes whose value git can't tell, that several changes meet, or that fail partway. |
+| `src/noldova.git/tests/services/last-moment-table-1.test.ts` | 41.0 s | 132 tests, one third of the table's cases, run each step of every write in a real repository while one value changes right before that step, with and without checkpoints, and again with nothing changed. |
+| `src/noldova.git/tests/services/last-moment-table-2.test.ts` | 39.0 s | 129 tests, one third of the table's cases, run each step of every write in a real repository while one value changes right before that step, with and without checkpoints, and again with nothing changed. |
+| `src/noldova.git/tests/services/last-moment-table-3.test.ts` | 39.0 s | 129 tests, one third of the table's cases, run each step of every write in a real repository while one value changes right before that step, with and without checkpoints, and again with nothing changed. |
 | `src/noldova.git/tests/services/busy-folder.test.ts` | 6.7 s | 23 tests stage, unstage, commit and run the other writes in a real repository while other files change, and refuse each once what it replaces or takes in does. |
 | `src/noldova.git/tests/services/bound-writes.test.ts` | 15.0 s | 17 tests save, stage and unstage in a real linked worktree that comes to name another repository, or is replaced, or whose file changes or comes into conflict, at each moment before the write. |
 | `src/noldova.git/tests/services/branch-switch.writer.test.ts` | 3.5 s | 12 tests switch real branches, with hooks, submodules and filters, and the files a switch would overwrite. |

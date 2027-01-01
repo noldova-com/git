@@ -208,7 +208,7 @@ describe("RebaseWriter", () => {
     assert.deepEqual([await idOf("HEAD"), await isRebasingAsync()], [head, false]);
   });
 
-  test("asks at medium risk, once only, with the steps as git will take them and the hooks that will run", async () => {
+  test("asks at medium risk, once only, with the steps as git will take them and the hooks that may run", async () => {
     const hook = path.join(repository.gitFolder, "hooks", "post-rewrite");
     await writeFile(hook, "#!/bin/sh\n");
     await chmod(hook, 0o755);
@@ -236,7 +236,7 @@ describe("RebaseWriter", () => {
             `Drop ${await short("feature")} WIP debug`
           ].join("\n")
         },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "post-rewrite" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "post-rewrite" }
       ],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
