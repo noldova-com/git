@@ -1204,7 +1204,7 @@ export class Resources {
   public static readonly markResolvedLabel: string = "Mark resolved";
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
-  public static readonly editedNote: string = "This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made.";
+  public static readonly editedNote: string = "This is the file as it is on disk now. Take all ours and Take all theirs replace all of it, including any changes you made.";
   // The lines the runtime takes for conflict markers, one of which keeps a file from being marked resolved.
   public static readonly conflictMarkerPattern: RegExp = /^(?:<{7}|\|{7}|>{7})(?: |$)|^={7}$/mu;
   public static readonly binaryNote: string = "This file can't be shown as text. Choose one side's whole file.";

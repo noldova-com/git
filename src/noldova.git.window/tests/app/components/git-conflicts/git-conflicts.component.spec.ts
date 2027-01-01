@@ -817,7 +817,7 @@ describe("GitConflictsComponent", () => {
 
     expect(screen.editor()?.result()).toBe("same\nkept\nsame\n");
     expect(screen.texts(".note-line")).toEqual(
-      ["This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made."]);
+      ["This is the file as it is on disk now. Take all ours and Take all theirs replace all of it, including any changes you made."]);
   });
 
   it("shows the file picked last when an earlier pick's read answers after it, whether that read failed or not", async () => {

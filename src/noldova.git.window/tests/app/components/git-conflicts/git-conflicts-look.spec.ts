@@ -246,7 +246,7 @@ describe("GitConflictsComponent in the kit's look", () => {
 
     const note: HTMLElement = ConflictLook.find(element, ".note-line");
     expect([note.textContent, note.scrollWidth <= note.clientWidth, Geometry.box(note).bottom <= Geometry.box(element.querySelector(".merge")).top]).toEqual([
-      "This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made.", true, true]);
+      "This is the file as it is on disk now. Take all ours and Take all theirs replace all of it, including any changes you made.", true, true]);
     expect(GitLayout.problemsOf(element)).toEqual([]);
   });
 
