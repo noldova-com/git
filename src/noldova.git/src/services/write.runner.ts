@@ -29,6 +29,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import { IndexCopies } from "./index-copies.ts";
 import type { Journal } from "./journal.ts";
+import { OperationMark } from "./operation-mark.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
 import { WriteGuard } from "./write-guard.ts";
@@ -70,24 +71,32 @@ export class WriteRunner {
         if (this.isRestoring(folders.top))
           throw new RestoreRunningException();
         const readAsync = (): Promise<GitStatus> => this.readAsync(folders, basedOn, write, stoppable, write.isVouchable === true, seen);
-        const indexBefore = await IndexCopies.markAsync(folders.gitFolder);
+        // Both are read before the status, so what the last comparison finds unchanged is what the status was read on.
+        const [index, operation] = await Promise.all([IndexCopies.markAsync(folders.gitFolder), OperationMark.readAsync(folders.gitFolder)]);
         const status = await readAsync();
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
-        // Reading the index's tree may write the index, though nothing in it changes.
-        const index = RefSnapshot.readsIndex(write.undo) ? await IndexCopies.markAsync(folders.gitFolder) : indexBefore;
+        // An undo puts the tree back, so it has to be the tree of the index the status was read on.
+        if (!Object.isNull(before.index) && before.indexMark !== index)
+          throw new StatusMovedException();
         await write.prepareAsync?.(folders, status, stoppable);
         let isSending = false;
+        const requireBaseAsync = (withIndex: boolean, withOperation: boolean = true): Promise<void> =>
+          this.requireBaseAsync(folders, status, withOperation ? operation : undefined, withIndex ? index : undefined, requireBound, stoppable);
         const requireSeenAsync = async (): Promise<void> => {
           const comparison = !Object.isNull(seen) ? WriteComparison.Status : WriteRunner.isBasedOnStatus(write, folders) ? write.comparison : WriteComparison.Repository;
           if (comparison === WriteComparison.Index || comparison === WriteComparison.Head)
-            await this.requireHeadAsync(folders, status, comparison === WriteComparison.Index ? index : undefined, requireBound, stoppable);
-          else if (comparison !== WriteComparison.Repository)
+            await requireBaseAsync(comparison === WriteComparison.Index);
+          else if (comparison !== WriteComparison.Repository) {
             await readAsync();
+            // What was seen holds no operation, unlike a fingerprint.
+            if (!Object.isNull(seen) && await OperationMark.readAsync(folders.gitFolder) !== operation)
+              throw new StatusMovedException();
+          }
         };
         try {
-          await WriteGuard.runAsync(requireSeenAsync, requireBound, () => {
+          await WriteGuard.runAsync(requireSeenAsync, t => requireBaseAsync(false, t), requireBound, () => {
             isSending = true;
             call?.markSending();
             this.onWriting(folders.top);
@@ -177,9 +186,11 @@ export class WriteRunner {
     return status;
   }
 
-  private async requireHeadAsync(folders: RepositoryFolders, status: GitStatus, index: string | null | undefined, requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
-    const [{ branch, head }, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal), Object.isUndefined(index) ? undefined : IndexCopies.markAsync(folders.gitFolder)]);
-    if (branch === status.branch && head === status.head && now === index)
+  private async requireBaseAsync(folders: RepositoryFolders, status: GitStatus, operation: string | undefined, index: string | null | undefined,
+    requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+    const [{ branch, head }, isStill, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal),
+      Object.isUndefined(index) ? true : IndexCopies.isStillAsync(folders.gitFolder, index), Object.isUndefined(operation) ? undefined : OperationMark.readAsync(folders.gitFolder)]);
+    if (branch === status.branch && head === status.head && isStill && now === operation)
       return;
     await requireBound();
     throw new StatusMovedException();

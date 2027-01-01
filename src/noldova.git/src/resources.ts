@@ -253,7 +253,7 @@ export class Resources {
   public static readonly showRefArguments: readonly string[] = ["show-ref", "--verify", "--quiet"];
   public static readonly refMissingExitCode: number = 1;
   public static readonly upstreamIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "@{upstream}^{commit}"];
-  public static readonly refIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet"];
+  public static readonly refIdArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"];
   public static readonly upstreamIdCommand: string = "rev-parse";
   public static readonly worktreeAddArguments: readonly string[] = ["worktree", "add", "--lock", "--reason", Resources.lockReason];
   public static readonly worktreeUnlockArguments: readonly string[] = ["worktree", "unlock"];
@@ -288,7 +288,7 @@ export class Resources {
   public static readonly behindPattern: RegExp = /\bbehind (\d+)/u;
   public static readonly currentBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly remotesArguments: readonly string[] = ["remote"];
-  public static readonly remoteBranchRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)"];
+  public static readonly allAddressesArguments: readonly string[] = ["remote", "--verbose"];
   public static readonly defaultRemoteArguments: readonly string[] = ["config", "--get", "checkout.defaultRemote"];
   public static readonly remoteHeadsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00", "refs/remotes"];
   public static readonly remoteTracksArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"];
@@ -652,7 +652,6 @@ export class Resources {
   public static readonly includeUntrackedOption: string = "--include-untracked";
   public static readonly stashMessageOption: string = "--message";
   public static readonly stashWholeFolder: readonly string[] = ["--", "."];
-  public static readonly stashIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "refs/stash"];
   public static readonly stashPopArguments: readonly string[] = ["stash", "pop", "--index", "--quiet"];
   public static readonly stashLabel: string = "Stash";
   public static readonly stashApplyArguments: readonly string[] = ["stash", "apply", "--quiet"];
@@ -742,9 +741,16 @@ export class Resources {
   // How cp ends a line that says the disk, or the person's share of it, is full.
   public static readonly fullDiskPattern: RegExp = /: (?:No space left on device|(?:Dis[ck] )?quota exceeded)$/imu;
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
-  public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
+  public static readonly rebaseFolder: string = "rebase-merge";
+  public static readonly rebaseFolders: readonly string[] = [Resources.rebaseFolder, "rebase-apply"];
+  public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, "sequencer"];
+  // How `SubmoduleHeadsReader` begins the answer of a git that could tell the commit.
+  public static readonly readHeadPrefix: string = `0${Resources.recordSeparator}`;
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
+  public static readonly rebaseStartFile: string = "orig-head";
+  public static readonly rebaseOntoFile: string = "onto";
+  public static readonly detachedHeadName: string = "detached HEAD";
   public static readonly headFile: string = "HEAD";
   public static readonly doneFile: string = "done";
   public static readonly editCommands: readonly string[] = ["edit", "e"];
@@ -987,6 +993,7 @@ export class Resources {
   public static readonly snapshotRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/tags"];
   public static readonly snapshotBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly snapshotHeadArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+  public static readonly branchSettingsArguments: readonly string[] = ["config", "--local", "-z", "--get-regexp", "^branch\\."];
   public static readonly snapshotSettingsArguments: readonly string[] = ["config", "--local", "--name-only", "--get-regexp", "^branch\\."];
   public static readonly branchSettingsPrefix: string = "branch.";
   public static readonly settingsKeySeparator: string = ".";
@@ -1007,7 +1014,7 @@ export class Resources {
   public static readonly detachOption: string = "--detach";
   public static readonly updateRefsArguments: readonly string[] = ["update-ref", "--stdin"];
   public static readonly subjectArguments: readonly string[] = ["log", "-1", "--format=%s"];
-  public static readonly parentArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD^"];
+  public static readonly parentArguments: readonly string[] = ["rev-parse", "--verify", "--quiet"];
   public static readonly endOfArguments: string = "--";
   public static readonly refsLabel: string = "Refs";
   public static readonly deletedBranchSettingsNote: string = "The branch comes back at its commit, but its upstream and other settings were removed with it and don't come back.";
@@ -1209,6 +1216,30 @@ export class Resources {
 
   public static formatRepositoryMovedMeanwhile(folder: string): string {
     return `Another repository is in ${folder} now, so this stopped partway. Look at what changed before you try again.`;
+  }
+
+  public static formatStoppedPartway(done: string): string {
+    return `${done} The repository changed meanwhile, so this stopped partway. Look at what changed before you try again.`;
+  }
+
+  public static formatStagedSoFar(done: number, total: number): string {
+    return `${done} of ${Resources.formatCount(total, "file was", "files were")} staged.`;
+  }
+
+  public static formatPutBack(paths: readonly string[]): string {
+    const named = paths.slice(0, Resources.pathsNamed);
+    const more = paths.length > named.length ? ` and ${Resources.formatCount(paths.length - named.length, "other", "others")}` : "";
+    return `Put back as before the stash was applied: ${named.join(Resources.listSeparator)}${more}. What is staged was left as it is.`;
+  }
+
+  public static readonly resolvedNotStaged: string = "The file has the chosen content, but it isn't marked as resolved.";
+  public static readonly headMovedBackOnly: string = "The checked-out branch is back where it was, but the other branches and tags were left as they are.";
+  public static readonly settingsMoved: string = "The branch is there again, or its settings changed since.";
+
+  public static formatOperationLeft(command: string, isKnown: boolean): string {
+    const left = isKnown ? "An operation is still in progress in the repository, and it was left as it is: continue or abort it yourself."
+      : "Whether an operation is still in progress couldn't be checked. Read the status again.";
+    return `${Resources.formatGitFailed(command)} ${left}`;
   }
 
   public static formatRepositoryMoved(folder: string): string {
@@ -1847,6 +1878,10 @@ export class Resources {
 
   public static formatRange(from: string, to: string): string {
     return `${from}..${to}`;
+  }
+
+  public static formatParentRevision(id: string): string {
+    return `${id}^`;
   }
 
   public static formatSymmetricRange(from: string, to: string): string {

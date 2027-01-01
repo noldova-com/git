@@ -208,11 +208,13 @@ export class GitRepositoryComponent {
       this.sayRunning(Resources.switchBranchTitle);
       return;
     }
-    void this.switchAsync(folder, name, status.fingerprint);
+    void this.switchAsync(folder, name, status.fingerprint, this.branches());
   }
 
-  private async switchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await GitPendingSwitch.runAsync(folder, name, async () => { await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchBranchAsync(folder, name, basedOn)); });
+  private async switchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null): Promise<void> {
+    await GitPendingSwitch.runAsync(folder, name, async () => {
+      await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchListedBranchAsync(folder, name, basedOn, listed));
+    });
   }
 
   protected startRename(branch: string): void {
@@ -238,7 +240,8 @@ export class GitRepositoryComponent {
       this.sayRunning(Resources.renameBranchTitle);
       return;
     }
-    if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
+    const commit: string | null = GitRuntimeClient.tipOf(this.branches(), branch);
+    if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint, commit)))
       this.renaming.set(null);
   }
 
@@ -254,11 +257,12 @@ export class GitRepositoryComponent {
   }
 
   protected deleteBranch(folder: string, branch: string, status: GitStatus): void {
-    void this.writeAsync(folder, Resources.deleteBranchTitle, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint));
+    const commit: string | null = GitRuntimeClient.tipOf(this.branches(), branch);
+    void this.writeAsync(folder, Resources.deleteBranchTitle, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint, commit));
   }
 
-  protected deleteTag(folder: string, tag: string, status: GitStatus): void {
-    void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
+  protected deleteTag(folder: string, tag: GitTag, status: GitStatus): void {
+    void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag.name, status.fingerprint, tag.id));
   }
 
   protected applyStash(folder: string, id: string, status: GitStatus): void {

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, OperationKind, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
@@ -24,7 +24,10 @@ import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
+import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { StartedOperation } from "./started-operation.ts";
+import { WriteGuard } from "./write-guard.ts";
 
 export class PickWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.Keep;
@@ -90,11 +93,20 @@ export class PickWriter implements IGitWrite {
     const output = { text, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);
-    const abort = new GitArguments([this.command, Resources.abortOption]);
-    await this.runner.runAsync(ProgramRun.writeGit(abort, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal));
+    await new StartedOperation(this.runner, folders, this.command, PickWriter.LIMITS, () => this.isOwnAsync(folders.gitFolder)).endAsync(output, signal);
     if (Resources.pickEmptyPattern.test(text))
       throw new PickEmptyException(output);
     throw new GitFailedException(this.command, output);
+  }
+
+  // Whether the operation in progress is the one just started: of the same kind and commit, on the branch and commit it was started on, which a failed one leaves.
+  private async isOwnAsync(gitFolder: string): Promise<boolean> {
+    const operation = await OperationReader.readAsync(gitFolder);
+    const kind = this.isMerge ? OperationKind.Merge : this.isRevert ? OperationKind.Revert : OperationKind.CherryPick;
+    if (operation?.kind !== kind || operation.from !== this.id)
+      return false;
+    await WriteGuard.requireBaseAsync(false);
+    return true;
   }
 
   private async argumentsAsync(top: string, signal?: AbortSignal): Promise<readonly string[]> {

@@ -23,18 +23,19 @@ import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Required } from "../models/required.ts";
+import { SwitchTarget } from "../models/switch-target.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { CheckoutRisksReader } from "./checkout-risks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { RefIdReader } from "./ref-id.reader.ts";
 
 export class BranchSwitchWriter implements IGitWrite {
   public readonly method: string = GitNames.switchBranchMethod;
   public readonly undo: UndoMode = UndoMode.Switch;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.checkoutMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
-  private static readonly SHOW_BRANCH: GitArguments = new GitArguments(Resources.showRefArguments);
   private static readonly REMOTES: GitArguments = new GitArguments(Resources.remotesArguments);
   private static readonly DEFAULT_REMOTE: GitArguments = new GitArguments(Resources.defaultRemoteArguments);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
@@ -42,12 +43,18 @@ export class BranchSwitchWriter implements IGitWrite {
   private readonly risks: CheckoutRisksReader;
   private readonly name: string;
   private readonly commit: string | null;
+  private readonly isRemote: boolean;
+  private readonly refs: RefIdReader;
+  // What the person was asked about, which is what the switch then goes to.
+  private asked: SwitchTarget | null = null;
 
-  public constructor(runner: ProgramRunner, risks: CheckoutRisksReader, name: string, commit: string | null = null) {
+  public constructor(runner: ProgramRunner, risks: CheckoutRisksReader, name: string, commit: string | null = null, isRemote: boolean = false) {
     this.runner = runner;
     this.risks = risks;
     this.name = name;
     this.commit = commit;
+    this.isRemote = isRemote;
+    this.refs = new RefIdReader(runner);
   }
 
   public refuse(status: GitStatus): void {
@@ -59,14 +66,15 @@ export class BranchSwitchWriter implements IGitWrite {
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const unstaged = status.entries.filter(t => t.worktree !== FileState.Unmodified).length;
-    const [risks, tracked] = await Promise.all([
+    const [risks, target] = await Promise.all([
       this.risks.readAsync(folders.top, Resources.checkoutHooks, Resources.moveHooks, signal),
-      this.trackedAsync(folders.top, signal)
+      this.targetAsync(folders.top, signal)
     ]);
+    this.asked ??= target;
     return WritePermission.create(
       GitNames.switchBranchMethod,
       folders.top,
-      Object.isNull(tracked) ? Resources.formatSwitchTitle(status.branch, this.name) : Resources.formatSwitchNewTitle(status.branch, this.name, tracked),
+      Object.isNull(target.tracked) ? Resources.formatSwitchTitle(status.branch, this.name) : Resources.formatSwitchNewTitle(status.branch, this.name, target.tracked),
       [
         { label: Resources.changesLabel, kind: PermissionDetailKind.Text, value: Resources.formatUnstagedStay(unstaged, status.truncated), isBare: true },
         WritePermission.hooksDetail(risks.hooks),
@@ -76,18 +84,19 @@ export class BranchSwitchWriter implements IGitWrite {
       BranchSwitchWriter.OPTIONS);
   }
 
-  private async trackedAsync(top: string, signal?: AbortSignal): Promise<string | null> {
-    if (await this.hasBranchAsync(top, signal))
-      return null;
+  // The branch git switches to: the local one of the name, or else the remote's it makes one from.
+  private async targetAsync(top: string, signal?: AbortSignal): Promise<SwitchTarget> {
+    const local = await this.refs.readAsync(top, Resources.formatBranchRef(this.name), signal);
+    if (!Object.isNull(local))
+      return new SwitchTarget(local, null);
     const remotes = BranchSwitchWriter.linesOf(await this.readAsync(BranchSwitchWriter.REMOTES, top, signal));
-    const refs = remotes.map(t => Resources.formatRemoteBranchRef(t, this.name));
-    const found = refs.length === 0 ? [] : BranchSwitchWriter.linesOf(await this.readAsync(new GitArguments([...Resources.remoteBranchRefsArguments, ...refs]), top, signal));
-    const names = remotes.filter(t => found.includes(Resources.formatRemoteBranchRef(t, this.name)));
-    const preferred = names.length > 1 ? await this.readDefaultRemoteAsync(top, signal) : null;
-    const chosen = names.length > 1 ? names.find(t => t === preferred) : names.at(0);
+    const found = (await Promise.all(remotes.map(async t => [t, await this.refs.readAsync(top, Resources.formatRemoteBranchRef(t, this.name), signal)] as const)))
+      .flatMap(([remote, target]) => Object.isNull(target) ? [] : [[remote, target] as const]);
+    const preferred = found.length > 1 ? await this.readDefaultRemoteAsync(top, signal) : null;
+    const chosen = found.length > 1 ? found.find(([remote]) => remote === preferred) : found.at(0);
     if (Object.isUndefined(chosen))
-      throw names.length === 0 ? new SwitchNoBranchException(this.name) : new SwitchRemoteAmbiguousException(this.name, names);
-    return `${Resources.formatRemotePrefix(chosen)}${this.name}`;
+      throw found.length === 0 ? new SwitchNoBranchException(this.name) : new SwitchRemoteAmbiguousException(this.name, found.map(([remote]) => remote));
+    return new SwitchTarget(chosen[1], `${Resources.formatRemotePrefix(chosen[0])}${this.name}`);
   }
 
   private async readDefaultRemoteAsync(top: string, signal?: AbortSignal): Promise<string | null> {
@@ -114,28 +123,22 @@ export class BranchSwitchWriter implements IGitWrite {
     return output.split(Resources.lineEnd).filter(t => t.length > 0);
   }
 
-  private async hasBranchAsync(top: string, signal?: AbortSignal): Promise<boolean> {
-    const gitArguments = new GitArguments([...BranchSwitchWriter.SHOW_BRANCH.values, Resources.formatBranchRef(this.name)]);
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchSwitchWriter.READ_LIMITS, signal));
-    if (result.exit.code !== 0 && result.exit.code !== Resources.refMissingExitCode)
-      throw new GitFailedException(Resources.formatGitCommand(BranchSwitchWriter.SHOW_BRANCH.values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.exit.code === 0;
-  }
-
-  // Git takes a branch to switch to by its name alone, so its commit is compared right before, after the status.
-  private async requireCommitAsync(top: string, signal?: AbortSignal): Promise<void> {
-    if (Object.isNull(this.commit))
-      return;
-    const gitArguments = new GitArguments([...Resources.refIdArguments, Resources.formatBranchRef(this.name)]);
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchSwitchWriter.READ_LIMITS, signal));
-    if (result.exit.code !== 0 || result.output.toString(Resources.utf8Encoding).trim() !== this.commit)
-      throw new StatusMovedException();
+  // Whether the branch is the one that was shown: the local one at its commit, or a remote's while there is no local one of the name.
+  private isShown(target: SwitchTarget): boolean {
+    return this.isRemote ? !Object.isNull(target.tracked) : Object.isNull(this.commit) || (Object.isNull(target.tracked) && target.branch.id === this.commit);
   }
 
   public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const target = this.asked ?? await this.targetAsync(folders.top, signal);
+    if (!this.isShown(target))
+      throw new StatusMovedException();
     const gitArguments = new GitArguments([Resources.switchCommand, this.name]);
+    // Git takes the branch by its name alone, so which one that is, and its commit, are compared right before.
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchSwitchWriter.LIMITS, signal)
-      .comparing(() => this.requireCommitAsync(folders.top, signal)));
+      .comparing(async () => {
+        if (!SwitchTarget.areSame(await this.targetAsync(folders.top, signal), target))
+          throw new StatusMovedException();
+      }));
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);

@@ -3293,8 +3293,8 @@ export declare class GitBranchParams {
   public readonly basedOn: string;
 
   /**
-   * The commit the branch must still be at, or `null`, for no check. Only `git.switchBranch` takes it: the call fails as `Stale` before it switches when the
-   * branch is at another commit or gone. Its JSON form leaves the field out when `null`.
+   * The commit the branch must still be at, or `null`, for no check. `git.switchBranch` and `git.deleteBranch` take it: the call fails as `Stale` with nothing
+   * written when the branch is at another commit or gone. Its JSON form leaves the field out when `null`.
    */
   public readonly commit: string | null;
 
@@ -3305,6 +3305,12 @@ export declare class GitBranchParams {
   public readonly seen: GitSeenRepository | null;
 
   /**
+   * Whether the person chose a remote's branch while no local one had the name. Only `git.switchBranch` takes it: the call fails as `Stale` before it switches when
+   * there is a local branch of the name by then, which git would switch to instead. Its JSON form leaves the field out when `false`.
+   */
+  public readonly fromRemote: boolean;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param name The branch's name; one git accepts, 1 to 255 characters, not starting with `-`.
@@ -3312,6 +3318,7 @@ export declare class GitBranchParams {
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param commit The full id of the commit the branch must be at, or `null`, the default.
    * @param seen The repository as the person saw it, or `null`, the default.
+   * @param fromRemote Whether the branch was a remote's with no local one of the name; `false` by default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, the commit isn't a full object id, the name is one
    * `git check-ref-format --branch` refuses, starts with `-` or is longer than 255 characters, or the fingerprint is empty.
    * @example
@@ -3320,7 +3327,8 @@ export declare class GitBranchParams {
    * export const params: GitBranchParams = new GitBranchParams("C:\\work\\repo", "main", "4f2a");
    * ```
    */
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null, seen?: GitSeenRepository | null);
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null, seen?: GitSeenRepository | null,
+    fromRemote?: boolean);
 
   /**
    * Answers whether the parameters take the name, by the rules {@link GitBranchParams.name} lists, so a caller can check a name before it asks.
@@ -3350,7 +3358,7 @@ export declare class GitBranchParams {
   public static fromJson(value: unknown, path?: string): GitBranchParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit` when there is one.
+   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit`, `seen` and `fromRemote` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -4699,15 +4707,22 @@ export declare class GitBranchRenameParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the branch was shown at, or `null`, for no check. The call fails as `Stale` with nothing written when the branch is at another commit or gone. Its JSON
+   * form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param name The branch's name; a valid branch name.
    * @param newName The new name; a valid branch name.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param commit The full id of the commit the branch was shown at, or `null`, the default.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, name: string, newName: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, newName: string, basedOn: string, reader?: JsonReader, commit?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4720,7 +4735,7 @@ export declare class GitBranchRenameParams {
   public static fromJson(value: unknown, path?: string): GitBranchRenameParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name`, `newName` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name`, `newName` and `basedOn`, and `commit` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -4808,14 +4823,21 @@ export declare class GitTagParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the tag was shown at, or `null`, for no check. The call fails as `Stale` with nothing written when the tag is at another commit or gone. Its JSON
+   * form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param name The tag's name; a valid ref name, by the rules of a branch's.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param commit The full id of the commit the tag was shown at, or `null`, the default.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4828,7 +4850,7 @@ export declare class GitTagParams {
   public static fromJson(value: unknown, path?: string): GitTagParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

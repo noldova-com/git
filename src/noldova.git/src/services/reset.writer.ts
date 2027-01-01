@@ -56,7 +56,7 @@ export class ResetWriter implements IGitWrite {
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
-    const target = await this.targetAsync(folders.top, signal);
+    const target = await this.targetAsync(folders.top, status, signal);
     const subject = await this.readAsync(new GitArguments([...Resources.subjectArguments, Resources.endOfOptions, target]), folders.top, signal);
     const shortId = target.slice(0, Resources.shortIdLength);
     return WritePermission.create(
@@ -68,18 +68,19 @@ export class ResetWriter implements IGitWrite {
       ResetWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const target = await this.targetAsync(folders.top, signal);
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const target = await this.targetAsync(folders.top, status, signal);
     const gitArguments = new GitArguments([...Resources.resetArguments, Resources.resetOptionOf(this.undo), target]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, ResetWriter.LIMITS, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.resetCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private async targetAsync(top: string, signal?: AbortSignal): Promise<string> {
+  // Without a commit it goes to the parent of the one the status was read on, never of whatever is checked out now.
+  private async targetAsync(top: string, status: GitStatus, signal?: AbortSignal): Promise<string> {
     if (!Object.isNull(this.id))
       return this.id;
-    const gitArguments = new GitArguments(Resources.parentArguments);
+    const gitArguments = new GitArguments([...Resources.parentArguments, Resources.formatParentRevision(String(status.head))]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ResetWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0)
       throw new UndoCommitRootException();

@@ -550,8 +550,9 @@ export class GitViewStateService {
     const folder: string | null = this.folder();
     if (Object.isNull(folder))
       return;
+    const listed: GitBranches | null = this.branches();
     await GitPendingSwitch.runAsync(folder, name, async () => {
-      await this.writeAsync(Resources.switchBranchTitle, (at, basedOn) => this.client.switchBranchAsync(at, name, basedOn));
+      await this.writeAsync(Resources.switchBranchTitle, (at, basedOn) => this.client.switchListedBranchAsync(at, name, basedOn, listed));
     });
   }
 

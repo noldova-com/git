@@ -63,7 +63,7 @@ export class ProgramRunner {
       // The settings may take a run of git to read, so they are read before the last comparison.
       const settings = await this.settingsOfAsync(run);
       if (run.access === Access.Write)
-        await WriteGuard.requireAsync(run.compare);
+        await WriteGuard.requireAsync(run.compare, run.isPreparing);
       const finish = run.isLogged ? this.commands?.start(commonGitFolder, run.arguments) : undefined;
       let exitCode: number | null = null;
       try {

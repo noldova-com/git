@@ -16,13 +16,17 @@ export class RefSnapshot {
   public readonly refs: ReadonlyMap<string, string>;
   public readonly index: string | null;
   public readonly settings: ReadonlySet<string> | null;
+  // The mark of the index the tree was read from, also of one in conflict, which has no tree; or null when it wasn't read.
+  public readonly indexMark: string | null;
 
-  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null, settings: ReadonlySet<string> | null = new Set()) {
+  public constructor(branch: string | null, head: string | null, refs: ReadonlyMap<string, string>, index: string | null, settings: ReadonlySet<string> | null = new Set(),
+    indexMark: string | null = null) {
     this.branch = branch;
     this.head = head;
     this.refs = refs;
     this.index = index;
     this.settings = settings;
+    this.indexMark = indexMark;
   }
 
   public valueOf(name: string): string | null {

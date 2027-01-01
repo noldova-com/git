@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstat, rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -20,10 +20,19 @@ import { FilePresence } from "./file-presence.ts";
 export class IndexCopies {
   private readonly copies: Map<string, IndexCopy> = new Map();
 
-  // Tells one index of a worktree from the next, or null when it can't be read.
+  // Tells one index of a worktree from the next, and from none, as before the first file is staged; or null when it can't be read, which is the mark of no index.
   public static async markAsync(gitFolder: string): Promise<string | null> {
-    const stats = await lstat(path.join(gitFolder, Resources.indexFile), { bigint: true }).catch(() => null);
-    return Object.isNull(stats) || !stats.isFile() ? null : [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join();
+    try {
+      const stats = await stat(path.join(gitFolder, Resources.indexFile), { bigint: true });
+      return stats.isFile() ? [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join() : null;
+    } catch (error) {
+      return FilePresence.isGone(error) ? Resources.missingFingerprint : null;
+    }
+  }
+
+  // Whether the index is the one of the mark, where one that can't be read, then or now, is never known to be.
+  public static async isStillAsync(gitFolder: string, mark: string | null): Promise<boolean> {
+    return !Object.isNull(mark) && await IndexCopies.markAsync(gitFolder) === mark;
   }
 
   // The copy that stands for the index as it is now, or null when git has to read the index itself.

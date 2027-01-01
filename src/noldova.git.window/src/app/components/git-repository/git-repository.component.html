@@ -161,7 +161,7 @@ LICENSE file in the root directory of this source tree.
           <ng-template #tagMenu>
             @if (switchable(); as status) {
               <nol-menu>
-                <button nol-menu-item [label]="resources.deleteLabel" [icon]="resources.deleteIcon" (triggered)="deleteTag(path, tag.name, status)"></button>
+                <button nol-menu-item [label]="resources.deleteLabel" [icon]="resources.deleteIcon" (triggered)="deleteTag(path, tag, status)"></button>
               </nol-menu>
             }
           </ng-template>

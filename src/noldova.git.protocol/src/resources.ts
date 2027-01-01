@@ -287,6 +287,7 @@ export class Resources {
   public static readonly pushedField: string = "pushed";
   public static readonly updateRefsField: string = "updateRefs";
   public static readonly allRemotesField: string = "allRemotes";
+  public static readonly fromRemoteField: string = "fromRemote";
   public static readonly includeUntrackedField: string = "includeUntracked";
   public static readonly urlField: string = "url";
   public static readonly progressField: string = "progress";

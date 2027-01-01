@@ -37,6 +37,8 @@ export class ProgramRun {
   public readonly variables: Readonly<Record<string, string>>;
   // What this run alone compares last before git starts, such as the commit of a branch git takes by its name; when it fails, git doesn't start.
   public readonly compare: (() => Promise<void>) | null;
+  // Whether the run only makes what a later one needs, such as a commit no branch has yet, so what the person saw is compared again before the next.
+  public readonly isPreparing: boolean;
 
   private constructor(
     program: Program,
@@ -53,7 +55,8 @@ export class ProgramRun {
     onOutput: ((chunk: Buffer) => void) | null = null,
     indexFile: string | null = null,
     variables: Readonly<Record<string, string>> = {},
-    compare: (() => Promise<void>) | null = null) {
+    compare: (() => Promise<void>) | null = null,
+    isPreparing: boolean = false) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -73,6 +76,7 @@ export class ProgramRun {
     this.indexFile = indexFile;
     this.variables = variables;
     this.compare = compare;
+    this.isPreparing = isPreparing;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
@@ -106,6 +110,10 @@ export class ProgramRun {
 
   public comparing(compare: () => Promise<void>): ProgramRun {
     return this.with({ compare });
+  }
+
+  public preparing(): ProgramRun {
+    return this.with({ isPreparing: true });
   }
 
   public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {
@@ -153,12 +161,13 @@ export class ProgramRun {
     return new ProgramRun(Program.Gh, access, ghArguments, workingFolder, null, null, limits, signal);
   }
 
-  private with(changes: Partial<Pick<ProgramRun, "input" | "isLogged" | "onOutput" | "indexFile" | "variables" | "compare">>): ProgramRun {
-    const { input, isLogged, onOutput, indexFile, variables, compare } = {
-      input: this.input, isLogged: this.isLogged, onOutput: this.onOutput, indexFile: this.indexFile, variables: this.variables, compare: this.compare, ...changes
+  private with(changes: Partial<Pick<ProgramRun, "input" | "isLogged" | "onOutput" | "indexFile" | "variables" | "compare" | "isPreparing">>): ProgramRun {
+    const { input, isLogged, onOutput, indexFile, variables, compare, isPreparing } = {
+      input: this.input, isLogged: this.isLogged, onOutput: this.onOutput, indexFile: this.indexFile, variables: this.variables, compare: this.compare,
+      isPreparing: this.isPreparing, ...changes
     };
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
-      isLogged, this.onErrors, onOutput, indexFile, variables, compare);
+      isLogged, this.onErrors, onOutput, indexFile, variables, compare, isPreparing);
   }
 
   private static requireAbsolute(name: string, folder: string | null): void {

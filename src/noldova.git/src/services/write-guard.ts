@@ -18,19 +18,23 @@ import { RepositoryMovedException } from "../exceptions/repository-moved.excepti
 export class WriteGuard {
   private static readonly current: AsyncLocalStorage<WriteGuard> = new AsyncLocalStorage();
   private readonly requireSeen: () => Promise<void>;
+  private readonly requireBase: (withOperation: boolean) => Promise<void>;
   private readonly requireBound: () => Promise<void>;
   private readonly onPassed: () => void;
   private hasPassed: boolean = false;
 
-  // `requireSeen` compares what the person saw, which the write itself changes, so only the first time. `onPassed` runs once, right before the write's first change.
-  private constructor(requireSeen: () => Promise<void>, requireBound: () => Promise<void>, onPassed: () => void) {
+  // `requireSeen` compares what the person saw, which the write itself changes, so only until its first change; `requireBase` compares the part of it a write of several
+  // runs may leave as it was, for those that do. `onPassed` runs once, right before the write's first change.
+  private constructor(requireSeen: () => Promise<void>, requireBase: (withOperation: boolean) => Promise<void>, requireBound: () => Promise<void>, onPassed: () => void) {
     this.requireSeen = requireSeen;
+    this.requireBase = requireBase;
     this.requireBound = requireBound;
     this.onPassed = onPassed;
   }
 
-  public static async runAsync(requireSeen: () => Promise<void>, requireBound: () => Promise<void>, onPassed: () => void, work: () => Promise<void>): Promise<void> {
-    const guard = new WriteGuard(requireSeen, requireBound, onPassed);
+  public static async runAsync(requireSeen: () => Promise<void>, requireBase: (withOperation: boolean) => Promise<void>, requireBound: () => Promise<void>,
+    onPassed: () => void, work: () => Promise<void>): Promise<void> {
+    const guard = new WriteGuard(requireSeen, requireBase, requireBound, onPassed);
     await WriteGuard.current.run(guard, work);
     // A write that found nothing to change may have looked for it in another repository.
     if (!guard.hasPassed)
@@ -38,15 +42,21 @@ export class WriteGuard {
   }
 
   // `compare` is what this one change compares besides, as the file it stages, and comes last, since most of it is what git takes no expected value of.
-  public static async requireAsync(compare: (() => Promise<void>) | null = null): Promise<void> {
+  // A run that only prepares a later one changes nothing the person sees, so the write still counts as not begun after it.
+  public static async requireAsync(compare: (() => Promise<void>) | null = null, isPreparing: boolean = false): Promise<void> {
     const guard = WriteGuard.current.getStore();
     if (Object.isUndefined(guard))
       await compare?.();
     else
-      await guard.passAsync(compare);
+      await guard.passAsync(compare, isPreparing);
   }
 
-  private async passAsync(compare: (() => Promise<void>) | null): Promise<void> {
+  // For a later run of a write whose earlier ones left the branch, its commit and the operation in progress as the person saw them, or only the first two.
+  public static async requireBaseAsync(withOperation: boolean = true): Promise<void> {
+    await WriteGuard.current.getStore()?.requireBase(withOperation);
+  }
+
+  private async passAsync(compare: (() => Promise<void>) | null, isPreparing: boolean): Promise<void> {
     if (this.hasPassed)
       await this.requireStillBoundAsync();
     else {
@@ -54,7 +64,7 @@ export class WriteGuard {
       await this.requireBound();
     }
     await compare?.();
-    if (this.hasPassed)
+    if (this.hasPassed || isPreparing)
       return;
     this.hasPassed = true;
     this.onPassed();

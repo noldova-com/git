@@ -32,7 +32,6 @@ import type { ProgramRunner } from "./program-runner.ts";
 import { StoredNamesReader } from "./stored-names.reader.ts";
 
 export class StashEntryWriter implements IGitWrite {
-  public readonly comparison: WriteComparison = WriteComparison.Head;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
@@ -64,6 +63,11 @@ export class StashEntryWriter implements IGitWrite {
     return this.restorable ? UndoMode.StashApply : UndoMode.None;
   }
 
+  // A drop touches neither the files nor what is staged, which an undo of an apply puts back.
+  public get comparison(): WriteComparison {
+    return this.isDrop ? WriteComparison.Head : WriteComparison.Index;
+  }
+
   private get isDrop(): boolean {
     return this.method === GitNames.stashDropMethod;
   }
@@ -85,10 +89,15 @@ export class StashEntryWriter implements IGitWrite {
     await this.indexAsync(folders, signal);
     const paths = await this.pathsAsync(folders, signal);
     const stored = paths.length === 0 || !this.checkpoints.isAvailable ? [] : await this.names.readAsync(folders.top, paths, new Set(), signal);
+    // Read before the checkpoint and compared right before git starts, so the checkpoint holds what the files held then.
+    const held = await PathFingerprints.readAsync(folders.top, stored, this.databases, signal);
     const checkpoint = stored.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, stored, CapturedChange.StashApply, signal);
     this.restorable = !Object.isNull(checkpoint);
     this.checkpoint = Object.isNull(checkpoint) ? null : new WriteCheckpoint(checkpoint, stored);
-    const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal);
+    const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal, async () => {
+      if ((await PathFingerprints.changedAsync(folders.top, held, this.databases, signal)).length > 0)
+        throw new StatusMovedException();
+    });
     if (applied.exit.code !== 0 && !await this.isConflictedAsync(folders, signal))
       throw StashEntryWriter.failureOf(Resources.stashApplyArguments, applied);
     if (!Object.isNull(this.checkpoint))

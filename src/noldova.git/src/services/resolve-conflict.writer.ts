@@ -7,6 +7,8 @@
  */
 
 import { writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
@@ -18,6 +20,7 @@ import { NoRoomException } from "../exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../exceptions/resolution-not-offered.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
+import { StoppedPartwayException } from "../exceptions/stopped-partway.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { ConflictMarkers } from "../models/conflict-markers.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -93,32 +96,53 @@ export class ResolveConflictWriter implements IGitWrite {
       ResolveConflictWriter.OPTIONS);
   }
 
-  // The last thing before the first write is a look at the file, which must be as the status listed it: nothing is waited for between that look and a text's write,
-  // and git's own first run is compared with the status again.
+  // The last thing before the first change is a look at the file and its versions, which must be as the status listed them: nothing is waited for between that look and a
+  // text's write. Before git marks the file as resolved it must be as the first part left it, with the versions still in the index.
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const marks = StatusMarks.of(status);
     const target = this.resolution === ConflictResolution.Text ? await WorktreeFile.textTargetAsync(folders, this.databases, this.file) : null;
     for (const [file, blocker] of await new WorktreeRoom(folders.top, []).blockedAsync([new GitPath(this.file, undefined)]))
       throw new NoRoomException(file.text, blocker);
-    const versions = await new IndexVersionsReader(this.runner).readAsync(folders.top, [this.file], signal);
-    if (!Object.isNull(target))
-      await WriteGuard.requireAsync();
-    if (marks.hasOtherVersion(this.file, versions.get(this.file)) || marks.hasChangedNow(folders.top, this.file))
-      throw new StatusMovedException();
-    if (!Object.isNull(target))
+    const requireVersionsAsync = async (): Promise<void> => {
+      const versions = await new IndexVersionsReader(this.runner).readAsync(folders.top, [this.file], signal);
+      if (marks.hasOtherVersion(this.file, versions.get(this.file)))
+        throw new StatusMovedException();
+    };
+    const requireListedAsync = async (): Promise<void> => {
+      await requireVersionsAsync();
+      if (marks.hasChangedNow(folders.top, this.file))
+        throw new StatusMovedException();
+    };
+    if (!Object.isNull(target)) {
+      await WriteGuard.requireAsync(requireListedAsync);
       writeFileSync(target, this.text ?? "", Resources.utf8Encoding);
-    else if (this.resolution === ConflictResolution.Delete) {
-      await this.runGitAsync(folders, Resources.resolveRemoveArguments, Resources.removeCommand, signal);
+    } else if (this.resolution === ConflictResolution.Delete) {
+      await this.runGitAsync(folders, Resources.resolveRemoveArguments, Resources.removeCommand, requireListedAsync, signal);
       return;
     } else
       await this.runGitAsync(folders, this.resolution === ConflictResolution.Ours ? Resources.checkoutOursArguments : Resources.checkoutTheirsArguments,
-        Resources.checkoutCommand, signal);
-    await this.runGitAsync(folders, Resources.resolveAddArguments, Resources.addCommand, signal);
+        Resources.checkoutCommand, requireListedAsync, signal);
+    const file = path.join(folders.top, this.file);
+    const left = await StatusMarks.ofAsync(file);
+    try {
+      await this.runGitAsync(folders, Resources.resolveAddArguments, Resources.addCommand, async () => {
+        await WriteGuard.requireBaseAsync();
+        await requireVersionsAsync();
+        if (await this.isOtherTextAsync(file) || await StatusMarks.ofAsync(file) !== left)
+          throw new StatusMovedException();
+      }, signal);
+    } catch (error) {
+      throw error instanceof StatusMovedException ? new StoppedPartwayException(Resources.resolvedNotStaged) : error;
+    }
   }
 
-  private async runGitAsync(folders: RepositoryFolders, options: readonly string[], command: string, signal?: AbortSignal): Promise<void> {
+  private async isOtherTextAsync(file: string): Promise<boolean> {
+    return !Object.isNull(this.text) && await readFile(file, Resources.utf8Encoding).catch(() => null) !== this.text;
+  }
+
+  private async runGitAsync(folders: RepositoryFolders, options: readonly string[], command: string, compare: () => Promise<void>, signal?: AbortSignal): Promise<void> {
     const run = ProgramRun.writeGit(new GitArguments(options).withPaths([this.file]), folders.top, folders.gitFolder, folders.commonGitFolder,
-      ResolveConflictWriter.LIMITS, signal);
+      ResolveConflictWriter.LIMITS, signal).comparing(compare);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
       throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
