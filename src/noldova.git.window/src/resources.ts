@@ -1537,6 +1537,10 @@ export class Resources {
     return `Git switched to ${target} but merged nothing, because ${target} changed meanwhile. Look at the history and try again.`;
   }
 
+  public static formatSwitchMergeRepositoryChanged(target: string): string {
+    return `Git switched to ${target} but merged nothing, because the repository changed meanwhile. Look at the history and try again.`;
+  }
+
   public static formatSwitchMergeFilesChanged(target: string): string {
     return `Git switched to ${target} but merged nothing, because files changed meanwhile. Commit or stash your changes and try again.`;
   }

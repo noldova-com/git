@@ -260,8 +260,8 @@ describe("GitHistoryComponent branch drops", () => {
   it.each([
     ["files changed", [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], { branch: "topic", head: "c".repeat(40) }, Resources.formatSwitchMergeFilesChanged("topic")],
     ["its last commit changed", [], { branch: "topic", head: "d".repeat(40) }, Resources.formatSwitchMergeMoved("topic")],
-    ["another branch came out", [], { branch: "other", head: "c".repeat(40) }, Resources.formatSwitchMergeMoved("topic")],
-    ["another repository came in its place", [], { branch: "topic", head: "c".repeat(40), repository: "r2" }, Resources.formatSwitchMergeMoved("topic")]
+    ["another branch came out", [], { branch: "other", head: "c".repeat(40) }, Resources.formatSwitchMergeRepositoryChanged("topic")],
+    ["another repository came in its place", [], { branch: "topic", head: "c".repeat(40), repository: "r2" }, Resources.formatSwitchMergeRepositoryChanged("topic")]
   ] as const)("merges nothing after Switch and merge switched once %s, and says so", async (_name, entries, options, message) => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     let isSwitched: boolean = false;
@@ -285,7 +285,7 @@ describe("GitHistoryComponent branch drops", () => {
       .toEqual([["git.switchBranch"], [[GitFixtures.failedNotice("Switch and merge", message)]]]);
   });
 
-  it.each([["it changed again", FailureCode.Stale, Resources.formatSwitchMergeMoved("topic")], ["Git refuses it", FailureCode.Git, "Git refused the merge."]] as const)(
+  it.each([["it changed again", FailureCode.Stale, Resources.formatSwitchMergeRepositoryChanged("topic")], ["Git refuses it", FailureCode.Git, "Git refused the merge."]] as const)(
     "says why the merge after a switch failed once %s", async (_name, code, message) => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       let isSwitched: boolean = false;

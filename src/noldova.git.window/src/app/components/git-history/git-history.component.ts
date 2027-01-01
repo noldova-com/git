@@ -405,7 +405,9 @@ export class GitHistoryComponent {
       // Held to the files too, since a switch would carry changed ones along.
       await this.client.switchBranchAsync(folder, drop.target, basedOn, drop.targetId);
       const switched: GitStatus = await this.client.statusAsync(folder);
-      if (switched.repository !== target.status.repository || switched.branch !== drop.target || switched.head !== drop.targetId)
+      if (switched.repository !== target.status.repository || switched.branch !== drop.target)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeRepositoryChanged(drop.target));
+      else if (switched.head !== drop.targetId)
         await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeMoved(drop.target));
       else if (switched.entries.length > 0)
         await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeFilesChanged(drop.target));
@@ -413,7 +415,7 @@ export class GitHistoryComponent {
         await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint).catch(async (error: unknown) => {
           if (!GitHistoryComponent.isMoved(error))
             throw error;
-          await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeMoved(drop.target));
+          await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeRepositoryChanged(drop.target));
         });
     }, confirmed, Resources.dropMovedMessage));
   }
