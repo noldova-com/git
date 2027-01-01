@@ -102,6 +102,7 @@ describe("The hosting protocol package's API", () => {
       "PullRequestDraft",
       "PullRequestFollow",
       "PullRequestHeadsQuery",
+      "PullRequestMergeState",
       "PullRequestReadFailure",
       "PullRequestStatus",
       "ReferenceKind",
@@ -138,6 +139,7 @@ describe("The hosting protocol package's API", () => {
     assert.deepEqual(api.CheckState, { Queued: "Queued", Running: "Running", Succeeded: "Succeeded", Failed: "Failed", Neutral: "Neutral" });
     assert.deepEqual(api.FileChangeKind, { Added: "Added", Modified: "Modified", Deleted: "Deleted", Renamed: "Renamed" });
     assert.deepEqual(api.ReviewDecision, { Waiting: "Waiting", ChangesRequested: "ChangesRequested", Approved: "Approved" });
+    assert.deepEqual(api.PullRequestMergeState, { Ready: "Ready", Blocked: "Blocked", NotKnown: "NotKnown" });
     assert.deepEqual(api.PullRequestReadFailure, { SignedOut: "SignedOut", OtherHost: "OtherHost", NotFound: "NotFound", RateLimited: "RateLimited",
       Unavailable: "Unavailable" });
     assert.deepEqual(api.HostCapability, { SignIn: "SignIn", ReadItem: "ReadItem", BranchPullRequest: "BranchPullRequest", CreatePullRequest: "CreatePullRequest",
