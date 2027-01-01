@@ -17,7 +17,6 @@ import {
 } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { Access } from "../../src/enums/access.ts";
 import { WriteComparison } from "../../src/enums/write-comparison.ts";
 import { DiscardChangedException } from "../../src/exceptions/discard-changed.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -27,7 +26,6 @@ import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.e
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
-import type { ProgramRun } from "../../src/models/program-run.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { Resources } from "../../src/resources.ts";
@@ -49,7 +47,6 @@ import { Journal } from "../../src/services/journal.ts";
 import { LinesWriter } from "../../src/services/lines.writer.ts";
 import { OperationWriter } from "../../src/services/operation.writer.ts";
 import { PickWriter } from "../../src/services/pick.writer.ts";
-import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { PullWriter } from "../../src/services/pull.writer.ts";
 import { PushDestinationReader } from "../../src/services/push-destination.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
@@ -72,33 +69,10 @@ import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { PreparingSnapshots } from "../fixtures/preparing-snapshots.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { SteppedRunner } from "../fixtures/stepped-runner.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 type Step = () => Promise<unknown>;
-
-// Runs a step as a write is given to git, once the writer has read all it reads, or around one of git's answers, or answers a run in git's place.
-class SteppedRunner extends ProgramRunner {
-  public onWrite: ((count: number) => Promise<unknown>) | null = null;
-  public onAsked: ((run: ProgramRun) => Promise<unknown>) | null = null;
-  public onAnswered: ((run: ProgramRun) => Promise<unknown>) | null = null;
-  public answer: ((run: ProgramRun) => ProgramResult | null) | null = null;
-  public given: readonly string[][] = [];
-
-  public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
-    if (run.access === Access.Write) {
-      this.given = [...this.given, [...run.arguments]];
-      await this.onWrite?.(this.given.length);
-    } else
-      await this.onAsked?.(run);
-    const result = this.answer?.(run) ?? await super.runAsync(run);
-    await this.onAnswered?.(run);
-    return result;
-  }
-
-  public restart(): void {
-    this.given = [];
-  }
-}
 
 // What a person can have on the screen when they choose an action, each with a change of it by another program and its way back.
 const CHANGES = ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "branch to switch to", "file", "index"] as const;
