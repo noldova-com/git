@@ -162,7 +162,7 @@ export class DiscardWriter implements IGitWrite {
     const batches = Array.from({ length: Math.ceil(paths.length / Resources.restoreBatchPaths) },
       (_, i) => paths.slice(i * Resources.restoreBatchPaths, (i + 1) * Resources.restoreBatchPaths));
     return await this.runStepAsync(Resources.restoreStep, batches, async batch => {
-      const versions = await this.versions.readAsync(folders.top, batch, signal, batch.filter(t => marks.wasMarked(t)));
+      const versions = await this.versions.readAsync(folders.top, batch, signal);
       const blocked = await new WorktreeRoom(folders.top, []).blockedAsync(DiscardWriter.named(batch));
       const changed = await DiscardWriter.matchingAsync(batch, async file => marks.hasOtherVersion(file, versions.get(file))
         || await (gone.has(file) ? StatusMarks.hasComeBackAsync(folders.top, file) : marks.hasChangedAsync(folders.top, file)));

@@ -6391,6 +6391,12 @@ export declare class GitConflict {
   public readonly reused: boolean;
 
   /**
+   * Whether the file on disk was changed by hand while it still has conflicts, `false` in a conflict an older runtime read. Then {@link GitConflict.merged} is that
+   * file's text, and ours and theirs are that text with every conflict taken from that side, not the stages.
+   */
+  public readonly edited: boolean;
+
+  /**
    * Creates the conflict.
    * @param path The path; relative.
    * @param kind The kind.
@@ -6406,8 +6412,10 @@ export declare class GitConflict {
    * @param binary Whether the file is binary.
    * @param reused Whether a recorded resolution merged it.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param edited Whether the file was changed by hand; `false` when omitted.
    * @throws {ProtocolFieldException} When the path isn't relative, a text is present that the kind or a binary file doesn't have or missing that it has,
-   *   the merged text is present without both sides or missing with them, the conflict is reused without a merged text, a label is empty or not one line,
+   *   the merged text is present without both sides or missing with them, the conflict is reused without a merged text, it is edited without one or
+   *   while reused, a label is empty or not one line,
    *   or a commit isn't a full object id.
    * @example
    * ```ts
@@ -6418,7 +6426,7 @@ export declare class GitConflict {
    */
   public constructor(path: string, kind: ConflictKind, operation: OperationKind | null, base: string | null, ours: string | null, theirs: string | null,
     merged: string | null, oursLabel: string, theirsLabel: string, oursCommit: string | null, theirsCommit: string | null, binary: boolean, reused: boolean,
-    reader?: JsonReader);
+    reader?: JsonReader, edited?: boolean);
 
   /**
    * Reads the conflict from its JSON form.
@@ -6439,7 +6447,7 @@ export declare class GitConflict {
 
   /**
    * Writes the conflict's JSON form, with the fields `path`, `kind`, `operation`, `base`, `ours`, `theirs`, `merged`, `oursLabel`, `theirsLabel`,
-   * `oursCommit`, `theirsCommit`, `binary` and `reused`.
+   * `oursCommit`, `theirsCommit`, `binary`, `reused` and `edited`.
    * @returns The JSON object.
    * @example
    * ```ts

@@ -1363,11 +1363,11 @@ describe("GitViewStateService", () => {
     const { state, chosen } = start(context);
 
     chosen.set(null);
-    await expect(state.conflictAsync("a.ts")).rejects.toThrow(StatusMissingException);
+    await expect(state.conflictAsync("a.ts", state.target())).rejects.toThrow(StatusMissingException);
     chosen.set(folder);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
-    expect(await state.conflictAsync("a.ts")).toEqual(conflict);
-    await state.resolveConflictAsync("a.ts", ConflictResolution.Text, "r\n");
+    expect(await state.conflictAsync("a.ts", state.target())).toEqual(conflict);
+    await state.resolveConflictAsync("a.ts", ConflictResolution.Text, "r\n", state.target());
     await state.continueOperationAsync();
     await state.abortOperationAsync();
     await state.skipOperationAsync();

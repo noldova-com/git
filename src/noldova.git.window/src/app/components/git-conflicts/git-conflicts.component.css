@@ -339,6 +339,13 @@ button.file:hover {
   color: var(--nol-status-failed);
 }
 
+.outdated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .warning {
   color: var(--nol-warning);
 }

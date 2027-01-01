@@ -1204,7 +1204,10 @@ export class Resources {
   public static readonly markResolvedLabel: string = "Mark resolved";
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
-  public static readonly binaryNote: string = "This file is binary: keep one side's whole file.";
+  public static readonly editedNote: string = "This is the file as it is on disk now. Take all ours and Take all theirs replace all of it, including any changes you made.";
+  // The lines the runtime takes for conflict markers, one of which keeps a file from being marked resolved.
+  public static readonly conflictMarkerPattern: RegExp = /^(?:<{7}|\|{7}|>{7})(?: |$)|^={7}$/mu;
+  public static readonly binaryNote: string = "This file can't be shown as text. Choose one side's whole file.";
   public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict.";
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";
@@ -1266,6 +1269,10 @@ export class Resources {
   public static formatSideCommit(label: string, commit: string | null): string | null {
     const shortId = commit?.slice(0, Resources.shortIdLength) ?? label;
     return label.endsWith(shortId) ? null : ` · ${shortId}`;
+  }
+
+  public static formatMarkerLeft(line: number): string {
+    return `Line ${line} is still a conflict marker: remove it to mark the file resolved`;
   }
 
   public static formatResultNote(resolved: readonly boolean[]): string {

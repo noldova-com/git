@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { realpath, writeFile } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { FileInGitFolderException } from "../exceptions/file-in-git-folder.exception.ts";
@@ -30,11 +30,12 @@ export class WorktreeFile {
     return real;
   }
 
-  public static async writeTextAsync(folders: RepositoryFolders, databases: AppDatabases, file: string, text: string): Promise<void> {
+  // Where a text for the file is written, once every check of the place is done.
+  public static async textTargetAsync(folders: RepositoryFolders, databases: AppDatabases, file: string): Promise<string> {
     const target = await WorktreeFile.targetAsync(folders, file);
     if (await databases.includesAsync(target))
       throw new FileNotSavableException(Resources.databaseNotSavable);
-    await writeFile(target, text, Resources.utf8Encoding);
+    return target;
   }
 
   private static check(root: string, gitFolders: readonly string[], file: string): void {

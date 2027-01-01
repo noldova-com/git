@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -77,20 +77,17 @@ describe("WorktreeFile", () => {
     await assert.rejects(WorktreeFile.targetAsync(folders, "docs/a.txt:stream"), t => t instanceof FileNotSavableException);
   });
 
-  test("writes the text as UTF-8 over a file or as a new one, and nothing outside the repository", async () => {
-    await WorktreeFile.writeTextAsync(folders, AppDatabases.none, "docs/a.txt", "a longer text\n");
-    await WorktreeFile.writeTextAsync(folders, AppDatabases.none, "docs/a.txt", "caf\u00e9\n");
-    await assert.rejects(WorktreeFile.writeTextAsync(folders, AppDatabases.none, "../a.txt", "x\n"), t => t instanceof FileOutsideRepositoryException);
-
-    assert.deepEqual(await readFile(path.join(folders.top, "docs", "a.txt")), Buffer.from([0x63, 0x61, 0x66, 0xc3, 0xa9, 0x0a]));
-    await assert.rejects(readFile(path.join(root, "a.txt")), { code: "ENOENT" });
+  test("gives the place of a file's text, there or not yet, and none outside the repository", async () => {
+    assert.deepEqual([await WorktreeFile.textTargetAsync(folders, AppDatabases.none, "docs/a.txt"), await WorktreeFile.textTargetAsync(folders, AppDatabases.none, "docs/new.txt")],
+      [path.join(folders.top, "docs", "a.txt"), path.join(folders.top, "docs", "new.txt")]);
+    await assert.rejects(WorktreeFile.textTargetAsync(folders, AppDatabases.none, "../a.txt"), t => t instanceof FileOutsideRepositoryException);
   });
 
-  test("writes nothing over one of the app's databases", async () => {
+  test("gives no place for a text over one of the app's databases", async () => {
     const linked = await LinkedDatabase.createAsync("kept\n", cleanUps);
     await linked.linkAsync(folders.top, "docs", "a.txt");
 
-    await assert.rejects(WorktreeFile.writeTextAsync(folders, linked.databases, "docs/a.txt", "x\n"),
+    await assert.rejects(WorktreeFile.textTargetAsync(folders, linked.databases, "docs/a.txt"),
       { name: "FileNotSavableException", message: "The file is one of the app's own databases, so the module doesn't save it. Nothing changed." });
     assert.equal(await linked.textAsync(), "kept\n");
   });

@@ -7,10 +7,11 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdir, readFile, symlink } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { access, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { ConflictResolution } from "@noldova/git.protocol";
@@ -18,8 +19,10 @@ import { ConflictResolution } from "@noldova/git.protocol";
 import { ConflictGoneException } from "../../src/exceptions/conflict-gone.exception.ts";
 import { FileOutsideRepositoryException } from "../../src/exceptions/file-outside-repository.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { NoRoomException } from "../../src/exceptions/no-room.exception.ts";
 import { ResolutionMarkersLeftException } from "../../src/exceptions/resolution-markers-left.exception.ts";
 import { ResolutionNotOfferedException } from "../../src/exceptions/resolution-not-offered.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
@@ -101,6 +104,10 @@ describe("ResolveConflictWriter", () => {
   const worktreeAsync = (file: string): Promise<string> => readFile(path.join(repository.folder, file), "utf8");
   const call = { session: "session-1", requestPermissionAsync: () => Promise.reject(new Error("never raised here")), markSending: () => undefined };
 
+  const choices = [
+    ["a.txt", ConflictResolution.Text, "resolved\n"], ["a.txt", ConflictResolution.Ours, null], ["a.txt", ConflictResolution.Theirs, null], ["b.txt", ConflictResolution.Delete, null]
+  ] as const;
+
   test("writes the resolved text and stages it, an absent text as an empty file", async () => {
     await resolveAsync(writer("a.txt", ConflictResolution.Text, "one\nresolved\nthree\n"));
     await resolveAsync(writer("c.txt", ConflictResolution.Text));
@@ -117,6 +124,74 @@ describe("ResolveConflictWriter", () => {
 
     assert.deepEqual([await worktreeAsync("a.txt"), await worktreeAsync("c.txt"), await worktreeAsync("b.txt")], ["one\nside\nthree\n", "main c\n", "b main\n"]);
     assert.equal(await repository.runGitAsync(["ls-files", "--unmerged"]), "");
+  });
+
+  test.each(choices)("writes nothing over %s with %s once the file changed after the status, or a folder with work took its place", async (file, resolution, text) => {
+    const { folders, status } = await readAsync();
+    await repository.writeAsync(file, "changed on disk\n");
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+    const kept = [await worktreeAsync(file), await unmergedAsync(file) !== ""];
+    await rm(path.join(repository.folder, file));
+    await mkdir(path.join(repository.folder, file));
+    await repository.writeAsync(`${file}/new.txt`, "work\n");
+
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), NoRoomException);
+
+    assert.deepEqual([kept, await worktreeAsync(`${file}/new.txt`), await unmergedAsync(file) !== ""], [["changed on disk\n", true], "work\n", true]);
+  });
+
+  test.each(choices)("writes nothing for %s with %s once the file is gone since the status, or an empty folder took its place", async (file, resolution, text) => {
+    const { folders, status } = await readAsync();
+    const before = await unmergedAsync(file);
+    await rm(path.join(repository.folder, file));
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+    await mkdir(path.join(repository.folder, file));
+
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+
+    assert.deepEqual([await readdir(path.join(repository.folder, file)), await unmergedAsync(file)], [[], before]);
+  });
+
+  test("resolves a file that was gone already when the status was read", async () => {
+    await rm(path.join(repository.folder, "a.txt"));
+
+    await resolveAsync(writer("a.txt", ConflictResolution.Text, "resolved\n"));
+
+    assert.deepEqual([await worktreeAsync("a.txt"), await unmergedAsync("a.txt")], ["resolved\n", ""]);
+  });
+
+  test.each(choices)("writes nothing for %s with %s once the index holds another conflict, or none, while the file itself stays the same", async (file, resolution, text) => {
+    const { folders, status } = await readAsync();
+    const before = await worktreeAsync(file);
+    const id = (await repository.runGitAsync(["hash-object", "-w", "--stdin"], "another\n")).trim();
+    await repository.runGitAsync(["update-index", "--index-info"], `100644 ${id} 2\t${file}\n`);
+    const staged = await unmergedAsync(file);
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+    const kept = [await worktreeAsync(file), await unmergedAsync(file)];
+    await repository.runGitAsync(["add", file]);
+
+    await assert.rejects(writer(file, resolution, text).runAsync(folders, status), StatusMovedException);
+
+    assert.deepEqual([kept, await worktreeAsync(file), await repository.runGitAsync(["show", `:${file}`])], [[before, staged], before, before]);
+  });
+
+  test.each(["the databases are looked through", "the index is listed"])("writes no text over a file that is saved while %s, the last things before the write", async when => {
+    const { folders, status } = await readAsync();
+    const save = (): void => writeFileSync(path.join(repository.folder, "a.txt"), "saved\n");
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    const databases = new AppDatabases(null);
+    if (when.startsWith("the index"))
+      scripted.finishing = save;
+    else
+      vi.spyOn(databases, "includesAsync").mockImplementation(async () => {
+        save();
+        return false;
+      });
+    const write = new ResolveConflictWriter(scripted, databases, hooks, filters, "a.txt", ConflictResolution.Text, "resolved\n");
+
+    await assert.rejects(write.runAsync(folders, status), StatusMovedException);
+
+    assert.deepEqual([await worktreeAsync("a.txt"), await unmergedAsync("a.txt") !== ""], ["saved\n", true]);
   });
 
   test("deletes a file one side deleted and stages the removal", async () => {
@@ -145,8 +220,7 @@ describe("ResolveConflictWriter", () => {
     await symlink(outside, path.join(repository.folder, "linked"), "junction");
     const { folders, status } = await readAsync();
 
-    await assert.rejects(writer(path.join("linked", "x.txt"), ConflictResolution.Text, "x\n").runAsync(folders, status),
-      (error: unknown) => error instanceof FileOutsideRepositoryException);
+    await assert.rejects(writer("linked/x.txt", ConflictResolution.Text, "x\n").runAsync(folders, status), FileOutsideRepositoryException);
     assert.equal(await access(path.join(outside, "x.txt")).then(() => true, () => false), false);
   });
 

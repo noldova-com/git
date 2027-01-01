@@ -53,7 +53,9 @@ export class StatusParser {
         }
         const entry = StatusParser.readEntry(record, isRenamed ? Required.at(records, ++index, Resources.statusCommand, Resources.missingOriginalPart) : null);
         entries.push(entry);
-        if (StatusPaths.isDiscardable(entry) && entry.index !== FileState.Untracked)
+        if (!Object.isNull(entry.conflict))
+          versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.readStages(record));
+        else if (StatusPaths.isDiscardable(entry) && entry.index !== FileState.Untracked)
           versions.set(GitPath.keyOf(entry.path, entry.pathBytes), StatusParser.MARKED.includes(entry.worktree) ? null : StatusParser.readVersion(record));
       }
       if ((!Object.isNull(head) && !Resources.objectIdPattern.test(head)) || branch === "")
@@ -116,9 +118,23 @@ export class StatusParser {
   }
 
   private static readVersion(record: Buffer): string {
-    const fields = record.toString(Resources.latin1Encoding, 0, StatusParser.pathStart(record, Resources.indexIdField + 1)).split(Resources.wordSeparator);
-    return Resources.formatIndexVersion(Required.at(fields, Resources.indexModeField, Resources.statusCommand, Resources.incompleteEntryPart),
-      Required.at(fields, Resources.indexIdField, Resources.statusCommand, Resources.incompleteEntryPart));
+    const fields = StatusParser.fieldsOf(record, Resources.indexIdField + 1);
+    return Resources.formatIndexVersion(StatusParser.fieldAt(fields, Resources.indexModeField), StatusParser.fieldAt(fields, Resources.indexIdField));
+  }
+
+  // The versions of a file in conflict, one for each stage it has.
+  private static readStages(record: Buffer): string {
+    const fields = StatusParser.fieldsOf(record, Resources.stageIdFields + Resources.stages.length);
+    return Resources.stages.map((t, i) => [StatusParser.fieldAt(fields, Resources.stageModeFields + i), StatusParser.fieldAt(fields, Resources.stageIdFields + i), t] as const)
+      .filter(([mode]) => mode !== Resources.missingMode).map(([mode, id, stage]) => Resources.formatIndexVersion(mode, id, stage)).join(Resources.nulCharacter);
+  }
+
+  private static fieldsOf(record: Buffer, count: number): readonly string[] {
+    return record.toString(Resources.latin1Encoding, 0, StatusParser.pathStart(record, count)).split(Resources.wordSeparator);
+  }
+
+  private static fieldAt(fields: readonly string[], at: number): string {
+    return Required.at(fields, at, Resources.statusCommand, Resources.incompleteEntryPart);
   }
 
   // Whether the mode at the field and the one after it say the file became executable, or stopped being so.
