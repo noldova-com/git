@@ -1767,13 +1767,15 @@ describe("RuntimePart", () => {
         [[" M a.txt\n", "On main: Second\nOn main: First"], "On main: Second", " M a.txt\n", ""]);
     });
 
-    it("refuses a write whose status moved, and refuses parameters before anything runs", async () => {
+    it("refuses a write once what it replaces moved, and refuses parameters before anything runs", async () => {
       const basedOn = await basedOnAsync();
+      await repository.writeAsync("a.txt", "staged\n");
+      await repository.runGitAsync(["add", "a.txt"]);
       await repository.writeAsync("a.txt", "changed\n");
 
       await assert.rejects(writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn }), failure(DesktopCode.Conflict, FailureCode.Stale));
       await assert.rejects(writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: [], basedOn }), failure(DesktopCode.InvalidParams, FailureCode.Refused));
-      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), " M a.txt\n");
+      assert.equal(await repository.runGitAsync(["status", "--porcelain=v1"]), "MM a.txt\n");
     });
   });
 });

@@ -202,6 +202,7 @@ describe("A write while other files keep changing", () => {
     });
 
   test.each([["all the files", []], ["a folder", ["src"]]] as const)("stages %s as the list showed them, each as it is by then, and leaves out the ones that came later", async (_, paths) => {
+    await mkdir(path.join(repository.folder, "src"));
     for (const [file, text] of [["src/one.txt", "one\n"], ["src/two.txt", "two\n"], ["src/gone.txt", "gone\n"]] as const)
       await repository.writeAsync(file, text);
     const shown = await statuses.readAsync(folders);
