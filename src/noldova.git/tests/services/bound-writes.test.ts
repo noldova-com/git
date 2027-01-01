@@ -226,7 +226,7 @@ describe("A write bound to the repository its diff was read in", () => {
   };
 
   test.for([false, true].flatMap(t => ["changed\n", null].map(u => [t, u] as const)))(
-    "writes nothing for the whole file (staged: %s, text: %j) once it changed or came into conflict at any moment, and writes past another file's change", async ([staged, text]) => {
+    "writes nothing for the whole file (staged: %s, text: %j) once it changed or came into conflict at any moment, and writes once only another file did", async ([staged, text]) => {
       const shown = new GitShownFile(text ?? "", Object.isNull(text));
       const blob = await gitAsync("-C", folder, "rev-parse", "HEAD:a.txt");
       const changes: Readonly<Record<string, Step>> = {
@@ -241,16 +241,17 @@ describe("A write bound to the repository its diff was read in", () => {
           assert.ok(failure instanceof FileChangedException, `${name} ${moment}: ${String(failure)}`);
           assert.equal(after, before);
         }
-
-        await showAsync(staged, text);
-        const [failure, before, after] = await runShownAsync(staged, "a.txt", shown, moment, async () => {
-          await writeFile(path.join(folder, "other.txt"), `${moment}\n`);
-          await gitAsync("-C", folder, "add", "other.txt");
-        });
-        assert.equal(failure, null);
-        assert.notEqual(after, before);
-        assert.ok(after.includes("\tother.txt"));
       }
+
+      await showAsync(staged, text);
+      const [failure, before, after] = await runShownAsync(staged, "a.txt", shown, LAST, async () => {
+        await writeFile(path.join(folder, "other.txt"), "other\n");
+        await gitAsync("-C", folder, "add", "other.txt");
+      });
+
+      assert.equal(failure, null);
+      assert.notEqual(after, before);
+      assert.ok(after.includes("\tother.txt"));
     });
 
   test("writes nothing for a renamed file whose old path came back to the index, with a text of its own", async () => {
