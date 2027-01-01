@@ -252,7 +252,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(name, {
         handleAsync: request => RuntimePart.answerAsync(async () => {
           const params = parse(request.payload);
-          const folders = await repositories.readAsync(params.folder);
+          const folders = await repositories.readBoundAsync(params);
           const lane = laneOf(folders.top, params);
           return (await sharedReads.runAsync(lane, `${name}\u0000${JSON.stringify(request.payload)}`, request.signal,
             signal => read(folders, params, signal))).toJson();
@@ -409,16 +409,20 @@ export class RuntimePart implements IRuntimePart {
           const params = parse(request.payload);
           const action = write(params);
           let answer: JsonValue = null;
-          await writes.runAsync(await repositories.readAsync(params.folder), params.basedOn, action, null, request.signal, (after, status, entry) => {
+          await writes.runAsync(await repositories.readBoundAsync(params), params.basedOn, action, null, request.signal, (after, status, entry) => {
             if (action instanceof DiscardWriter)
               answer = entry.toJson();
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
               answer = after.head;
-          });
+          }, params.repository ?? null);
           return answer;
         })
       });
+    const shownCheckOf = (params: GitPathsParams, staged: boolean): ShownFileCheck | null => {
+      const path = params.paths[0];
+      return Object.isNull(params.shown) || Object.isUndefined(path) ? null : new ShownFileCheck(fileTexts, path, staged, params.shown);
+    };
     const stageProgress = context.declareEvent(GitNames.stageProgressEvent);
     const stageCancels = new StageCancels();
     context.registerMethod(GitNames.stageMethod, {
@@ -430,8 +434,8 @@ export class RuntimePart implements IRuntimePart {
           ? null
           : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
         const cancel = new StageCancel(keyOf(request.connection, progress));
-        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
-          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled), null, request.signal));
+        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readBoundAsync(params), params.basedOn,
+          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined, params.repository));
         return null;
       })
     });
@@ -442,7 +446,7 @@ export class RuntimePart implements IRuntimePart {
         return null;
       })
     });
-    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all));
+    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true)));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, GitPath.namedBy(t), checkpoints, steps, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));
     registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name));

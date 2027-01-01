@@ -24,6 +24,7 @@ import { Resources } from "../resources.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class UnstageWriter implements IGitWrite {
   public readonly method: string = GitNames.unstageMethod;
@@ -39,13 +40,16 @@ export class UnstageWriter implements IGitWrite {
   private readonly hooks: HooksReader;
   private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
+  private readonly shown: ShownFileCheck | null;
   private input: Buffer | null = null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false) {
+  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false,
+    shown: ShownFileCheck | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.paths = paths;
     this.all = all;
+    this.shown = shown;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to unstage, or a part of the changes where a file and a folder replaced each other, before
@@ -77,6 +81,7 @@ export class UnstageWriter implements IGitWrite {
 
   // Checks the choice against the index as it is right before the write, so a refusal comes before anything is sent.
   public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    await this.shown?.requireAsync(folders, status, signal);
     this.input = await this.inputAsync(folders, status, signal);
   }
 

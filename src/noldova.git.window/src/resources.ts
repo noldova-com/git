@@ -1364,7 +1364,7 @@ export class Resources {
   public static readonly restoreLabel: string = "Restore";
   public static readonly recountFailedMessage: string = "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.";
   public static readonly fileChangedElsewhereNote: string =
-    "The file changed on disk, so your edits weren't saved and nothing was staged. Go back to the file and reload it to see it as it is now.";
+    "The file changed on disk, so your edits weren't saved and nothing was staged. Copy your edits if you need them, then reload the file.";
   public static readonly stageChangeAction: string = "stage";
   public static readonly stageChangeLabel: string = "Stage this change";
   public static readonly unstageChangeAction: string = "unstage";

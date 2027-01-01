@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import assert from "node:assert/strict";
+
 import type { JsonObject } from "@noldova/context.json";
 
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
@@ -13,6 +15,7 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RepositoryIdentity } from "../../src/services/repository-identity.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import type { CleanUps } from "./clean-ups.fixture.ts";
 import { DesktopFixture } from "./desktop.fixture.ts";
@@ -64,6 +67,9 @@ export class FileTextsReading {
   }
 
   public async describeAsync(file: string, staged: boolean, originalFile: string | null = null, reader: FileTextsReader = new FileTextsReader(this.runner, AppDatabases.none)): Promise<JsonObject> {
-    return (await reader.readDescribedAsync(await this.foldersAsync(), file, staged, undefined, originalFile)).toJson();
+    const folders = await this.foldersAsync();
+    const { repository, ...texts } = (await reader.readDescribedAsync(folders, file, staged, undefined, originalFile)).toJson();
+    assert.equal(repository, await RepositoryIdentity.ofAsync(folders));
+    return texts;
   }
 }

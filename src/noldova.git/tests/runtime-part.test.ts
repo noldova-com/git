@@ -1326,6 +1326,89 @@ describe("RuntimePart", () => {
       assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), "saved\n");
     });
 
+    it("reads, saves, stages and unstages nothing in the repository around a nested one that is gone, though both have the file, nor in another one put in its place", async () => {
+      const folder = path.join(repository.folder, "nested");
+      await repository.runGitAsync(["init", "--quiet", "nested"]);
+      await writeFile(path.join(folder, "a.txt"), "a\n");
+      await repository.runGitAsync(["-C", "nested", "add", "a.txt"]);
+      await repository.runGitAsync(["-C", "nested", "commit", "--quiet", "-m", "Nested"]);
+      for (const file of [path.join(folder, "a.txt"), path.join(repository.folder, "a.txt")])
+        await writeFile(file, "changed\n");
+      const { repository: id, modified } = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, { folder, path: "a.txt", staged: false }));
+      const nested = { folder, path: "a.txt", repository: id };
+      await writeAsync(GitNames.saveFileMethod, { ...nested, text: "saved\n", expected: modified, basedOn: "any" });
+      const inNested = await readFile(path.join(folder, "a.txt"), "utf8");
+
+      await rename(path.join(folder, ".git"), path.join(repository.root, "gone"));
+      const status = GitStatus.fromJson(await callAsync(GitNames.statusMethod, { folder }));
+      const change = { ...nested, originalStart: 0, originalEnd: 1, modifiedStart: 0, modifiedEnd: 1, original: "a\n", modified: "changed\n", basedOn: status.fingerprint };
+      const whole = { folder, paths: ["a.txt"], pathBytes: [""], repository: id, shown: { text: "changed\n", missing: false }, basedOn: status.fingerprint };
+      const refusedAsync = async (call: Promise<JsonValue>): Promise<void> => await assert.rejects(call, failure(DesktopCode.InvalidParams, FailureCode.Refused));
+      await refusedAsync(callAsync(GitNames.fileTextsMethod, { ...nested, staged: false }));
+      await refusedAsync(writeAsync(GitNames.saveFileMethod, { ...nested, text: "lost\n", expected: "changed\n", basedOn: status.fingerprint }));
+      await refusedAsync(writeAsync(GitNames.stageChangeMethod, change));
+      await refusedAsync(writeAsync(GitNames.stageMethod, whole));
+      const around = await repository.runGitAsync(["status", "--porcelain=v1", "--", "a.txt"]);
+      await repository.runGitAsync(["add", "a.txt"]);
+      const basedOn = await basedOnAsync();
+      await refusedAsync(writeAsync(GitNames.unstageChangeMethod, { ...change, basedOn }));
+      await refusedAsync(writeAsync(GitNames.unstageMethod, { ...whole, basedOn }));
+
+      await repository.runGitAsync(["init", "--quiet", "nested"]);
+      await refusedAsync(writeAsync(GitNames.saveFileMethod, { ...nested, text: "lost\n", expected: "saved\n", basedOn: "any" }));
+      const inReplaced = await readFile(path.join(folder, "a.txt"), "utf8");
+
+      assert.deepEqual([inNested, inReplaced, around, await repository.runGitAsync(["status", "--porcelain=v1", "--", "a.txt"]), await readFile(path.join(repository.folder, "a.txt"), "utf8")],
+        ["saved\n", "saved\n", " M a.txt\n", "M  a.txt\n", "changed\n"]);
+    });
+
+    it("stages and unstages a whole file only as its diff showed it, whatever else changed, and never a folder that took its name", async () => {
+      const shownAsync = async (method: string, file: string, text: string | null, missing: boolean = false): Promise<JsonValue> => await writeAsync(method, {
+        folder: repository.folder, paths: [file], pathBytes: [""], shown: { ...Object.isNull(text) ? {} : { text }, missing }, basedOn: await basedOnAsync()
+      });
+      const stale = failure(DesktopCode.Conflict, FailureCode.Stale);
+      const stagedAsync = async (): Promise<string> => await repository.runGitAsync(["diff", "--cached", "--name-status"]);
+      await repository.writeAsync("a.txt", "second\n");
+      await repository.writeAsync("new.txt", "other\n");
+
+      await assert.rejects(shownAsync(GitNames.stageMethod, "a.txt", "first\n"), stale);
+      await assert.rejects(shownAsync(GitNames.stageMethod, "a.txt", null), stale);
+      await assert.rejects(shownAsync(GitNames.stageMethod, "a.txt", "", true), stale);
+      const refused = await stagedAsync();
+      await shownAsync(GitNames.stageMethod, "a.txt", "second\n");
+      const staged = await stagedAsync();
+      await assert.rejects(shownAsync(GitNames.unstageMethod, "a.txt", "first\n"), stale);
+      const kept = await stagedAsync();
+      await repository.writeAsync("a.txt", "third\n");
+      await shownAsync(GitNames.unstageMethod, "a.txt", "second\n");
+      const unstaged = await stagedAsync();
+
+      await rm(path.join(repository.folder, "a.txt"));
+      await mkdir(path.join(repository.folder, "a.txt"));
+      await repository.writeAsync("a.txt/inner.txt", "third\n");
+      await assert.rejects(shownAsync(GitNames.stageMethod, "a.txt", "third\n"), stale);
+      await rm(path.join(repository.folder, "new.txt"));
+      await mkdir(path.join(repository.folder, "new.txt"));
+      await repository.writeAsync("new.txt/inner.txt", "other\n");
+      await assert.rejects(shownAsync(GitNames.stageMethod, "new.txt", "other\n"), stale);
+      const folders = await stagedAsync();
+
+      await repository.writeAsync("image.bin", Buffer.from([0, 1]));
+      await shownAsync(GitNames.stageMethod, "image.bin", null);
+
+      assert.deepEqual([refused, staged, kept, unstaged, folders, await stagedAsync()], ["", "M\ta.txt\n", "M\ta.txt\n", "", "", "A\timage.bin\n"]);
+    });
+
+    it("unstages a renamed file whole as its diff showed it", async () => {
+      await stageRenameAsync();
+      const renamed = (await repository.runGitAsync(["diff", "--cached", "--name-only"])).trim();
+      const text = await repository.runGitAsync(["show", `:${renamed}`]);
+
+      await writeAsync(GitNames.unstageMethod, { folder: repository.folder, paths: [renamed], pathBytes: [""], shown: { text, missing: false }, basedOn: await basedOnAsync() });
+
+      assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-only"]), "");
+    });
+
     it("skips the commit a cherry-pick stopped at for a person's click and answers null, keeping HEAD", async () => {
       await repository.runGitAsync(["switch", "--quiet", "--create", "side"]);
       await repository.writeAsync("a.txt", "side\n");

@@ -53,4 +53,13 @@ describe("GitFileTexts", () => {
     assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "", modified: "", binary: false }), { name: "JsonException", path: "$.missing" });
     assert.throws(() => GitFileTexts.fromJson({ ...json, merged: "" }), { name: "ProtocolFieldException", field: "$.merged" });
   });
+
+  it("carries the repository the file was read in only when given it, reading back the same, and refuses one that is empty, naming its path", () => {
+    const params = new GitFileTexts("a.ts", "old", "new", false, false, undefined, null, null, "r1");
+
+    assert.deepEqual([params.repository, params.toJson()], ["r1", { path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: "r1" }]);
+    assert.deepEqual(GitFileTexts.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+    assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: 1 }), { name: "JsonException", path: "$.repository" });
+  });
 });

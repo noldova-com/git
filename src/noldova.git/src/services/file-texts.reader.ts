@@ -30,6 +30,7 @@ import { DiffParser } from "./diff.parser.ts";
 import { FilePresence } from "./file-presence.ts";
 import { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { RepositoryIdentity } from "./repository-identity.ts";
 import { WorktreeFile } from "./worktree-file.ts";
 
 export class FileTextsReader {
@@ -56,14 +57,17 @@ export class FileTextsReader {
   public async readAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
     originalFile: string | null = null): Promise<GitFileTexts> {
     const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
-    return FileTextsReader.textsOf(file, sides, null);
+    return FileTextsReader.textsOf(file, sides, null, null);
   }
 
-  // Reads the texts as readAsync does, and what changed that they don't show: their line endings and their byte order mark.
+  // Reads the texts as readAsync does, and what changed that they don't show: their line endings and their byte order mark. The answer names the
+  // repository, so that what the person does with the texts stays in it.
   public async readDescribedAsync(folders: RepositoryFolders, file: string, staged: boolean, signal?: AbortSignal,
     originalFile: string | null = null): Promise<GitFileTexts> {
+    const repository = await RepositoryIdentity.ofAsync(folders);
     const sides = await this.sidesAsync(folders, file, staged, signal, originalFile);
-    return FileTextsReader.textsOf(file, sides, sides.mayChangeLineEnds || sides.isMarkAlone ? await this.changeAsync(folders.top, file, staged, originalFile, signal) : null);
+    return FileTextsReader.textsOf(file, sides, sides.mayChangeLineEnds || sides.isMarkAlone ? await this.changeAsync(folders.top, file, staged, originalFile, signal) : null,
+      repository);
   }
 
   private async sidesAsync(folders: RepositoryFolders, file: string, staged: boolean, signal: AbortSignal | undefined, originalFile: string | null): Promise<FileSides> {
@@ -100,12 +104,12 @@ export class FileTextsReader {
       await this.loader.runAsync(new GitArguments(Resources.blobArguments).withRevisions([id]), top, signal);
   }
 
-  private static textsOf(file: string, sides: FileSides, change: DiffFile | null): GitFileTexts {
+  private static textsOf(file: string, sides: FileSides, change: DiffFile | null, repository: string | null): GitFileTexts {
     const { original, modified, missing } = sides;
     if (Object.isNull(original) || Object.isNull(modified))
-      return new GitFileTexts(file, "", "", true, missing);
+      return new GitFileTexts(file, "", "", true, missing, undefined, null, null, repository);
     return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing, undefined,
-      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null));
+      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null), repository);
   }
 
   private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {
