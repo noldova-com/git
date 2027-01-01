@@ -1363,8 +1363,8 @@ export class Resources {
   public static readonly formatFilesNoted: number = 5;
   public static readonly restoreLabel: string = "Restore";
   public static readonly recountFailedMessage: string = "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.";
-  public static readonly repositoryLeftNote: string =
-    "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
+  public static readonly fileChangedElsewhereNote: string =
+    "The file changed on disk, so your edits weren't saved and nothing was staged. Go back to the file and reload it to see it as it is now.";
   public static readonly stageChangeAction: string = "stage";
   public static readonly stageChangeLabel: string = "Stage this change";
   public static readonly unstageChangeAction: string = "unstage";

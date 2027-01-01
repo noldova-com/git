@@ -26,9 +26,9 @@ import { GitDiffView } from "../../models/git-diff-view.ts";
 import { GitFormatChange } from "../../models/git-format-change.ts";
 import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
+import { GitWriteTarget } from "../../models/git-write-target.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
-import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitDiffPlaces } from "../../services/git-diff-places.ts";
@@ -65,7 +65,7 @@ export class GitDiffDocumentComponent {
   private loaded: string = "";
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
-  private resume: (() => void) | null = null;
+  private resume: ((elsewhere: GitStatus | null) => void) | null = null;
   private frame: number = 0;
   // An observer reports after a frame's callbacks, among which the editor can still hide its new lines until they are colored, and right before its paint.
   private readonly beforePaint: ResizeObserver = new ResizeObserver(() => this.releaseIfDrawn());
@@ -382,10 +382,10 @@ export class GitDiffDocumentComponent {
     return this.isSaving() || this.isDirty || this.changedOnDisk();
   }
 
-  private resumeSave(): void {
-    const resume: (() => void) | null = this.resume;
+  private resumeSave(elsewhere: GitStatus | null = null): void {
+    const resume: ((elsewhere: GitStatus | null) => void) | null = this.resume;
     this.resume = null;
-    resume?.();
+    resume?.(elsewhere);
   }
 
   private async canCloseAsync(): Promise<boolean> {
@@ -416,19 +416,16 @@ export class GitDiffDocumentComponent {
 
   // A refused change is one the file no longer holds as shown, so the document shows the file as it is now.
   private async stageAsync(target: GitDiffTarget, change: GitShownChange): Promise<void> {
-    if (await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel)
-      && !await this.state.stageChangeAsync(target.path, change, target.staged))
+    const at: GitWriteTarget | null = await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel);
+    if (!Object.isNull(at) && !await this.state.stageChangeAsync(target.path, change, target.staged, at))
       await this.readAsync(this.target());
   }
 
   private async stageFileAsync(target: GitDiffTarget): Promise<void> {
-    if (target.staged) {
-      if (!await this.state.hasLeftAsync(target.folder, Resources.unstageLabel))
-        await this.state.unstageAsync([target.path]);
-      return;
-    }
-    if (await this.saveFirstAsync(target, Resources.stageLabel))
-      await this.state.stageAsync([target.path]);
+    if (target.staged)
+      await this.state.unstageAsync([target.path], null, await this.state.targetInAsync(target.folder, Resources.unstageLabel));
+    else
+      await this.state.stageAsync([target.path], null, await this.saveFirstAsync(target, Resources.stageLabel));
   }
 
   protected showInFolder(path: string): void {
@@ -496,37 +493,40 @@ export class GitDiffDocumentComponent {
       ? { paths: [target.path], path: target.path, inexact: this.isExact() ? null : target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0, formats: [] } : null, target.folder);
   }
 
-  // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
-  // When it isn't, a notice names the repository whose write was skipped.
-  private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<boolean> {
+  // What the write is based on once the edits are saved, in the document's own repository, also when the view shows another one by then. Null when they can't
+  // be saved, which a notice says while the view shows another repository, since the document that says it isn't shown then.
+  private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<GitWriteTarget | null> {
     if (!Object.isNull(this.saveFailure()))
       this.retry();
     let isSaved: boolean = await this.saving;
     if (!Object.isNull(this.resume)) {
-      await this.state.refreshAsync();
-      this.resumeSave();
+      const at: GitWriteTarget | null = await this.newestAsync(target, action);
+      if (Object.isNull(at))
+        return null;
+      this.resumeSave(at.status);
       isSaved = await this.saving;
     }
     if (isSaved)
-      await this.state.refreshAsync();
+      return await this.newestAsync(target, action);
+    await this.state.failElsewhereAsync(target.folder, action, this.saveFailure() ?? Resources.fileChangedElsewhereNote);
 
-    if (this.state.folder() === target.folder)
-      return isSaved;
-    if (isSaved)
-      await new GitActionNotices(this.context, Resources.gitModule)
-        .warnAsync(Resources.formatRepositoryAction(action, target.folder), Resources.repositoryLeftNote);
-
-    return false;
+    return null;
   }
 
-  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
+  private async newestAsync(target: GitDiffTarget, action: string): Promise<GitWriteTarget | null> {
+    if (this.state.folder() === target.folder)
+      await this.state.refreshAsync();
+    return await this.state.targetInAsync(target.folder, action);
+  }
+
+  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff, elsewhere: GitStatus | null = null): Promise<boolean> {
     this.isSaving.set(true);
     try {
       while (this.isDirty) {
-        const status: GitStatus | null = this.status();
+        const status: GitStatus | null = this.status() ?? elsewhere;
         if (Object.isNull(status)) {
-          this.resume = () => {
-            this.saving = this.saveAsync(target, diff);
+          this.resume = at => {
+            this.saving = this.saveAsync(target, diff, at);
           };
           return false;
         }

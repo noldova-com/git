@@ -1572,6 +1572,44 @@ describe("GitViewStateService", () => {
     expect([staged, stages, state.status()?.entries.map(t => t.worktree)]).toEqual([false, 0, [FileState.Modified]]);
   });
 
+  it("takes what a write in another repository is based on from a status read for it, which changes nothing shown, and passes on a fault that is no refusal", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let other: JsonValue | Error = GitFixtures.status([], null, { fingerprint: "o1" }).toJson();
+    context.answer("requestAsync", async (method, params) => {
+      const answer: JsonValue | Error = method !== "git.status" ? null : params instanceof Object && "folder" in params && params["folder"] === "/other" ? other
+        : GitFixtures.status().toJson();
+      if (answer instanceof Error)
+        throw answer;
+      return answer;
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+
+    const target: GitWriteTarget | null = await state.targetInAsync("/other", "Stage");
+    other = new TypeError("lost");
+
+    await expect(state.targetInAsync("/other", "Stage")).rejects.toThrow("lost");
+    expect([target?.folder, target?.basedOn, state.folder(), state.status()?.fingerprint, context.callsOf("postNotificationAsync")]).toEqual(["/other", "o1", folder, "f1", []]);
+  });
+
+  it("moves no row for a stage based on an older status than the one shown", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.stage"], {
+      ...GitFixtures.watching, "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson()
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => !Object.isNull(state.status()));
+    const older: GitWriteTarget = new GitWriteTarget(folder, GitFixtures.status([], null, { fingerprint: "f0" }));
+
+    const staging: Promise<boolean> = state.stageAsync(["a.ts"], null, older);
+    const answer: (answer: JsonValue | Error) => void = await held.nextAsync("git.stage");
+    const shown: readonly unknown[] | undefined = state.status()?.entries.map(t => t.worktree);
+    answer(null);
+
+    expect([await staging, shown, context.callsOf("requestAsync").filter(t => t[0] === "git.stage").map(t => Object(t[1]).basedOn)])
+      .toEqual([true, [FileState.Modified], ["f0"]]);
+  });
+
   it("counts no files before the status is read, then the conflicted and staged files", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const status = GitFixtures.status([
