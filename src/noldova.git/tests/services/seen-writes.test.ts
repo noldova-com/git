@@ -81,12 +81,13 @@ class SteppedRunner extends ProgramRunner {
   public onAsked: ((run: ProgramRun) => Promise<unknown>) | null = null;
   public onAnswered: ((run: ProgramRun) => Promise<unknown>) | null = null;
   public answer: ((run: ProgramRun) => ProgramResult | null) | null = null;
-  private count: number = 0;
+  public given: readonly string[][] = [];
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
-    if (run.access === Access.Write)
-      await this.onWrite?.(++this.count);
-    else
+    if (run.access === Access.Write) {
+      this.given = [...this.given, [...run.arguments]];
+      await this.onWrite?.(this.given.length);
+    } else
       await this.onAsked?.(run);
     const result = this.answer?.(run) ?? await super.runAsync(run);
     await this.onAnswered?.(run);
@@ -94,7 +95,7 @@ class SteppedRunner extends ProgramRunner {
   }
 
   public restart(): void {
-    this.count = 0;
+    this.given = [];
   }
 }
 
@@ -128,6 +129,7 @@ describe("A write held to what the person saw", () => {
   let folders: RepositoryFolders;
   let remote: string;
   let other: string;
+  let started: string[][];
   let onGit: ((command: string) => Promise<unknown>) | null;
   const cleanUps: CleanUps = new CleanUps();
 
@@ -157,10 +159,12 @@ describe("A write held to what the person saw", () => {
     await gitAsync("fetch", "--quiet", "origin");
     await gitAsync("branch", "--quiet", "--set-upstream-to=origin/main");
     onGit = null;
+    started = [];
     runner = new SteppedRunner({ startProcessAsync: async request => {
       const command = request.arguments.find(t => ["push", "pull"].includes(t));
       if (!Object.isUndefined(command))
         await onGit?.(command);
+      started.push([...request.arguments]);
       return await desktop.context.startProcessAsync(request);
     } });
     statuses = new StatusReader(runner, AppDatabases.none);
@@ -444,10 +448,13 @@ describe("A write held to what the person saw", () => {
         return discard("a.txt");
     }
   };
-  const wholeStateAsync = async (): Promise<readonly string[]> => [...await stateAsync(), await gitAsync("status", "--porcelain=v1"), await gitAsync("diff", "HEAD")];
+  // The writes of the last run that git was started for, besides what the program runner puts before their arguments.
+  const startedWrites = (): readonly (readonly string[])[] =>
+    runner.given.filter(t => started.some(u => u.slice(-t.length).join("\n") === t.join("\n")));
   const runOnAsync = async (write: IGitWrite, seenOf: (status: GitStatus) => GitSeenRepository | null = () => null): Promise<unknown> => {
     const status = await statuses.readAsync(folders);
     runner.restart();
+    started = [];
     return await writes.runAsync(folders, status.fingerprint, write, null, undefined, undefined, await reader.boundToAsync(folders.top, folders), seenOf(status))
       .then(() => null, (error: unknown) => error);
   };
@@ -462,24 +469,21 @@ describe("A write held to what the person saw", () => {
     const changes: readonly (typeof CHANGES)[number][] = isDiscard ? ["repository"] : Object.isNull(write) || write.comparison === WriteComparison.Head ? ["repository", "commit"] : ["repository", "commit", "index"];
     for (const change of changes) {
       let undo: Step = () => Promise.resolve();
-      let changed: readonly string[] = [];
       const [made, seen] = Object.isNull(action) ? [write, null] : await action(await statuses.readAsync(folders));
       assert.ok(!Object.isNull(made));
       runner.onWrite = async count => {
-        if (count === 1) {
+        if (count === 1)
           undo = await changeAsync(change);
-          changed = await wholeStateAsync();
-        }
       };
       const failure = await runOnAsync(made, () => seen);
       runner.onWrite = null;
-      outcomes.push([change, failure instanceof GitFailureException ? failure.code : failure, (await wholeStateAsync()).join("\n") === changed.join("\n")]);
+      outcomes.push([change, failure instanceof GitFailureException ? failure.code : failure, runner.given.length, startedWrites()]);
       await undo();
     }
 
     // The quick comparison tells another repository from a later commit, and the status holds both.
     const isNamed = isDiscard || write?.comparison === WriteComparison.Index || write?.comparison === WriteComparison.Head;
-    assert.deepEqual(outcomes, changes.map(t => [t, isNamed && t === "repository" ? FailureCode.Refused : FailureCode.Stale, true]));
+    assert.deepEqual(outcomes, changes.map(t => [t, isNamed && t === "repository" ? FailureCode.Refused : FailureCode.Stale, 1, []]));
   });
 
   test("starts no second command of a discard once another repository is in the folder, and says that it stopped partway", async () => {
@@ -491,7 +495,7 @@ describe("A write held to what the person saw", () => {
 
     assert.ok(failure instanceof RepositoryMovedException);
     assert.equal(failure.message, `Another repository is in ${folders.top} now, so this stopped partway. Look at what changed before you try again.`);
-    assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), edited);
+    assert.deepEqual([startedWrites(), runner.given.length, await readFile(path.join(repository.folder, "a.txt"), "utf8")], [[runner.given[0]], 2, edited]);
   });
 
   test.each(["another", "no"])("sets no upstream after a push once %s repository is in the folder, and says that the push went through", async kind => {
@@ -570,8 +574,6 @@ describe("A write held to what the person saw", () => {
       const [prepared] = await action(await statuses.readAsync(folders));
       const write = name === "push" ? new PushWriter(runner, hooks, new SessionBranches()) : prepared;
       const before = await stateAsync();
-      const started: string[] = [];
-      onGit = command => Promise.resolve(started.push(command));
       const last = change === "push address" ? "--push" : "get-url";
       snapshots.onPrepared = () => {
         let undo: Step | null = null;
@@ -591,7 +593,7 @@ describe("A write held to what the person saw", () => {
 
       const failure = await runOnAsync(write, t => GitSeenRepository.withRemoteOf(t));
 
-      assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, started, await stateAsync()], [FailureCode.Stale, [], before]);
+      assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, startedWrites(), await stateAsync()], [FailureCode.Stale, [], before]);
     });
 
   test.each(["pull", "push", "force push"].flatMap(t => [[t, "fails"], [t, "is cut"]] as const))(
