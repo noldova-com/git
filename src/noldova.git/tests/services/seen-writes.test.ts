@@ -59,14 +59,14 @@ class PreparingSnapshots extends RefSnapshotReader {
 }
 
 // What a person can have on the screen when they choose an action, each with a change of it by another program and its way back.
-const CHANGES = ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "branch to switch to"] as const;
+const CHANGES = ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "branch to switch to", "file"] as const;
 const ACTIONS: Readonly<Record<string, readonly (typeof CHANGES)[number][]>> = {
   "merge": ["commit", "branch", "repository"],
   "new branch": ["commit", "branch", "repository"],
-  "switch": ["commit", "branch", "repository", "branch to switch to"],
+  "switch": ["commit", "branch", "repository", "branch to switch to", "file"],
   "pull": ["commit", "branch", "repository", "upstream", "fetch address"],
   "push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"],
-  "force push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"]
+  "force push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "file"]
 };
 const MOMENTS = ["between the look and the click", "while it waits for another write", "while it is prepared"] as const;
 
@@ -163,6 +163,9 @@ describe("A write held to what the person saw", () => {
         await gitAsync("update-ref", "refs/heads/next", await commitAsync("Later", "next"));
         return () => gitAsync("update-ref", "refs/heads/next", before);
       }
+      case "file":
+        await repository.writeAsync("new.txt", "new\n");
+        return () => gitAsync("clean", "--quiet", "--force", "new.txt");
     }
   };
 
@@ -182,7 +185,7 @@ describe("A write held to what the person saw", () => {
       case "switch": {
         const next = await commitAsync("Next");
         await gitAsync("branch", "next", next);
-        return async t => [new BranchSwitchWriter(runner, risks, "next", next), GitSeenRepository.of(t)];
+        return async () => [new BranchSwitchWriter(runner, risks, "next", next), null];
       }
       case "pull": {
         const ahead = await commitAsync("Elsewhere");
@@ -248,7 +251,7 @@ describe("A write held to what the person saw", () => {
       }
 
       assert.deepEqual(outcomes, (ACTIONS[action] ?? []).map(t => [t, FailureCode.Stale, true]));
-      await runAsync(writeOf, moment, () => action === "force push" ? Promise.resolve() : repository.writeAsync("new.txt", "a file it doesn't touch\n"));
+      await runAsync(writeOf, moment, () => ACTIONS[action]?.includes("file") === true ? Promise.resolve() : repository.writeAsync("new.txt", "a file it doesn't touch\n"));
       assert.equal(await doneAsync(action), DONE[action]);
     });
 
