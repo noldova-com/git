@@ -13,8 +13,8 @@ import { ChangeMissingException } from "../exceptions/change-missing.exception.t
 import { FolderTakenException } from "../exceptions/folder-taken.exception.ts";
 import { NameSharedException } from "../exceptions/name-shared.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
+import type { IListedFiles } from "../interfaces/i-listed-files.ts";
 import { Resources } from "../resources.ts";
-import type { KeptFiles } from "../services/kept-files.ts";
 import { GitPath } from "./git-path.ts";
 
 export class StatusPaths {
@@ -44,30 +44,40 @@ export class StatusPaths {
     return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.pathBytes ?? t.originalPathBytes))?.originalPath ?? null;
   }
 
-  // The files changed in the worktree by their paths' keys, each with the key of the file a rename there moved it from, or nothing.
-  public static changesIn(entries: readonly StatusEntry[]): ReadonlyMap<string, string> {
-    return new Map(entries.filter(t => StatusPaths.isChanged(t)).map(t => [GitPath.keyOf(t.path, t.pathBytes), StatusPaths.sourceOf(t)]));
+  // The listed files by their paths' keys, each with what its path selects by: its two states, its conflict and the file a rename moved it from.
+  public static statesIn(entries: readonly StatusEntry[]): ReadonlyMap<string, string> {
+    return new Map(entries.map(t => [GitPath.keyOf(t.path, t.pathBytes), JSON.stringify([t.index, t.worktree, t.conflict, t.originalPath, t.originalPathBytes ?? null])]));
   }
 
   // The changed files of the worktree the paths name, each rename with the file it came from, refused when a file or a folder among them needs the place of one that
   // stays in the index. All of them, or those in a folder, are only the listed ones, when they are given, so a file that came after the list was shown stays out.
   // What a path named by itself stages has to be listed the same way: a file in the place of a listed folder, or a rename that takes a file out the list showed apart, is refused.
-  public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, listed: KeptFiles | null = null): readonly GitPath[] {
-    const isListed = (entry: StatusEntry): boolean => StatusPaths.isChanged(entry) && listed?.has(GitPath.keyOf(entry.path, entry.pathBytes)) !== false;
-    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), isListed, StatusPaths.originalsIn(status, t => t.worktree));
-    const taken = StatusPaths.withOriginals(status, selected, t => t.worktree);
-    if (!Object.isNull(listed))
-      StatusPaths.requireListed(status, taken, listed);
+  public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, listed: IListedFiles | null = null): readonly GitPath[] {
+    const changes = Object.isNull(listed) ? null : StatusPaths.changesIn(listed.entries);
+    const taken = StatusPaths.changedBy(status, paths, all, changes);
+    if (!Object.isNull(changes))
+      StatusPaths.requireListed(status, taken, changes);
 
     return StatusPaths.alone(status, taken, StatusPaths.deletedIn(status));
   }
 
   // The staged files the paths name, with a rename's old file and refused as `toStage` does.
   public static toUnstage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isStaged, StatusPaths.originalsIn(status, t => t.index));
+    const taken = StatusPaths.stagedBy(status, paths, all);
     const added = new Set(status.entries.filter(t => StatusPaths.ADDED.includes(t.index)).map(t => StatusPaths.pathOf(t).raw));
 
-    return StatusPaths.alone(status, StatusPaths.withOriginals(status, selected, t => t.index), added);
+    return StatusPaths.alone(status, taken, added);
+  }
+
+  // Refuses a stage's paths when they select a file they didn't select in the list that was shown, such as a text that is another file in another spelling, or one that
+  // has no change any more. The status may list fewer files of a folder than were shown.
+  public static requireStagedAsShown(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, shown: IListedFiles): void {
+    StatusPaths.requireAsShown(status, StatusPaths.changedBy(status, paths, all, StatusPaths.changesIn(shown.entries)), shown, StatusPaths.changedBy(shown, paths, all, null));
+  }
+
+  // Refuses an unstage's paths as `requireStagedAsShown` does a stage's.
+  public static requireUnstagedAsShown(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, shown: IListedFiles): void {
+    StatusPaths.requireAsShown(status, StatusPaths.stagedBy(status, paths, all), shown, StatusPaths.stagedBy(shown, paths, all));
   }
 
   // Refuses to put paths into the index above or below one that stays there, both by their bytes with their texts: the index can't hold a file and a folder of the same
@@ -96,7 +106,7 @@ export class StatusPaths {
 
   // The files the paths name, each with its own bytes when its path isn't UTF-8. A `GitPath` names one file of the status, while a text names a file or a
   // folder, however it is spelled, and is refused when the status holds more than one that reads so, or was cut and so may. The old files a rename left count too where the caller takes them.
-  public static resolve(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean,
+  public static resolve(status: IListedFiles, paths: readonly (string | GitPath)[], all: boolean, belongs: (entry: StatusEntry) => boolean,
     originals: readonly GitPath[] = []): readonly GitPath[] {
     if (all)
       return status.entries.filter(belongs).map(t => StatusPaths.pathOf(t));
@@ -124,11 +134,41 @@ export class StatusPaths {
     });
   }
 
-  private static requireListed(status: GitStatus, taken: readonly GitPath[], listed: KeptFiles): void {
+  // The files changed in the worktree by their paths' keys, each with the key of the file a rename there moved it from, or nothing.
+  private static changesIn(entries: readonly StatusEntry[]): ReadonlyMap<string, string> {
+    return new Map(entries.filter(t => StatusPaths.isChanged(t)).map(t => [GitPath.keyOf(t.path, t.pathBytes), StatusPaths.sourceOf(t)]));
+  }
+
+  // The changed files the paths name, of the shown changes when they are given, each rename with the file it came from.
+  private static changedBy(status: IListedFiles, paths: readonly (string | GitPath)[], all: boolean, changes: ReadonlyMap<string, string> | null): readonly GitPath[] {
+    const belongs = (entry: StatusEntry): boolean => StatusPaths.isChanged(entry) && changes?.has(GitPath.keyOf(entry.path, entry.pathBytes)) !== false;
+    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), belongs, StatusPaths.originalsIn(status, t => t.worktree));
+    return StatusPaths.withOriginals(status, selected, t => t.worktree);
+  }
+
+  // The staged files the paths name, each rename with the file it came from.
+  private static stagedBy(status: IListedFiles, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
+    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isStaged, StatusPaths.originalsIn(status, t => t.index));
+    return StatusPaths.withOriginals(status, selected, t => t.index);
+  }
+
+  private static requireAsShown(status: IListedFiles, taken: readonly GitPath[], shown: IListedFiles, takenThen: readonly GitPath[]): void {
+    const then = new Set(takenThen.map(t => t.raw));
+    const [now, before] = [StatusPaths.namesIn(status), StatusPaths.namesIn(shown)];
+    if (taken.some(t => !then.has(t.raw) || (before.has(t.raw) && !now.has(t.raw))))
+      throw new StatusMovedException();
+  }
+
+  // Every path the list names by its bytes, the old file of a rename among them.
+  private static namesIn(status: IListedFiles): ReadonlySet<string> {
+    return new Set(status.entries.flatMap(t => [StatusPaths.pathOf(t), ...StatusPaths.originalIn(t, t.index), ...StatusPaths.originalIn(t, t.worktree)]).map(t => t.raw));
+  }
+
+  private static requireListed(status: GitStatus, taken: readonly GitPath[], changes: ReadonlyMap<string, string>): void {
     const raws = new Set(taken.map(t => t.raw));
     for (const entry of status.entries.filter(t => StatusPaths.isChanged(t)))
       if ([StatusPaths.pathOf(entry), ...StatusPaths.originalIn(entry, entry.worktree)].some(t => raws.has(t.raw))
-        && !listed.isVersion(GitPath.keyOf(entry.path, entry.pathBytes), StatusPaths.sourceOf(entry)))
+        && changes.get(GitPath.keyOf(entry.path, entry.pathBytes)) !== StatusPaths.sourceOf(entry))
         throw new StatusMovedException();
   }
 
@@ -158,14 +198,14 @@ export class StatusPaths {
   }
 
   // The paths once each, then the old file of every rename among them on the side given.
-  private static withOriginals(status: GitStatus, paths: readonly GitPath[], stateOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
+  private static withOriginals(status: IListedFiles, paths: readonly GitPath[], stateOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
     const selected = new Map(paths.map(t => [t.raw, t]));
     const originals = status.entries.filter(t => selected.has(StatusPaths.pathOf(t).raw)).flatMap(t => StatusPaths.originalIn(t, stateOf(t)));
 
     return [...new Map([...selected, ...originals.map(t => [t.raw, t] as const)]).values()];
   }
 
-  private static originalsIn(status: GitStatus, stateOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
+  private static originalsIn(status: IListedFiles, stateOf: (entry: StatusEntry) => FileState): readonly GitPath[] {
     return status.entries.flatMap(t => StatusPaths.originalIn(t, stateOf(t)));
   }
 
@@ -213,7 +253,7 @@ export class StatusPaths {
     return path.split(Resources.posixSeparator).filter(t => t !== "" && t !== Resources.currentFolder).join(Resources.posixSeparator);
   }
 
-  private static under(status: GitStatus, folder: string, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
+  private static under(status: IListedFiles, folder: string, belongs: (entry: StatusEntry) => boolean): readonly GitPath[] {
     const prefix: string = `${folder}${Resources.posixSeparator}`;
 
     return status.entries.filter(t => belongs(t) && t.path.startsWith(prefix)).map(t => StatusPaths.pathOf(t));

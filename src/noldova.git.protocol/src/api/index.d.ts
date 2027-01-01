@@ -3199,8 +3199,8 @@ export declare class GitPathsParams {
 
   /**
    * The fingerprint of the status the caller showed. A stage and an unstage fail as `Stale` when the repository, the branch, its commit, the operation in progress or what is staged for their own files moved
-   * since, and a stage also when a path no longer stands for the change that status showed; another file's change doesn't matter to them. A discard fails when anything in the status moved. All of them fail
-   * when anything moved and the runtime can't compare those parts by themselves, as {@link GitStatus.fingerprint} says.
+   * since, or when a path that status listed names another file now, or none with a change; another file's change doesn't matter to them. A discard fails when anything in the status moved. All of them fail
+   * when anything moved and the runtime can't compare those parts by themselves, as {@link GitStatus.fingerprint} says. A path that neither that status nor the one now lists is `Refused`.
    */
   public readonly basedOn: string;
 
@@ -3310,8 +3310,8 @@ export declare class GitBranchParams {
   public readonly name: string;
 
   /**
-   * The fingerprint of the status the caller showed. A branch's deletion fails as `Stale` when the repository, the branch HEAD is on, its commit or the operation in progress moved since, and a new branch and a
-   * switch when anything in the status did, or, for a switch with `seen`, when what that names did.
+   * The fingerprint of the status the caller showed. With `seen` the call compares what that names in its place, whichever method takes it. Without `seen`, a new branch and a switch fail as `Stale` when
+   * anything in the status moved since, and a branch's deletion when the repository, the branch HEAD is on, its commit or the operation in progress did.
    */
   public readonly basedOn: string;
 
@@ -3475,7 +3475,7 @@ export declare class GitPullParams {
   public readonly folder: string;
 
   /**
-   * The fingerprint of the status the caller showed; the call fails as `Stale` when it has moved.
+   * The fingerprint of the status the caller showed; without `seen` the call fails as `Stale` when it has moved.
    */
   public readonly basedOn: string;
 
@@ -3666,7 +3666,7 @@ export declare class GitPushParams {
   public readonly folder: string;
 
   /**
-   * The fingerprint of the status the caller showed; the call fails as `Stale` when it has moved.
+   * The fingerprint of the status the caller showed; without `seen` the call fails as `Stale` when it has moved.
    */
   public readonly basedOn: string;
 
