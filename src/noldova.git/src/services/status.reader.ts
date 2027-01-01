@@ -73,7 +73,7 @@ export class StatusReader {
   public async countAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<GitStatus> {
     const entries = await this.counts.countAsync(folders, status.entries, await this.filters.readAsync(folders.top, signal), signal);
     return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote, status.uncheckedLfsFiles,
-      status.fetchedAt, status.more);
+      status.fetchedAt, status.more, undefined, status.repository);
   }
 
   private async readCountingAsync(folders: RepositoryFolders, counted: boolean, signal?: AbortSignal, yields: boolean = false): Promise<GitStatus> {
@@ -88,15 +88,17 @@ export class StatusReader {
       StatusMarks.readAsync(folders.top, parsed.entries, parsed.versions),
       this.readSubmoduleHeadsAsync(folders, parsed, signal)
     ]);
-    const fingerprint = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, heads);
-    const [entries, operation, remote, upstreamId, fetchedAt] = await Promise.all([
+    const files = await StatusFingerprint.readAsync(folders.gitFolder, result.output, parsed, marks, heads);
+    const [entries, operation, remote, upstreamId, fetchedAt, repository] = await Promise.all([
       counted ? this.counts.countAsync(folders, checked.entries, filters, signal) : checked.entries,
       OperationReader.readAsync(folders.gitFolder),
       this.remotes.readAsync(folders.top, parsed.branch, signal),
       this.readUpstreamIdAsync(folders.top, parsed.upstream, signal),
-      StatusReader.readFetchedAtAsync(folders.gitFolder)
+      StatusReader.readFetchedAtAsync(folders.gitFolder),
+      RepositoryIdentity.ofAsync(folders)
     ]);
-    return marks.keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt));
+    const fingerprint = StatusFingerprint.of(files, repository, remote);
+    return marks.keepFor(parsed.toStatus(entries, fingerprint, operation, remote, checked.unchecked, upstreamId, fetchedAt, repository));
   }
 
   // Finding renames compares contents, so a partial clone that left some of them out has its status read without renames.

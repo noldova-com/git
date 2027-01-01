@@ -38,12 +38,16 @@ export class RemoteReader {
   public async readNamedUserAsync(top: string, name: string, signal?: AbortSignal): Promise<string | null> {
     const output: string | null = await this.readConfigAsync(top, signal);
     const configured: string | undefined = Object.isNull(output) ? undefined : RemoteReader.urlsOf(output).get(name);
-    return Object.isUndefined(configured) ? null : RemoteUrl.userOf(await this.readUrlAsync(top, name, configured, signal));
+    return Object.isUndefined(configured) ? null : RemoteUrl.userOf(RemoteReader.firstOf(await this.readUrlsAsync(top, name, configured, signal)));
   }
 
   private async readChosenAsync(top: string, output: string, name: string | null, signal?: AbortSignal): Promise<GitRemote | null> {
     const configured: string | undefined = Object.isNull(name) ? undefined : RemoteReader.urlsOf(output).get(name);
-    return Object.isNull(name) || Object.isUndefined(configured) ? null : RemoteUrl.toRemote(name, await this.readUrlAsync(top, name, configured, signal));
+    if (Object.isNull(name) || Object.isUndefined(configured))
+      return null;
+    const urls: string = await this.readUrlsAsync(top, name, configured, signal);
+    return RemoteUrl.toRemote(name, RemoteReader.firstOf(urls), createHash(Resources.digestAlgorithm)
+      .update(name).update(Resources.recordSeparator).update(urls).digest(Resources.hexEncoding));
   }
 
   private async readConfigAsync(top: string, signal?: AbortSignal): Promise<string | null> {
@@ -55,9 +59,14 @@ export class RemoteReader {
     return result.output.toString(Resources.utf8Encoding);
   }
 
-  private async readUrlAsync(top: string, name: string, configured: string, signal?: AbortSignal): Promise<string> {
+  // Every address git has for the remote after insteadOf, a line each; a fetch takes the first. They may hold a password, so only their hash leaves.
+  private async readUrlsAsync(top: string, name: string, configured: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments([...Resources.remoteUrlArguments, name]), top, RemoteReader.LIMITS, signal));
-    return result.exit.code !== 0 || result.isTruncated ? configured : result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
+    return result.exit.code !== 0 || result.isTruncated ? configured : result.output.toString(Resources.utf8Encoding);
+  }
+
+  private static firstOf(urls: string): string {
+    return urls.split(Resources.lineEnd, 1).join("").replace(Resources.lineEndPattern, "");
   }
 
   private static choose(output: string, branch: string | null): string | null {

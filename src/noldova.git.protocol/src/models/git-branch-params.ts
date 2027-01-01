@@ -12,20 +12,24 @@ import { Resources } from "../resources.ts";
 import { FieldCheck } from "./field-check.ts";
 
 export class GitBranchParams {
-  private static readonly FIELDS: readonly string[] = [Resources.folderField, Resources.nameField, Resources.basedOnField];
+  private static readonly FIELDS: readonly string[] = [Resources.folderField, Resources.nameField, Resources.basedOnField, Resources.commitField];
 
   public readonly folder: string;
   public readonly name: string;
   public readonly basedOn: string;
+  public readonly commit: string | null;
 
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader) {
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit: string | null = null) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     FieldCheck.requireBranchName(name, Resources.nameField, reader);
     FieldCheck.requireText(basedOn, Resources.basedOnField, reader);
+    if (!Object.isNull(commit))
+      FieldCheck.requireObjectId(commit, Resources.commitField, reader);
 
     this.folder = folder;
     this.name = name;
     this.basedOn = basedOn;
+    this.commit = commit;
   }
 
   public static isBranchName(name: string): boolean {
@@ -39,14 +43,16 @@ export class GitBranchParams {
       reader.readString(Resources.folderField),
       reader.readString(Resources.nameField),
       reader.readString(Resources.basedOnField),
-      reader);
+      reader,
+      reader.readOptionalString(Resources.commitField) ?? null);
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.folderField]: this.folder,
       [Resources.nameField]: this.name,
-      [Resources.basedOnField]: this.basedOn
+      [Resources.basedOnField]: this.basedOn,
+      ...Object.isNull(this.commit) ? {} : { [Resources.commitField]: this.commit }
     };
   }
 }

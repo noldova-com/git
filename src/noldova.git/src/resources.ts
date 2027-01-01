@@ -597,7 +597,7 @@ export class Resources {
   public static readonly pushHooks: readonly string[] = ["pre-push", Resources.referenceTransactionHook];
   public static readonly pushUrlArguments: readonly string[] = ["remote", "get-url", "--push", "--"];
   public static readonly pushUrlsArguments: readonly string[] = ["remote", "get-url", "--push", "--all", "--"];
-  public static readonly remoteUrlArguments: readonly string[] = ["remote", "get-url", "--"];
+  public static readonly remoteUrlArguments: readonly string[] = ["remote", "get-url", "--all", "--"];
   public static readonly countCommitsArguments: readonly string[] = ["rev-list", "--count", "HEAD"];
   public static readonly pushOptions: readonly string[] = ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"];
   public static readonly setConfigArguments: readonly string[] = ["config", "--"];

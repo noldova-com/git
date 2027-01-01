@@ -189,6 +189,8 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly basedOnField: string = "basedOn";
   public static readonly destinationField: string = "destination";
+  public static readonly placesField: string = "places";
+  public static readonly locationField: string = "location";
   public static readonly allField: string = "all";
   public static readonly limitField: string = "limit";
   public static readonly commitsField: string = "commits";

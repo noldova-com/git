@@ -1684,13 +1684,20 @@ export declare class GitRemote {
   public readonly transport: RemoteTransport;
 
   /**
+   * Where a fetch from the remote goes, as a mark that says only whether it is still the same place: a hash of the remote's name and of its addresses after
+   * the person's `insteadOf` settings, which holds no address itself. `null` when it wasn't read; its JSON form leaves the field out then.
+   */
+  public readonly location: string | null;
+
+  /**
    * Creates the remote.
    * @param name The remote's name; not empty.
    * @param host The host, or `null`; a bare host name, not empty.
    * @param path The repository's path on the host, or `null`; not empty, without a scheme, userinfo, a query, a fragment, a leading `/` or an empty, `.` or `..` segment.
    * @param transport How git reaches the remote.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the name is empty, the host is empty or holds `@`, `:`, `/`, `?`, `#` or a space,
+   * @param location The mark of where a fetch goes; not empty, or `null`, the default.
+   * @throws {ProtocolFieldException} When the name or the location is empty, the host is empty or holds `@`, `:`, `/`, `?`, `#` or a space,
    * or the path is empty, holds `://`, `@`, `?` or `#`, starts with `/`, or has an empty, `.` or `..` segment between `/` or `\` separators, `%2e` counting as a dot.
    * @example
    * ```ts
@@ -1698,7 +1705,7 @@ export declare class GitRemote {
    * export const remote: GitRemote = new GitRemote("origin", "host.example", "team/repo", RemoteTransport.Https);
    * ```
    */
-  public constructor(name: string, host: string | null, path: string | null, transport: RemoteTransport, reader?: JsonReader);
+  public constructor(name: string, host: string | null, path: string | null, transport: RemoteTransport, reader?: JsonReader, location?: string | null);
 
   /**
    * Reads the remote from its JSON form.
@@ -1716,7 +1723,7 @@ export declare class GitRemote {
   public static fromJson(value: unknown, path?: string): GitRemote;
 
   /**
-   * Writes the remote's JSON form, with the fields `name`, `host`, `path` and `transport`.
+   * Writes the remote's JSON form, with the fields `name`, `host`, `path` and `transport`, and `location` when it was read.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -1868,7 +1875,7 @@ export declare class GitStatus {
   public readonly truncated: boolean;
 
   /**
-   * What the runtime read the status from, which changes when HEAD, the index or a changed path does; a write takes the fingerprint its caller
+   * What the runtime read the status from, which changes when HEAD, the index, a changed path, the repository at the folder or the address its remote fetches from does; a write takes the fingerprint its caller
    * showed and fails as `Stale` when it has moved.
    */
   public readonly fingerprint: string;
@@ -1899,6 +1906,13 @@ export declare class GitStatus {
   public readonly more: boolean;
 
   /**
+   * The repository the status was read in, as a mark that says only whether it is still the same one: a hash of the paths of its top folder and git folder and of
+   * the folders' own device and file numbers, as {@link GitFileTexts.repository} has it. Another repository put at the same path has another mark, also on the
+   * same branch and commit. `null` when it wasn't read; its JSON form leaves the field out then.
+   */
+  public readonly repository: string | null;
+
+  /**
    * Creates the status.
    * @param branch The branch, or `null`; not empty.
    * @param head HEAD's full id, or `null`.
@@ -1912,7 +1926,8 @@ export declare class GitStatus {
    * @param fetchedAt When the repository last fetched, as an ISO 8601 date and time with its offset, or `null`, the default.
    * @param more Whether more changed paths follow; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the branch or the fingerprint is empty, HEAD isn't a full object id, the unchecked count isn't a whole number
+   * @param repository The mark of the repository; not empty, or `null`, the default.
+   * @throws {ProtocolFieldException} When the branch, the fingerprint or the repository is empty, HEAD isn't a full object id, the unchecked count isn't a whole number
    * of zero or more, the fetch time isn't an ISO 8601 date and time, or `more` is true with no entries.
    * @example
    * ```ts
@@ -1932,7 +1947,8 @@ export declare class GitStatus {
     uncheckedLfsFiles?: number,
     fetchedAt?: string | null,
     more?: boolean,
-    reader?: JsonReader);
+    reader?: JsonReader,
+    repository?: string | null);
 
   /**
    * Reads the status from its JSON form.
@@ -1953,7 +1969,7 @@ export declare class GitStatus {
 
   /**
    * Writes the status's JSON form, with the fields `branch`, `head`, `upstream`, `entries`, `truncated`, `fingerprint`, `operation`, `remote`, `uncheckedLfsFiles` and `fetchedAt`,
-   * and `more` when it is true.
+   * `more` when it is true, and `repository` when it was read.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3145,12 +3161,19 @@ export declare class GitBranchParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the branch must still be at, or `null`, for no check. Only `git.switchBranch` takes it: the call fails as `Stale` before it switches when the
+   * branch is at another commit or gone. Its JSON form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param name The branch's name; one git accepts, 1 to 255 characters, not starting with `-`.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, the name is one
+   * @param commit The full id of the commit the branch must be at, or `null`, the default.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, the commit isn't a full object id, the name is one
    * `git check-ref-format --branch` refuses, starts with `-` or is longer than 255 characters, or the fingerprint is empty.
    * @example
    * ```ts
@@ -3158,7 +3181,7 @@ export declare class GitBranchParams {
    * export const params: GitBranchParams = new GitBranchParams("C:\\work\\repo", "main", "4f2a");
    * ```
    */
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null);
 
   /**
    * Answers whether the parameters take the name, by the rules {@link GitBranchParams.name} lists, so a caller can check a name before it asks.
@@ -3188,7 +3211,7 @@ export declare class GitBranchParams {
   public static fromJson(value: unknown, path?: string): GitBranchParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3342,9 +3365,17 @@ export declare class GitPushDestination {
   public readonly id: string;
 
   /**
+   * Each address a push goes to, in git's order, as its host, with a port it names, and its path, such as `github.com/team/repo`, never with userinfo, a query or
+   * a folder of this computer: an empty text stands for an address that has nothing to show. Empty when the runtime gave none, and then left out of the JSON form;
+   * untrusted.
+   */
+  public readonly places: readonly string[];
+
+  /**
    * Creates the destination.
    * @param id The mark; not empty.
    * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @param places Each address's place, an empty text for one with nothing to show; none by default.
    * @throws {ProtocolFieldException} When the mark is empty.
    * @example
    * ```ts
@@ -3352,7 +3383,7 @@ export declare class GitPushDestination {
    * export const destination: GitPushDestination = new GitPushDestination("9c1e");
    * ```
    */
-  public constructor(id: string, reader?: JsonReader);
+  public constructor(id: string, reader?: JsonReader, places?: readonly string[]);
 
   /**
    * Reads the destination from its JSON form.
@@ -3370,7 +3401,7 @@ export declare class GitPushDestination {
   public static fromJson(value: unknown, path?: string): GitPushDestination;
 
   /**
-   * Writes the destination's JSON form, with the field `id`.
+   * Writes the destination's JSON form, with the field `id`, and `places` when it has any.
    * @returns The JSON object.
    * @example
    * ```ts

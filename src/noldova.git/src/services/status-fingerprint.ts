@@ -22,4 +22,9 @@ export class StatusFingerprint {
 
     return hash.digest(Resources.hexEncoding);
   }
+
+  // A write is based on the files as they were shown, in the repository and with the fetch address they were shown with.
+  public static of(files: string, repository: string, remote: GitRemote | null): string {
+    return createHash(Resources.digestAlgorithm).update(JSON.stringify([files, repository, remote?.location ?? null])).digest(Resources.hexEncoding);
+  }
 }
