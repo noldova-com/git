@@ -134,13 +134,14 @@ describe("A write while other files keep changing", () => {
     const start = await gitAsync("rev-parse", "HEAD");
     const seen: string[] = [];
 
+    // As a list is read before its counts: git can't always count the lines of a file that is being written.
     const saves = await whileSavingAsync(async () => {
-      const shown = await statuses.readAsync(folders);
+      const shown = await statuses.readUncountedAsync(folders);
       await runAsync(shown, stage(shown, "a.txt", "b.txt"));
       seen.push(await stagedAsync());
-      await runAsync(await statuses.readAsync(folders), unstage("b.txt"));
+      await runAsync(await statuses.readUncountedAsync(folders), unstage("b.txt"));
       seen.push(await stagedAsync());
-      await runAsync(await statuses.readAsync(folders), commit("While saving"));
+      await runAsync(await statuses.readUncountedAsync(folders), commit("While saving"));
     });
 
     assert.ok(saves > 0);
