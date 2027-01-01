@@ -18,8 +18,8 @@ export class RepositoryMovedException extends GitFailureException {
   public override readonly output: IUntrustedText | null = null;
   public readonly folder: string;
 
-  public constructor(folder: string) {
-    super(Resources.formatRepositoryMoved(folder));
+  public constructor(folder: string, isPartial: boolean = false) {
+    super(isPartial ? Resources.formatRepositoryMovedMeanwhile(folder) : Resources.formatRepositoryMoved(folder));
 
     this.folder = folder;
   }

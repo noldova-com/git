@@ -14,6 +14,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { RemoteAddresses } from "../models/remote-addresses.ts";
 import { RemoteUrl } from "../models/remote-url.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -43,12 +44,31 @@ export class RemoteReader {
     return Object.isUndefined(configured) ? null : RemoteUrl.userOf(RemoteReader.firstOf(await this.readUrlsAsync(top, name, configured, signal)));
   }
 
+  // The addresses a fetch and a push go to, with the mark a status has of the same ones, or null when the name has none. A failed read fails here, since a command gets them.
+  public async readAddressesAsync(top: string, name: string, signal?: AbortSignal): Promise<RemoteAddresses | null> {
+    const output: string | null = await this.readConfigAsync(top, signal);
+    if (Object.isNull(output) || !RemoteReader.urlsOf(output).has(name))
+      return null;
+    const readAsync = async (values: readonly string[]): Promise<Buffer> => {
+      const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments([...values, name]), top, RemoteReader.LIMITS, signal));
+      if (result.exit.code !== 0 || result.isTruncated)
+        throw new GitFailedException(Resources.remoteCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      return result.output;
+    };
+    const fetches: Buffer = await readAsync(Resources.remoteUrlArguments);
+    const pushes: Buffer = RemoteReader.pushSettingsOf(name, output).length === 0 ? fetches : await readAsync(Resources.pushUrlsArguments);
+    return new RemoteAddresses(fetches, pushes,
+      RemoteReader.locationOf(name, fetches.toString(Resources.utf8Encoding), pushes.toString(Resources.utf8Encoding), output));
+  }
+
   private async readChosenAsync(top: string, output: string, name: string | null, signal?: AbortSignal): Promise<GitRemote | null> {
     const configured: string | undefined = Object.isNull(name) ? undefined : RemoteReader.urlsOf(output).get(name);
     if (Object.isNull(name) || Object.isUndefined(configured))
       return null;
     const urls: string = await this.readUrlsAsync(top, name, configured, signal);
-    return RemoteUrl.toRemote(name, RemoteReader.firstOf(urls), RemoteReader.locationOf(name, urls, output));
+    const pushes: string = RemoteReader.pushSettingsOf(name, output).length === 0 ? urls
+      : await this.readUrlsAsync(top, name, configured, signal, Resources.pushUrlsArguments);
+    return RemoteUrl.toRemote(name, RemoteReader.firstOf(urls), RemoteReader.locationOf(name, urls, pushes, output));
   }
 
   private async readConfigAsync(top: string, signal?: AbortSignal): Promise<string | null> {
@@ -61,18 +81,23 @@ export class RemoteReader {
   }
 
   // Every address git has for the remote after insteadOf, a line each; a fetch takes the first.
-  private async readUrlsAsync(top: string, name: string, configured: string, signal?: AbortSignal): Promise<string> {
-    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments([...Resources.remoteUrlArguments, name]), top, RemoteReader.LIMITS, signal));
+  private async readUrlsAsync(top: string, name: string, configured: string, signal?: AbortSignal,
+    values: readonly string[] = Resources.remoteUrlArguments): Promise<string> {
+    const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments([...values, name]), top, RemoteReader.LIMITS, signal));
     return result.exit.code !== 0 || result.isTruncated ? configured : result.output.toString(Resources.utf8Encoding);
   }
 
-  // Where a fetch goes, and the settings that send a push elsewhere. They may hold a password, so only their hash leaves.
-  private static locationOf(name: string, urls: string, output: string): string {
-    const pushes: readonly string[] = output.split(Resources.recordSeparator).filter(t => {
+  // Where a fetch and a push go, and the settings that send a push elsewhere. They may hold a password, so only their hash leaves.
+  private static locationOf(name: string, urls: string, pushes: string, output: string): string {
+    return createHash(Resources.digestAlgorithm).update(JSON.stringify([name, urls, pushes, RemoteReader.pushSettingsOf(name, output)])).digest(Resources.hexEncoding);
+  }
+
+  // Without any of these a push goes where a fetch does.
+  private static pushSettingsOf(name: string, output: string): readonly string[] {
+    return output.split(Resources.recordSeparator).filter(t => {
       const key: string = RemoteReader.keyOf(t);
       return key === Resources.formatPushUrlKey(name) || key.startsWith(Resources.urlKeyPrefix);
     });
-    return createHash(Resources.digestAlgorithm).update(JSON.stringify([name, urls, pushes])).digest(Resources.hexEncoding);
   }
 
   private static firstOf(urls: string): string {

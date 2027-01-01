@@ -32,7 +32,6 @@ import type { ProgramRunner } from "./program-runner.ts";
 export class BranchSwitchWriter implements IGitWrite {
   public readonly method: string = GitNames.switchBranchMethod;
   public readonly undo: UndoMode = UndoMode.Switch;
-  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.checkoutMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly SHOW_BRANCH: GitArguments = new GitArguments(Resources.showRefArguments);
@@ -123,7 +122,7 @@ export class BranchSwitchWriter implements IGitWrite {
     return result.exit.code === 0;
   }
 
-  // Git takes a branch to switch to by its name alone, so its commit is compared right before.
+  // Git takes a branch to switch to by its name alone, so its commit is compared right before, after the status.
   private async requireCommitAsync(top: string, signal?: AbortSignal): Promise<void> {
     if (Object.isNull(this.commit))
       return;
@@ -133,13 +132,10 @@ export class BranchSwitchWriter implements IGitWrite {
       throw new StatusMovedException();
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
     const gitArguments = new GitArguments([Resources.switchCommand, this.name]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchSwitchWriter.LIMITS, signal)
-      .after(async () => {
-        await this.requireCommitAsync(folders.top, signal);
-        await look();
-      }));
+      .comparing(() => this.requireCommitAsync(folders.top, signal)));
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);

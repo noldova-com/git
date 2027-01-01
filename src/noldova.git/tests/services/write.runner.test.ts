@@ -47,6 +47,7 @@ import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryIdentity } from "../../src/services/repository-identity.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -86,6 +87,7 @@ class RecordingWrite implements IGitWrite {
   }
 
   public async runAsync(_folders: RepositoryFolders, status: GitStatus): Promise<void> {
+    await WriteGuard.requireAsync();
     this.ran.push(status);
     await this.onRun();
     if (!Object.isNull(this.failure))

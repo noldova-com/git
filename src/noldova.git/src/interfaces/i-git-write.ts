@@ -25,9 +25,10 @@ export interface IGitWrite {
   readonly isVouchable?: boolean;
 
   /**
-   * True when `runAsync` calls `look` itself, in the turn of its git and right before it starts, as a write does whose git looks up the branch that is checked out.
+   * True when the write compares each of its paths itself right before it changes them, so one that moved doesn't hold back the others. Right before it changes anything,
+   * only its repository is compared again then.
    */
-  readonly looksLast?: boolean;
+  readonly comparesPaths?: boolean;
 
   refuse(status: GitStatus): void;
 
@@ -40,9 +41,8 @@ export interface IGitWrite {
   prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 
   /**
-   * Writes. `look` looks up once more which repository the folder is in, and for a write with `looksLast` the whole record of what the person saw, and fails when
-   * it moved; until it has passed once, nothing counts as sent. A write with `looksLast` gets one that isn't done yet, and any other that waits for anything of its
-   * own calls it again right before it changes the repository or a file.
+   * Writes. Everything that takes time comes first. Right before each run of git that changes the repository, the program runner compares what the person saw and the
+   * repository once more through `WriteGuard`, and a write that changes files itself calls that right before it does; until it has passed once, nothing counts as sent.
    */
-  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look?: () => Promise<void>): Promise<void>;
+  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 }

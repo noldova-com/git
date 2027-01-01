@@ -30,16 +30,16 @@ export class WholeFileWriter {
     this.copier = copier;
   }
 
-  // The handle is open for reading and writing on the target, whose state was read before its current content was. `look` is done right before the file changes,
+  // The handle is open for reading and writing on the target, whose state was read before its current content was. `compare` is done right before the file changes,
   // with only the check of the file itself after it, and refuses the save when it fails.
   public async writeAsync(folders: RepositoryFolders, handle: FileHandle, target: string, read: BigIntStats, current: Buffer, next: Buffer,
-    look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+    compare: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     // A move would part a file from its other hard links, so one that has any is written in place.
-    if (read.nlink === 1n && await this.replaceAsync(folders, target, read, next, look))
+    if (read.nlink === 1n && await this.replaceAsync(folders, target, read, next, compare))
       return;
     const kept = await UnfinishedSave.keepAsync(this.copier, folders, target, current, next);
     try {
-      await look();
+      await compare();
       await WholeFileWriter.requireUnchangedAsync(target, read);
     } catch (error) {
       await kept.removeAsync();
@@ -52,13 +52,13 @@ export class WholeFileWriter {
   // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
   // The copy is made in the git folder, where nobody commits it and the next run finds it when the app ends before the save does.
   // A full disk, or a copy that can't be filled whole, refuses the save here, while the file is untouched.
-  private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer, look: () => Promise<void>): Promise<boolean> {
+  private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer, compare: () => Promise<void>): Promise<boolean> {
     const folder = path.join(folders.gitFolder, UnfinishedSave.nameOf(Resources.saveCopyPrefix));
     const copy = path.join(folder, path.basename(target));
     try {
       if (!await this.copier.copyAsync(target, copy) || !await WholeFileWriter.fillAsync(copy, read, next))
         return false;
-      await look();
+      await compare();
       // The copy has the mode and the one link the file had when it was read, so a file that got others since is written in place, which keeps them.
       if (!WholeFileWriter.hasSameMetadata(await WholeFileWriter.requireUnchangedAsync(target, read), read))
         return false;

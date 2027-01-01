@@ -35,8 +35,8 @@ export class ProgramRun {
   public readonly indexFile: string | null;
   // Settings for this run alone, kept out of its arguments, since an address may hold a password.
   public readonly variables: Readonly<Record<string, string>>;
-  // What runs last before the program starts, once the run has its turn, so nothing of the module's own comes between; when it fails, the program doesn't start.
-  public readonly before: (() => Promise<void>) | null;
+  // What this run alone compares last before git starts, such as the commit of a branch git takes by its name; when it fails, git doesn't start.
+  public readonly compare: (() => Promise<void>) | null;
 
   private constructor(
     program: Program,
@@ -53,7 +53,7 @@ export class ProgramRun {
     onOutput: ((chunk: Buffer) => void) | null = null,
     indexFile: string | null = null,
     variables: Readonly<Record<string, string>> = {},
-    before: (() => Promise<void>) | null = null) {
+    compare: (() => Promise<void>) | null = null) {
     ProgramRun.requireAbsolute(Resources.workingFolderName, workingFolder);
     ProgramRun.requireAbsolute(Resources.gitFolderName, gitFolder);
     ProgramRun.requireAbsolute(Resources.commonGitFolderName, commonGitFolder);
@@ -72,7 +72,7 @@ export class ProgramRun {
     this.onOutput = onOutput;
     this.indexFile = indexFile;
     this.variables = variables;
-    this.before = before;
+    this.compare = compare;
   }
 
   public static readGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, signal?: AbortSignal): ProgramRun {
@@ -104,8 +104,8 @@ export class ProgramRun {
     return this.with({ variables });
   }
 
-  public after(before: () => Promise<void>): ProgramRun {
-    return this.with({ before });
+  public comparing(compare: () => Promise<void>): ProgramRun {
+    return this.with({ compare });
   }
 
   public static newGit(gitArguments: GitArguments, workingFolder: string, limits: ProgramLimits, onErrors: ((chunk: Buffer) => void) | null, signal?: AbortSignal): ProgramRun {
@@ -153,12 +153,12 @@ export class ProgramRun {
     return new ProgramRun(Program.Gh, access, ghArguments, workingFolder, null, null, limits, signal);
   }
 
-  private with(changes: Partial<Pick<ProgramRun, "input" | "isLogged" | "onOutput" | "indexFile" | "variables" | "before">>): ProgramRun {
-    const { input, isLogged, onOutput, indexFile, variables, before } = {
-      input: this.input, isLogged: this.isLogged, onOutput: this.onOutput, indexFile: this.indexFile, variables: this.variables, before: this.before, ...changes
+  private with(changes: Partial<Pick<ProgramRun, "input" | "isLogged" | "onOutput" | "indexFile" | "variables" | "compare">>): ProgramRun {
+    const { input, isLogged, onOutput, indexFile, variables, compare } = {
+      input: this.input, isLogged: this.isLogged, onOutput: this.onOutput, indexFile: this.indexFile, variables: this.variables, compare: this.compare, ...changes
     };
     return new ProgramRun(this.program, this.access, this.arguments, this.workingFolder, this.gitFolder, this.commonGitFolder, this.limits, this.signal, input,
-      isLogged, this.onErrors, onOutput, indexFile, variables, before);
+      isLogged, this.onErrors, onOutput, indexFile, variables, compare);
   }
 
   private static requireAbsolute(name: string, folder: string | null): void {

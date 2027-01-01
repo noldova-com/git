@@ -32,6 +32,7 @@ import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
 import { IndexCopies } from "./index-copies.ts";
 import { RunLanes } from "./run-lanes.ts";
+import { WriteGuard } from "./write-guard.ts";
 import { WriteQueue } from "./write-queue.ts";
 
 export class ProgramRunner {
@@ -59,7 +60,8 @@ export class ProgramRunner {
     if (Object.isNull(commonGitFolder))
       return await this.startAsync(run);
     return await this.writes.runAsync(commonGitFolder, async () => {
-      await run.before?.();
+      if (run.access === Access.Write)
+        await WriteGuard.requireAsync(run.compare);
       const finish = run.isLogged ? this.commands?.start(commonGitFolder, run.arguments) : undefined;
       let exitCode: number | null = null;
       try {

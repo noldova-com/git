@@ -28,7 +28,6 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class PickWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.Keep;
-  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
@@ -82,9 +81,9 @@ export class PickWriter implements IGitWrite {
       PickWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
     const gitArguments = new GitArguments([...await this.argumentsAsync(folders.top, signal), this.id]).withSettings(Resources.rerereSettings);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal).after(look));
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal));
     if (result.exit.code === 0)
       return;
     const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;

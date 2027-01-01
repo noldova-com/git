@@ -41,6 +41,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import { StatusReader } from "./status.reader.ts";
 import { WorktreesReader } from "./worktrees.reader.ts";
+import { WriteGuard } from "./write-guard.ts";
 
 export class UndoWriter implements IGitWrite {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
@@ -102,6 +103,7 @@ export class UndoWriter implements IGitWrite {
       await this.restoreAsync(folders, entry, signal, async () => {
         if (UndoWriter.hasChangedPaths(entry, await this.statuses.readUncountedAsync(folders, signal)))
           throw new UndoPathsChangedException();
+        await WriteGuard.requireAsync();
         this.beginWriting();
       });
       this.journal.remove(folders.commonGitFolder, entry.id);
@@ -237,6 +239,7 @@ export class UndoWriter implements IGitWrite {
       await this.refuseChangedSinceAsync(folders.top, applied, signal);
       await this.restoreAsync(folders, entry, signal, async () => {
         await this.refuseChangedSinceAsync(folders.top, applied, signal);
+        await WriteGuard.requireAsync();
         this.beginWriting();
       });
       await this.runGitAsync(folders, [...Resources.readTreeArguments, String(entry.indexBefore)], signal);

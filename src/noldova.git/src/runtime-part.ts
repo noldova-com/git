@@ -521,7 +521,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.mergeMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.mergeMethod, t.id));
     registerWrite(GitNames.rebaseMethod, t => GitRebaseParams.fromJson(t), t => new RebaseWriter(runner, hooks, t.onto, t.steps, t.updateRefs));
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
-    registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, statuses, t.message, t.includeUntracked));
+    registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
     for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod])
       registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, databases, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);

@@ -7,43 +7,96 @@
  */
 
 import assert from "node:assert/strict";
-import { cp, rename } from "node:fs/promises";
+import { cp, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { FailureCode, GitNames, GitSeenRepository, type GitStatus, UndoMode } from "@noldova/git.protocol";
+import { ProcessExit } from "@noldova/desktop.runtime";
+import {
+  ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitChangeParams, GitNames, GitSeenRepository, type GitStatus, RebaseAction, RebaseStep, ResetMode, UndoMode
+} from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { Access } from "../../src/enums/access.ts";
+import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
+import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
+import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
+import { ProgramResult } from "../../src/models/program-result.ts";
+import type { ProgramRun } from "../../src/models/program-run.ts";
 import type { RefSnapshot } from "../../src/models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
+import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
+import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
 import { BranchCreateWriter } from "../../src/services/branch-create.writer.ts";
 import { BranchSwitchWriter } from "../../src/services/branch-switch.writer.ts";
+import { ChangeWriter } from "../../src/services/change.writer.ts";
 import { CheckoutRisksReader } from "../../src/services/checkout-risks.reader.ts";
+import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
+import { CommitWriter } from "../../src/services/commit.writer.ts";
+import { DiffReader } from "../../src/services/diff.reader.ts";
+import { DiscardWriter } from "../../src/services/discard.writer.ts";
+import { FetchWriter } from "../../src/services/fetch.writer.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
+import { LinesWriter } from "../../src/services/lines.writer.ts";
+import { OperationWriter } from "../../src/services/operation.writer.ts";
 import { PickWriter } from "../../src/services/pick.writer.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { PullWriter } from "../../src/services/pull.writer.ts";
 import { PushDestinationReader } from "../../src/services/push-destination.reader.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
+import { RebaseWriter } from "../../src/services/rebase.writer.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
+import { RefWriter } from "../../src/services/ref.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
+import { ResetWriter } from "../../src/services/reset.writer.ts";
+import { ResolveConflictWriter } from "../../src/services/resolve-conflict.writer.ts";
 import { SessionBranches } from "../../src/services/session-branches.ts";
+import { StageWriter } from "../../src/services/stage.writer.ts";
+import { StashEntryWriter } from "../../src/services/stash-entry.writer.ts";
+import { StashWriter } from "../../src/services/stash.writer.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { StepLog } from "../../src/services/step-log.ts";
+import { UndoWriter } from "../../src/services/undo.writer.ts";
+import { UnstageWriter } from "../../src/services/unstage.writer.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 type Step = () => Promise<unknown>;
+
+// Runs a step as a write is given to git, once the writer has read all it reads, or around one of git's answers, or answers a run in git's place.
+class SteppedRunner extends ProgramRunner {
+  public onWrite: ((count: number) => Promise<unknown>) | null = null;
+  public onAsked: ((run: ProgramRun) => Promise<unknown>) | null = null;
+  public onAnswered: ((run: ProgramRun) => Promise<unknown>) | null = null;
+  public answer: ((run: ProgramRun) => ProgramResult | null) | null = null;
+  private count: number = 0;
+
+  public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
+    if (run.access === Access.Write)
+      await this.onWrite?.(++this.count);
+    else
+      await this.onAsked?.(run);
+    const result = this.answer?.(run) ?? await super.runAsync(run);
+    await this.onAnswered?.(run);
+    return result;
+  }
+
+  public restart(): void {
+    this.count = 0;
+  }
+}
 
 // Runs a step once its snapshot is read, as something that happens while a write is prepared.
 class PreparingSnapshots extends RefSnapshotReader {
@@ -69,13 +122,18 @@ const ACTIONS: Readonly<Record<string, readonly (typeof CHANGES)[number][]>> = {
   "force push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "file"]
 };
 const MOMENTS = ["between the look and the click", "while it waits for another write", "while it is prepared"] as const;
+// The other writes that run git. A discard compares each of its paths itself, so only its repository is the whole write's.
+const WRITES = ["stage", "unstage", "stage a change", "stage lines", "commit", "reset", "branch at a commit", "delete a branch", "stash", "drop a stash", "rebase",
+  "abort a merge", "resolve a conflict", "fetch", "undo"] as const;
+const DISCARDS = ["discard a new file", "discard a change"] as const;
 
 describe("A write held to what the person saw", () => {
   let template: RepositoryFixture;
   let storage: DesktopStorage;
   let repository: RepositoryFixture;
   let desktop: DesktopFixture;
-  let runner: ProgramRunner;
+  let runner: SteppedRunner;
+  let journal: Journal;
   let statuses: StatusReader;
   let reader: RepositoryReader;
   let snapshots: PreparingSnapshots;
@@ -112,7 +170,7 @@ describe("A write held to what the person saw", () => {
     await gitAsync("fetch", "--quiet", "origin");
     await gitAsync("branch", "--quiet", "--set-upstream-to=origin/main");
     onGit = null;
-    runner = new ProgramRunner({ startProcessAsync: async request => {
+    runner = new SteppedRunner({ startProcessAsync: async request => {
       const command = request.arguments.find(t => ["push", "pull"].includes(t));
       if (!Object.isUndefined(command))
         await onGit?.(command);
@@ -122,7 +180,8 @@ describe("A write held to what the person saw", () => {
     snapshots = new PreparingSnapshots(runner, desktop.context);
     reader = new RepositoryReader(runner, new GitVersionReader(runner));
     folders = await reader.readAsync(repository.folder);
-    writes = new WriteRunner(statuses, snapshots, new Journal(), () => undefined, () => undefined, () => false, WriteWorks.unreported());
+    journal = new Journal();
+    writes = new WriteRunner(statuses, snapshots, journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
   });
 
   afterEach(async () => {
@@ -312,4 +371,238 @@ describe("A write held to what the person saw", () => {
 
     assert.equal(await gitAsync("log", "-1", "--format=%s", "topic"), "Local");
   });
+
+  const edited = "edited\n";
+  const checkpoints = new CheckpointStore(() => null);
+  const conflictAsync = async (): Promise<void> => {
+    const side = async (text: string, message: string): Promise<string> => {
+      await repository.writeAsync("a.txt", text);
+      await gitAsync("commit", "--quiet", "--all", "--message", message);
+      return await gitAsync("rev-parse", "HEAD");
+    };
+    const start = await gitAsync("rev-parse", "HEAD");
+    const theirs = await side("theirs\n", "Theirs");
+    await gitAsync("reset", "--quiet", "--hard", start);
+    await side("ours\n", "Ours");
+    await assert.rejects(gitAsync("merge", "--quiet", theirs));
+  };
+  const writeOfAsync = async (name: (typeof WRITES)[number] | (typeof DISCARDS)[number]): Promise<IGitWrite> => {
+    const hooks = new HooksReader(runner, AppDatabases.none);
+    const filters = new FilterOptionsReader(runner);
+    const discard = (file: string): IGitWrite => new DiscardWriter(runner, [file], checkpoints, new StepLog(() => 0, () => undefined));
+    const head = await gitAsync("rev-parse", "HEAD");
+    switch (name) {
+      case "stage":
+        await repository.writeAsync("a.txt", edited);
+        return new StageWriter(runner, hooks, filters, ["a.txt"]);
+      case "unstage":
+        await repository.writeAsync("a.txt", edited);
+        await gitAsync("add", "a.txt");
+        return new UnstageWriter(runner, hooks, ["a.txt"]);
+      case "stage a change":
+        await repository.writeAsync("a.txt", edited);
+        return new ChangeWriter(runner, AppDatabases.none, filters, new GitChangeParams(repository.folder, "a.txt", 0, 1, 0, 1, "a\n", edited, "f1"), false);
+      case "stage lines": {
+        await repository.writeAsync("a.txt", edited);
+        const { files } = await new DiffReader(runner).readAsync(repository.folder, new DiffScope(DiffScopeKind.Worktree), ["a.txt"]);
+        return new LinesWriter(runner, filters, "a.txt", [0, 1], files.flatMap(t => t.hunks), false);
+      }
+      case "commit":
+        await repository.writeAsync("a.txt", edited);
+        await gitAsync("add", "a.txt");
+        return new CommitWriter(runner, hooks, "Message");
+      case "reset":
+        await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
+        return new ResetWriter(runner, ResetMode.Mixed, head);
+      case "branch at a commit":
+        return new BranchAtWriter(runner, "topic", head);
+      case "delete a branch":
+        await gitAsync("branch", "topic");
+        return new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], Resources.branchCommand, null);
+      case "stash":
+        await repository.writeAsync("a.txt", edited);
+        return new StashWriter(runner, null, false);
+      case "drop a stash":
+        await repository.writeAsync("a.txt", edited);
+        await gitAsync("stash", "push", "--quiet");
+        return new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.dropStashMethod, await gitAsync("rev-parse", "refs/stash"));
+      case "rebase": {
+        const [onto, ahead] = [await commitAsync("Elsewhere"), await commitAsync("Ahead")];
+        await gitAsync("update-ref", "HEAD", ahead);
+        return new RebaseWriter(runner, hooks, onto, [new RebaseStep(ahead, RebaseAction.Pick, null)], false);
+      }
+      case "abort a merge":
+        await conflictAsync();
+        return new OperationWriter(runner, hooks, GitNames.abortOperationMethod);
+      case "resolve a conflict":
+        await conflictAsync();
+        return new ResolveConflictWriter(runner, AppDatabases.none, hooks, filters, "a.txt", ConflictResolution.Theirs, null);
+      case "fetch":
+        await gitAsync("-C", remote, "update-ref", "refs/heads/main", await gitAsync("-C", remote, "commit-tree", "main^{tree}", "-p", "main", "-m", "Elsewhere"));
+        return new FetchWriter(runner);
+      case "undo": {
+        await writes.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, new BranchAtWriter(runner, "topic", head), null);
+        const made = journal.read(folders.commonGitFolder).entries.at(-1);
+        return new UndoWriter(runner, AppDatabases.none, snapshots, journal, checkpoints, made?.id ?? "");
+      }
+      case "discard a new file":
+        await repository.writeAsync("new.txt", "new\n");
+        return discard("new.txt");
+      case "discard a change":
+        await repository.writeAsync("a.txt", edited);
+        return discard("a.txt");
+    }
+  };
+  const wholeStateAsync = async (): Promise<readonly string[]> => [...await stateAsync(), await gitAsync("status", "--porcelain=v1"), await gitAsync("diff", "HEAD")];
+  const runOnAsync = async (write: IGitWrite, seenOf: (status: GitStatus) => GitSeenRepository | null = () => null): Promise<unknown> => {
+    const status = await statuses.readAsync(folders);
+    runner.restart();
+    return await writes.runAsync(folders, status.fingerprint, write, null, undefined, undefined, await reader.boundToAsync(folders.top, folders), seenOf(status))
+      .then(() => null, (error: unknown) => error);
+  };
+
+  test.each([...WRITES, ...DISCARDS, ...Object.keys(ACTIONS)])("compares last, whatever writes: %s starts nothing when the repository or its commit changes once it has read all it reads", async name => {
+    const named = [...WRITES, ...DISCARDS].find(t => t === name);
+    const isDiscard = DISCARDS.some(t => t === name);
+    const action = Object.isUndefined(named) ? await prepareAsync(name) : null;
+    const write = Object.isUndefined(named) ? null : await writeOfAsync(named);
+    const outcomes: unknown[] = [];
+    for (const change of isDiscard ? ["repository"] as const : ["repository", "commit"] as const) {
+      let undo: Step = () => Promise.resolve();
+      let changed: readonly string[] = [];
+      const [made, seen] = Object.isNull(action) ? [write, null] : await action(await statuses.readAsync(folders));
+      assert.ok(!Object.isNull(made));
+      runner.onWrite = async count => {
+        if (count === 1) {
+          undo = await changeAsync(change);
+          changed = await wholeStateAsync();
+        }
+      };
+      const failure = await runOnAsync(made, () => seen);
+      runner.onWrite = null;
+      outcomes.push([change, failure instanceof GitFailureException ? failure.code : failure, (await wholeStateAsync()).join("\n") === changed.join("\n")]);
+      await undo();
+    }
+
+    assert.deepEqual(outcomes, isDiscard ? [["repository", FailureCode.Refused, true]] : [["repository", FailureCode.Stale, true], ["commit", FailureCode.Stale, true]]);
+  });
+
+  test("starts no second command once another repository is in the folder, and says what was done before", async () => {
+    await repository.writeAsync("a.txt", edited);
+    await repository.writeAsync("new.txt", "new\n");
+    const discard = new DiscardWriter(runner, ["a.txt", "new.txt"], checkpoints, new StepLog(() => 0, () => undefined));
+    runner.onWrite = count => count === 2 ? changeAsync("repository") : Promise.resolve();
+
+    const discarded = await runOnAsync(discard);
+    await gitAsync("switch", "--quiet", "--create", "topic");
+    const head = await commitAsync("Topic");
+    await gitAsync("update-ref", "HEAD", head);
+    folders = await reader.readAsync(repository.folder);
+    runner.onWrite = count => count === 2 ? rename(folders.gitFolder, path.join(repository.root, "gone")) : Promise.resolve();
+    const pushed = await runOnAsync(new PushWriter(runner, new HooksReader(runner, AppDatabases.none), new SessionBranches()));
+    runner.onWrite = null;
+    await rename(path.join(repository.root, "gone"), folders.gitFolder);
+
+    assert.ok(discarded instanceof RepositoryMovedException);
+    assert.equal(discarded.message, `${folders.top} isn't in the repository this started in any more, so it stopped before it was finished.`);
+    assert.equal(await readFile(path.join(repository.folder, "a.txt"), "utf8"), edited);
+    assert.ok(pushed instanceof UpstreamNotSetException);
+    assert.deepEqual([await gitAsync("-C", remote, "rev-parse", "topic"), await gitAsync("for-each-ref", "--format=%(upstream)", "refs/heads/topic")], [head, ""]);
+  });
+
+  test("writes no resolved text once another repository is in the folder as the file's versions are read", async () => {
+    await conflictAsync();
+    const before = await readFile(path.join(repository.folder, "a.txt"), "utf8");
+    const resolve = new ResolveConflictWriter(runner, AppDatabases.none, new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner), "a.txt",
+      ConflictResolution.Text, "resolved\n");
+    runner.onAnswered = async run => {
+      if (run.arguments.includes("ls-files")) {
+        runner.onAnswered = null;
+        await changeAsync("repository");
+      }
+    };
+
+    const failure = await runOnAsync(resolve);
+
+    assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, await readFile(path.join(repository.folder, "a.txt"), "utf8")], [FailureCode.Stale, before]);
+  });
+
+  test("puts nothing back from a checkpoint once another repository is in the folder as the checkpoint is read", async () => {
+    const fake = new FakeCheckpoints();
+    const store = new CheckpointStore(() => fake);
+    await repository.writeAsync("a.txt", edited);
+    assert.equal(await runOnAsync(new DiscardWriter(runner, ["a.txt"], store, new StepLog(() => 0, () => undefined))), null);
+    const entry = journal.read(folders.commonGitFolder).entries.at(-1);
+    fake.onPreview = async () => {
+      await changeAsync("repository");
+    };
+
+    const failure = await runOnAsync(new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, entry?.id ?? ""));
+
+    assert.ok(failure instanceof RepositoryMovedException);
+    assert.deepEqual([fake.previews.length, fake.restores.length], [1, 0]);
+  });
+
+  test("switches to no branch whose commit changes while the status is compared last", async () => {
+    const action = await prepareAsync("switch");
+    const [write] = await action(await statuses.readAsync(folders));
+    runner.onWrite = () => {
+      runner.onAnswered = async run => {
+        if (run.arguments.includes("status")) {
+          runner.onAnswered = null;
+          await changeAsync("branch to switch to");
+        }
+      };
+      return Promise.resolve();
+    };
+
+    const failure = await runOnAsync(write);
+
+    assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, await gitAsync("symbolic-ref", "--short", "HEAD")], [FailureCode.Stale, "main"]);
+  });
+
+  test.each([["pull", "fetch address"], ["push", "fetch address"], ["push", "push address"]] as const)(
+    "starts no %s when the %s was another one only while it was read for the command", async (name, change) => {
+      const action = await prepareAsync(name);
+      const hooks = new HooksReader(runner, AppDatabases.none);
+      const [prepared] = await action(await statuses.readAsync(folders));
+      const write = name === "push" ? new PushWriter(runner, hooks, new SessionBranches()) : prepared;
+      const before = await stateAsync();
+      const started: string[] = [];
+      onGit = command => Promise.resolve(started.push(command));
+      const last = change === "push address" ? "--push" : "get-url";
+      snapshots.onPrepared = () => {
+        let undo: Step | null = null;
+        runner.onAsked = async run => {
+          if (Object.isNull(undo) && run.arguments.some(t => ["get-url", "--get-regexp"].includes(t)))
+            undo = await changeAsync(change);
+        };
+        runner.onAnswered = async run => {
+          if (!Object.isNull(undo) && run.arguments.includes("get-url") && run.arguments.includes(last)) {
+            runner.onAsked = null;
+            runner.onAnswered = null;
+            await undo();
+          }
+        };
+        return Promise.resolve();
+      };
+
+      const failure = await runOnAsync(write, t => GitSeenRepository.withRemoteOf(t));
+
+      assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, started, await stateAsync()], [FailureCode.Stale, [], before]);
+    });
+
+  test.each(["pull", "push", "force push"].flatMap(t => [[t, "fails"], [t, "is cut"]] as const))(
+    "starts no %s when git's answer on where the command would go %s", async (name, outcome) => {
+      const action = await prepareAsync(name);
+      const [write, seen] = await action(await statuses.readAsync(folders));
+      const before = await stateAsync();
+      runner.answer = run => run.arguments.includes("get-url") && Object.keys(run.variables).length > 0
+        ? new ProgramResult(new ProcessExit(outcome === "fails" ? 1 : 0, null), Buffer.alloc(0), Buffer.from("no answer\n"), outcome === "is cut") : null;
+
+      const failure = await runOnAsync(write, () => seen);
+
+      assert.ok(failure instanceof GitFailedException);
+      assert.deepEqual(await stateAsync(), before);
+    });
 });

@@ -196,14 +196,14 @@ describe("ProgramRunner", () => {
     ]);
   });
 
-  test("a write runs what comes last before it once it has its turn, and starts nothing when that fails", async () => {
+  test("a write makes its own last comparison once it has its turn, and starts nothing when that fails", async () => {
     const order: string[] = [];
     await repository.writeAsync("a.txt", "changed\n");
     await repository.writeAsync("b.txt", "b\n");
-    const first = runner.runAsync(write(new GitArguments(["add"]).withPaths(["a.txt"])).after(async () => {
+    const first = runner.runAsync(write(new GitArguments(["add"]).withPaths(["a.txt"])).comparing(async () => {
       order.push((await repository.readIndexAsync()).join());
     }));
-    const second = runner.runAsync(write(new GitArguments(["add"]).withPaths(["b.txt"])).after(async () => {
+    const second = runner.runAsync(write(new GitArguments(["add"]).withPaths(["b.txt"])).comparing(async () => {
       order.push((await repository.readIndexAsync()).join());
       throw new Error("It changed.");
     }));

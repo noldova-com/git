@@ -43,6 +43,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { PullWriter } from "../../src/services/pull.writer.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -58,7 +59,7 @@ class ThrowingRunner extends ProgramRunner {
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
     if (run.arguments[0] === "pull") {
-      await run.before?.();
+      await WriteGuard.requireAsync(run.compare);
       this.onStarted();
       throw this.error;
     }

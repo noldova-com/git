@@ -22,6 +22,7 @@ import { PushNoRemoteException } from "../exceptions/push-no-remote.exception.ts
 import { PushRemoteAheadException } from "../exceptions/push-remote-ahead.exception.ts";
 import { PushRejectedException } from "../exceptions/push-rejected.exception.ts";
 import { PushUpstreamMismatchException } from "../exceptions/push-upstream-mismatch.exception.ts";
+import { RepositoryMovedException } from "../exceptions/repository-moved.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { UpstreamNotSetException } from "../exceptions/upstream-not-set.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -45,7 +46,6 @@ import type { SessionBranches } from "./session-branches.ts";
 
 export class PushWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.None;
-  public readonly looksLast: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.configOutputBytes, Resources.gitReadMilliseconds);
   private static readonly ONCE: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
@@ -119,13 +119,13 @@ export class PushWriter implements IGitWrite {
       isAlways ? PushWriter.ALWAYS : PushWriter.ONCE);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const { branch, head, remote } = PushWriter.targetOf(status);
     const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);
-    const bound = await new RemoteBinding(this.runner).pushAsync(folders.top, remote.name, this.destination, signal);
+    const bound = await new RemoteBinding(this.runner).pushAsync(folders.top, remote, this.destination, signal);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal)
-      .withVariables(bound).after(look));
+      .withVariables(bound));
     if (result.exit.code !== 0)
       throw PushWriter.failureOf(result);
     if (!Object.isNull(status.upstream))
@@ -152,7 +152,10 @@ export class PushWriter implements IGitWrite {
 
   private async configureAsync(folders: RepositoryFolders, key: string, value: string, signal?: AbortSignal): Promise<void> {
     const gitArguments = new GitArguments([...Resources.setConfigArguments, key, value]);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal));
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal))
+      .catch((error: unknown) => {
+        throw error instanceof RepositoryMovedException ? new UpstreamNotSetException({ text: error.message, source: UntrustedSource.Repository }) : error;
+      });
     if (result.exit.code !== 0)
       throw new UpstreamNotSetException(PushWriter.untrusted(result.errors));
   }

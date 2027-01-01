@@ -42,6 +42,7 @@ import { WorktreeRoom } from "./worktree-room.ts";
 
 export class DiscardWriter implements IGitWrite {
   public readonly method: string = GitNames.discardMethod;
+  public readonly comparesPaths: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreWorktreeArguments);
   private static readonly CLEAN: GitArguments = new GitArguments(Resources.cleanArguments);

@@ -29,6 +29,7 @@ import { Resources } from "../resources.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
 import type { StatusReader } from "./status.reader.ts";
+import { WriteGuard } from "./write-guard.ts";
 import { WriteQueue } from "./write-queue.ts";
 import type { WriteWork } from "./write-work.ts";
 
@@ -73,20 +74,16 @@ export class WriteRunner {
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
         await write.prepareAsync?.(folders, status, stoppable);
         let isSending = false;
-        const look = async (): Promise<void> => {
-          if (write.looksLast === true)
+        const requireSeenAsync = async (): Promise<void> => {
+          if (write.comparesPaths !== true && (!Object.isNull(seen) || WriteRunner.isBasedOnStatus(write, folders)))
             await readAsync();
-          await requireBound();
-          if (isSending)
-            return;
-          isSending = true;
-          call?.markSending();
-          this.onWriting(folders.top);
         };
-        if (write.looksLast !== true)
-          await look();
         try {
-          await write.runAsync(folders, status, stoppable, look);
+          await WriteGuard.runAsync(requireSeenAsync, requireBound, () => {
+            isSending = true;
+            call?.markSending();
+            this.onWriting(folders.top);
+          }, () => write.runAsync(folders, status, stoppable));
           await this.recordAsync(folders, write, before, (after, entry) => recorded?.(after, status, entry));
         } catch (error) {
           if (!isSending)
@@ -161,11 +158,15 @@ export class WriteRunner {
     const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (!Object.isNull(seen))
       WriteRunner.requireSeen(status, seen);
-    else if (status.fingerprint !== basedOn && (write.isBasedOnStatus?.(folders) ?? true))
+    else if (status.fingerprint !== basedOn && WriteRunner.isBasedOnStatus(write, folders))
       throw new StatusMovedException();
     write.refuse(status);
 
     return status;
+  }
+
+  private static isBasedOnStatus(write: IGitWrite, folders: RepositoryFolders): boolean {
+    return write.isBasedOnStatus?.(folders) ?? true;
   }
 
   // Each part the person saw is compared, also one that can't be read anymore. Where a push goes is the push's own to compare, since a status doesn't read it.

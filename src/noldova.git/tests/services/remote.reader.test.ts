@@ -134,6 +134,26 @@ describe("RemoteReader", () => {
     assert.deepEqual(partsOf(await scripted.readNamedAsync(repository.folder, "origin")), configured);
   });
 
+  test("reads the addresses a fetch and a push go to with the mark the status has of them, none for a name no remote has, and fails when git doesn't answer", async () => {
+    assert.equal(await reader.readAddressesAsync(repository.folder, "origin"), null);
+    await configureAsync('[remote "origin"]', "\turl = https://host/a/one");
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    const addressesOfAsync = async (): Promise<readonly unknown[]> => {
+      const addresses = await reader.readAddressesAsync(repository.folder, "origin");
+      return [addresses?.fetches.toString("utf8"), addresses?.pushes.toString("utf8"), addresses?.location === (await reader.readAsync(repository.folder, "main"))?.location];
+    };
+    const same = await addressesOfAsync();
+    await configureAsync('[remote "origin"]', "\tpushurl = https://host/a/two");
+
+    assert.deepEqual([same, await addressesOfAsync(), await reader.readAddressesAsync(repository.folder, "fork")],
+      [["https://host/a/one\n", "https://host/a/one\n", true], ["https://host/a/one\n", "https://host/a/two\n", true], null]);
+    scripted.failing = "get-url";
+    await assert.rejects(new RemoteReader(scripted).readAddressesAsync(repository.folder, "origin"), { name: "GitFailedException", code: FailureCode.Unavailable });
+    scripted.failing = null;
+    scripted.truncating = "get-url";
+    await assert.rejects(new RemoteReader(scripted).readAddressesAsync(repository.folder, "origin"), { name: "GitFailedException", code: FailureCode.Unavailable });
+  });
+
   test("names no remote when no remote is set, and fails with git's output when the configuration was cut or git config failed otherwise", async () => {
     await repository.runGitAsync(["remote", "add", "origin", "https://host/a/b"]);
     const runner = new ScriptedRunnerFixture(supervisor.context);

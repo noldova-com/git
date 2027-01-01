@@ -1207,6 +1207,10 @@ export class Resources {
     return `${folder} can't be read: your account doesn't have permission to open it.`;
   }
 
+  public static formatRepositoryMovedMeanwhile(folder: string): string {
+    return `${folder} isn't in the repository this started in any more, so it stopped before it was finished.`;
+  }
+
   public static formatRepositoryMoved(folder: string): string {
     return `${folder} isn't in the repository the file was opened in any more, so nothing was read or written.`;
   }

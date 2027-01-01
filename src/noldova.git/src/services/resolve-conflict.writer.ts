@@ -36,6 +36,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 import { StatusMarks } from "./status-marks.ts";
 import { WorktreeFile } from "./worktree-file.ts";
 import { WorktreeRoom } from "./worktree-room.ts";
+import { WriteGuard } from "./write-guard.ts";
 
 export class ResolveConflictWriter implements IGitWrite {
   public readonly method: string = GitNames.resolveConflictMethod;
@@ -92,13 +93,16 @@ export class ResolveConflictWriter implements IGitWrite {
       ResolveConflictWriter.OPTIONS);
   }
 
-  // The last thing before the first write is a look at the file, which must be as the status listed it: nothing is waited for between that look and a text's write.
+  // The last thing before the first write is a look at the file, which must be as the status listed it: nothing is waited for between that look and a text's write,
+  // and git's own first run is compared with the status again.
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const marks = StatusMarks.of(status);
     const target = this.resolution === ConflictResolution.Text ? await WorktreeFile.textTargetAsync(folders, this.databases, this.file) : null;
     for (const [file, blocker] of await new WorktreeRoom(folders.top, []).blockedAsync([new GitPath(this.file, undefined)]))
       throw new NoRoomException(file.text, blocker);
     const versions = await new IndexVersionsReader(this.runner).readAsync(folders.top, [this.file], signal);
+    if (!Object.isNull(target))
+      await WriteGuard.requireAsync();
     if (marks.hasOtherVersion(this.file, versions.get(this.file)) || marks.hasChangedNow(folders.top, this.file))
       throw new StatusMovedException();
     if (!Object.isNull(target))
