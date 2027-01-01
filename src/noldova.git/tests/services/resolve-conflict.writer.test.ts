@@ -245,7 +245,7 @@ describe("ResolveConflictWriter", () => {
       details: [
         { label: "Files", kind: PermissionDetailKind.Code, value: "a.txt", isBare: true },
         { label: "Whole file", kind: PermissionDetailKind.Text, value: "This takes the whole file from one side and drops every change from the other, not only the conflicting lines." },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" }
       ],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]
@@ -254,7 +254,7 @@ describe("ResolveConflictWriter", () => {
     const asked = await writer("c.txt", ConflictResolution.Text, "both\n").requestAsync(folders, status, call);
     assert.deepEqual([asked?.title, asked?.details], ["Resolve c.txt with the resolved text", [
       { label: "Files", kind: PermissionDetailKind.Code, value: "c.txt", isBare: true },
-      { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" },
+      { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" },
       { label: "Filters that will run", kind: PermissionDetailKind.Text, value: "crypt" }
     ]]);
     assert.equal((await writer("b.txt", ConflictResolution.Delete).requestAsync(folders, status, call))?.title, "Resolve b.txt with deleting it");

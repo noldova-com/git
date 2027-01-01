@@ -97,7 +97,7 @@ describe("BranchSwitchWriter", () => {
     const hook = path.join(repository.gitFolder, "hooks", "post-index-change");
     await symlink(hook, hook, "junction");
     const { folders, status } = await readAsync();
-    const hooksDetail = { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" };
+    const hooksDetail = { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "Unknown: the hooks couldn't be read, so any of them may run" };
 
     const switching = new BranchSwitchWriter(runner, new CheckoutRisksReader(hooks, new FilterOptionsReader(runner)), "next");
     assert.deepEqual((await switching.requestAsync(folders, status, call))?.details[1], hooksDetail);
@@ -209,7 +209,7 @@ describe("BranchSwitchWriter", () => {
       title: "Switch from main to next",
       details: [
         { label: "Changes", kind: PermissionDetailKind.Text, value: "There are no unstaged changes.", isBare: true },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "None" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "None" }
       ],
       risk: ToolRisk.Medium,
       options: always,

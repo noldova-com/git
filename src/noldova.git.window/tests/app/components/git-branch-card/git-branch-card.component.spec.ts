@@ -112,7 +112,7 @@ describe("GitBranchCardComponent", () => {
     await view.fixture.whenStable();
 
     expect([before, loaded]).toEqual([
-      "Fetches and fast-forwards only, running the repository's hooks", "Fetches and fast-forwards only. Hooks that will run: post-merge, reference-transaction"
+      "Fetches and fast-forwards only", "Fetches and fast-forwards only. Hooks that may run: post-merge, reference-transaction"
     ]);
     expect(view.requested("git.pullHooks")).toEqual([{ folder: GitFixtures.folder }]);
   });

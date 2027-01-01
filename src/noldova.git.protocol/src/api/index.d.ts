@@ -115,7 +115,7 @@ export declare const GitCode: {
   readonly UnsafeRepository: "UnsafeRepository";
 
   /**
-   * Another process holds the repository's `index.lock`, which the module never deletes.
+   * Git found an `index.lock` in the repository; the module never deletes it.
    */
   readonly IndexLocked: "IndexLocked";
 
@@ -1414,7 +1414,7 @@ export declare class GitBranchTrack {
 }
 
 /**
- * The repository's own hooks that a write will run, so a view can name them before the person clicks.
+ * The repository's own hooks that were found for a write, so a view can name them before the person clicks. One of them may still not run, as when git stops before it.
  * @example
  * ```ts
  * import type { GitHooks } from "@noldova/git.protocol";
@@ -1425,7 +1425,7 @@ export declare class GitBranchTrack {
  */
 export declare class GitHooks {
   /**
-   * The hooks' names, such as `post-merge`, in the order the write runs them; empty when none is installed; untrusted.
+   * The hooks' names, such as `post-merge`, in no promised order; empty when none was found; untrusted.
    */
   public readonly hooks: readonly string[];
 
@@ -5676,7 +5676,7 @@ export declare class GitNames {
   public static readonly forcePushMethod: string;
 
   /**
-   * `git.pullHooks`: reads the repository's hooks that a `git.pull` runs as {@link GitHooks}, with {@link GitFolderParams}.
+   * `git.pullHooks`: reads the repository's hooks that a `git.pull` may run as {@link GitHooks}, with {@link GitFolderParams}.
    */
   public static readonly pullHooksMethod: string;
 

@@ -157,7 +157,7 @@ describe("CommitWriter", () => {
     assert.deepEqual([await parentsAsync(), (await readAsync()).status.operation], [`${ours} ${theirs}`, null]);
   });
 
-  test("asks an agent's commit at medium risk with the message, the staged files, the author and the hooks that will run", async () => {
+  test("asks an agent's commit at medium risk with the message, the staged files, the author and the hooks that may run", async () => {
     await repository.runGitAsync(["mv", "a.txt", "c.txt"]);
     await repository.writeAsync("b.txt", "new\n");
     await repository.writeAsync("d.txt", "not staged\n");
@@ -176,7 +176,7 @@ describe("CommitWriter", () => {
         { label: "Message", kind: PermissionDetailKind.AgentText, value: "Add b\n\n# kept as written", isBare: true },
         { label: "Files", kind: PermissionDetailKind.Code, value: "A b.txt\nR a.txt → c.txt", isBare: true },
         { label: "Author", kind: PermissionDetailKind.Text, value: "Noldova Test <test@example.invalid> (from your Git settings)" },
-        { label: "Hooks that will run", kind: PermissionDetailKind.Text, value: "pre-commit, commit-msg" }
+        { label: "Hooks that may run", kind: PermissionDetailKind.Text, value: "pre-commit, commit-msg" }
       ],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny],
