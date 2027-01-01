@@ -15,10 +15,12 @@ export class GitDiffPage {
   public readonly target: Signal<GitDiffTarget>;
   public readonly active: Signal<boolean>;
   public readonly picture: () => GitDiffPicture | null;
+  public readonly canCloseAsync: () => Promise<boolean>;
 
-  public constructor(target: Signal<GitDiffTarget>, active: Signal<boolean>, picture: () => GitDiffPicture | null) {
+  public constructor(target: Signal<GitDiffTarget>, active: Signal<boolean>, picture: () => GitDiffPicture | null, canCloseAsync: () => Promise<boolean>) {
     this.target = target;
     this.active = active;
     this.picture = picture;
+    this.canCloseAsync = canCloseAsync;
   }
 }

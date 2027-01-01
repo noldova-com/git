@@ -23,6 +23,7 @@ import { GitCloneFolders } from "./git-clone-folders.ts";
 import { GitCommandLogs } from "./git-command-logs.ts";
 import { GitCommitDetails } from "./git-commit-details.ts";
 import { GitConflictDetails } from "./git-conflict-details.ts";
+import { GitDiffPages } from "./git-diff-pages.ts";
 import { GitGravatars } from "./git-gravatars.ts";
 import { GitHostAccounts } from "./git-host-accounts.ts";
 import { GitLastWriteUndo } from "./git-last-write-undo.ts";
@@ -97,6 +98,7 @@ export class GitWindowPart implements IWindowPart {
       () => import("../components/git-conflicts/git-conflicts.component.ts").then(t => t.GitConflictsComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.diffDocumentName,
       () => import("../components/git-diff-document/git-diff-document.component.ts").then(t => t.GitDiffDocumentComponent), ContentPadding.None));
+    context.registerCloseCheck(Resources.diffDocumentName, GitDiffPages.canCloseAsync);
     if (takesHistory) {
       context.registerDocument(new DocumentContribution(Resources.rebaseDocumentName,
         () => import("../components/git-rebase/git-rebase.component.ts").then(t => t.GitRebaseComponent), ContentPadding.None));

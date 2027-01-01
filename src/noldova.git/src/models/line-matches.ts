@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 
 export class LineMatches {
-  public static of(old: readonly string[], lines: readonly string[]): ReadonlySet<number> {
+  public static of(old: readonly string[], lines: readonly string[]): ReadonlyMap<number, number> {
     let start = 0;
     while (start < old.length && start < lines.length && old[start] === lines[start])
       start++;
@@ -19,14 +21,14 @@ export class LineMatches {
     const oldMiddle = old.slice(start, old.length - end);
     const middle = lines.slice(start, lines.length - end);
     const kept = LineMatches.diff(oldMiddle, middle) ?? LineMatches.byContent(oldMiddle, middle);
-    return new Set<number>([
-      ...Array.from({ length: start }, (_, i) => i),
-      ...[...kept].map(t => t + start),
-      ...Array.from({ length: end }, (_, i) => lines.length - end + i)
+    return new Map<number, number>([
+      ...Array.from({ length: start }, (_, i) => [i, i] as const),
+      ...[...kept].map(([to, from]) => [to + start, from + start] as const),
+      ...Array.from({ length: end }, (_, i) => [lines.length - end + i, old.length - end + i] as const)
     ]);
   }
 
-  private static diff(old: readonly string[], lines: readonly string[]): ReadonlySet<number> | null {
+  private static diff(old: readonly string[], lines: readonly string[]): ReadonlyMap<number, number> | null {
     const offset = Resources.lineDiffEdits + 1;
     const ends: number[] = new Array<number>(2 * offset + 1).fill(0);
     const trace: (readonly number[])[] = [];
@@ -47,17 +49,18 @@ export class LineMatches {
     return null;
   }
 
-  private static byContent(old: readonly string[], lines: readonly string[]): ReadonlySet<number> {
-    const left = new Map<string, number>();
-    for (const line of old)
-      left.set(line, (left.get(line) ?? 0) + 1);
-    const kept = new Set<number>();
+  private static byContent(old: readonly string[], lines: readonly string[]): ReadonlyMap<number, number> {
+    const left = new Map<string, number[]>();
+    for (const [i, line] of [...old.entries()].reverse()) {
+      const positions = left.get(line) ?? [];
+      positions.push(i);
+      left.set(line, positions);
+    }
+    const kept = new Map<number, number>();
     for (const [i, line] of lines.entries()) {
-      const count = left.get(line) ?? 0;
-      if (count > 0) {
-        left.set(line, count - 1);
-        kept.add(i);
-      }
+      const position = left.get(line)?.pop();
+      if (!Object.isUndefined(position))
+        kept.set(i, position);
     }
     return kept;
   }
@@ -70,8 +73,8 @@ export class LineMatches {
     return diagonal === -edits || (diagonal !== edits && Number(ends[offset + diagonal - 1]) < Number(ends[offset + diagonal + 1]));
   }
 
-  private static matched(trace: readonly (readonly number[])[], offset: number, endX: number, endY: number): ReadonlySet<number> {
-    const kept = new Set<number>();
+  private static matched(trace: readonly (readonly number[])[], offset: number, endX: number, endY: number): ReadonlyMap<number, number> {
+    const kept = new Map<number, number>();
     let x = endX;
     let y = endY;
     for (const [edits, ends] of [...trace.entries()].reverse()) {
@@ -82,7 +85,7 @@ export class LineMatches {
       while (x > previousX && y > previousY) {
         x--;
         y--;
-        kept.add(y);
+        kept.set(y, x);
       }
       x = previousX;
       y = previousY;
