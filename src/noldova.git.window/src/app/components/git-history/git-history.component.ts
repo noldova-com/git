@@ -401,7 +401,7 @@ export class GitHistoryComponent {
     if (Object.isNull(asked))
       return;
     if (asked.status.entries.length > 0) {
-      void this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target)).catch((error: unknown) => this.report(error));
+      this.fail(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target));
       return;
     }
     void asked.askAsync(() => this.confirmSwitchMergeAsync(drop), confirmed => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
@@ -422,9 +422,12 @@ export class GitHistoryComponent {
     const asked: GitWriteTarget = shown.renewed(newest);
     if (asked === newest)
       return asked;
-    if (!Object.isNull(newest))
-      void this.notices.failAsync(action, Resources.dropMovedMessage).catch((error: unknown) => this.report(error));
+    this.fail(action, Resources.dropMovedMessage);
     return null;
+  }
+
+  private fail(action: string, message: string): void {
+    void this.notices.failAsync(action, message).catch((error: unknown) => this.report(error));
   }
 
   private confirmSwitchMergeAsync(drop: GitBranchDrop): Promise<true | null> {
