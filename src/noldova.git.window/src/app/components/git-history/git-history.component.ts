@@ -652,7 +652,7 @@ export class GitHistoryComponent {
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        await this.notices.failAsync(action, GitHistoryComponent.isMoved(error) ? moved ?? GitViewStateService.messageOf(error) : GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
+        await this.notices.failAsync(action, (GitHistoryComponent.isMoved(error) ? moved : null) ?? GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
     }
     finally {
       this.busy.set(false);
