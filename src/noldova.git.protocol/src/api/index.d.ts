@@ -3064,7 +3064,8 @@ export declare class GitPathsParams {
 
   /**
    * The one path's file as its diff showed it, or `null` for no check: the call fails as `Stale` when the file, its working tree's side to stage or its staged side
-   * to unstage, isn't that any more. Its JSON form leaves the field out when `null`.
+   * to unstage, isn't that any more. It takes `pathBytes` with an empty text, since a diff shows the file whose path is exactly that text. Its JSON form leaves the
+   * field out when `null`.
    */
   public readonly shown: GitShownFile | null;
 
@@ -3081,7 +3082,8 @@ export declare class GitPathsParams {
    * @param shown The one path's file as its diff showed it, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
    * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, the fingerprint is empty, the progress id is empty or not one line,
-   * there isn't one text of bytes for each path or one isn't base64, the repository is empty, or `shown` comes with another number of paths than one.
+   * there isn't one text of bytes for each path or one isn't base64, the repository is empty, or `shown` comes with another number of paths than one or
+   * without `pathBytes` of one empty text.
    * @example
    * ```ts
    * import { GitPathsParams } from "@noldova/git.protocol";
@@ -6703,6 +6705,12 @@ export declare class GitFileTexts {
   public readonly repository: string | null;
 
   /**
+   * Whether the index has no entry for the path, so a staged change deletes the file, which an empty `modified` alone doesn't tell from an empty file; always
+   * `false` for an unstaged change. Its JSON form leaves the field out when false.
+   */
+  public readonly stagedMissing: boolean;
+
+  /**
    * Creates the texts.
    * @param path The path; relative.
    * @param original The original text.
@@ -6713,6 +6721,7 @@ export declare class GitFileTexts {
    * @param lineEnds How line endings changed, or `null`, the default.
    * @param byteOrderMark Whether the change added the byte order mark, true, or removed it, false, or `null`, the default.
    * @param repository The repository the texts were read in, or `null`, the default.
+   * @param stagedMissing Whether the index has no entry for the path, false by default.
    * @throws {ProtocolFieldException} When the path isn't relative, the repository is empty, or a binary path has a text that isn't empty.
    * @example
    * ```ts
@@ -6721,7 +6730,7 @@ export declare class GitFileTexts {
    * ```
    */
   public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader, lineEnds?: LineEndChange | null,
-    byteOrderMark?: boolean | null, repository?: string | null);
+    byteOrderMark?: boolean | null, repository?: string | null, stagedMissing?: boolean);
 
   /**
    * Reads the texts from their JSON form.
@@ -7500,14 +7509,15 @@ export declare class GitShownFile {
   public readonly text: string | null;
 
   /**
-   * Whether the working tree's file was gone.
+   * Whether the changed side didn't exist: the working tree's file to stage, as {@link GitFileTexts.missing} says, or the index's entry to unstage, as
+   * {@link GitFileTexts.stagedMissing} does. An empty file isn't missing.
    */
   public readonly missing: boolean;
 
   /**
    * Creates the shown file.
    * @param text The changed side's text, or `null` for a file shown as binary.
-   * @param missing Whether the working tree's file was gone.
+   * @param missing Whether the changed side didn't exist.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @throws {ProtocolFieldException} When a missing file has a text that isn't empty.
    */

@@ -242,7 +242,7 @@ describe("WriteRunner", () => {
   test("runs a write bound to a repository while it is that one, and refuses it right before it runs once the repository is gone or another is in its place", async () => {
     const [bound, gone, replaced] = [new RecordingWrite(), new RecordingWrite(), new RecordingWrite()];
     const identity = await RepositoryIdentity.ofAsync(folders);
-    const runAsync = async (write: RecordingWrite): Promise<void> => await writes.runAsync(folders, await calls.basedOnAsync(), write, null, undefined, undefined, identity);
+    const runAsync = async (write: RecordingWrite): Promise<void> => await writes.runAsync(folders, await calls.basedOnAsync(), write, null, undefined, undefined, () => RepositoryIdentity.requireAsync(folders, identity));
     const away = path.join(repository.root, "away");
     gone.onPrepare = () => rename(folders.gitFolder, away);
     replaced.onPrepare = async () => {

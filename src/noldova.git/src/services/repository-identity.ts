@@ -21,7 +21,7 @@ import { FilePresence } from "./file-presence.ts";
 export class RepositoryIdentity {
   public static async ofAsync(folders: RepositoryFolders): Promise<string> {
     try {
-      const entries = await Promise.all([folders.top, folders.gitFolder].map(async t => {
+      const entries = await Promise.all([folders.top, folders.gitFolder, folders.commonGitFolder].map(async t => {
         const { dev, ino } = await stat(t, { bigint: true });
         return [t, String(dev), String(ino)];
       }));

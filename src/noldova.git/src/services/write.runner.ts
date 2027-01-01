@@ -28,7 +28,6 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { Journal } from "./journal.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
-import { RepositoryIdentity } from "./repository-identity.ts";
 import type { StatusReader } from "./status.reader.ts";
 import { WriteQueue } from "./write-queue.ts";
 import type { WriteWork } from "./write-work.ts";
@@ -60,7 +59,7 @@ export class WriteRunner {
   }
 
   public async runAsync(folders: RepositoryFolders, basedOn: string, write: IGitWrite, call: IWriteCall | null, signal?: AbortSignal,
-    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, repository: string | null = null): Promise<void> {
+    recorded?: (after: RefSnapshot, status: GitStatus, entry: GitJournalEntry) => void, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const asked = Object.isNull(call) ? null : { call, request: await this.askAsync(folders, basedOn, write, call, signal) };
     try {
       await this.queue.runAsync(folders.commonGitFolder, () => this.work.runAsync(write.method, folders.top, signal, async stoppable => {
@@ -71,11 +70,11 @@ export class WriteRunner {
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
         await write.prepareAsync?.(folders, status, stoppable);
-        await RepositoryIdentity.requireAsync(folders, repository);
+        await look();
         call?.markSending();
         this.onWriting(folders.top);
         try {
-          await write.runAsync(folders, status, stoppable);
+          await write.runAsync(folders, status, stoppable, look);
           await this.recordAsync(folders, write, before, (after, entry) => recorded?.(after, status, entry));
         } catch (error) {
           if (error instanceof UndoSettingsKeptException || write.hasWritten === true)

@@ -34,5 +34,9 @@ export interface IGitWrite {
   /** What the write reads last, in its turn and before it counts as sent, so a refusal here tells an agent's tool that nothing ran. */
   prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 
-  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
+  /**
+   * Writes. `look` looks up once more which repository the folder is in and fails when it isn't the one the caller named; a write that waits for anything of its own
+   * calls it again right before it changes the repository or a file.
+   */
+  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look?: () => Promise<void>): Promise<void>;
 }

@@ -21,7 +21,7 @@ import { ClientClosure, MethodFailureException, NotificationHandle, RequestConte
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
   DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
-  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
+  GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitShownFile, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
 
@@ -1397,6 +1397,64 @@ describe("RuntimePart", () => {
       await shownAsync(GitNames.stageMethod, "image.bin", null);
 
       assert.deepEqual([refused, staged, kept, unstaged, folders, await stagedAsync()], ["", "M\ta.txt\n", "M\ta.txt\n", "", "", "A\timage.bin\n"]);
+    });
+
+    it("stages and unstages an empty file and a deletion only as the one of them its diff showed, and a second mark at a text's start only while it is there", async () => {
+      const shownAsync = async (method: string, file: string, shown: GitFileTexts): Promise<JsonValue> => await writeAsync(method, {
+        folder: repository.folder, paths: [file], pathBytes: [""], basedOn: await basedOnAsync(), repository: shown.repository,
+        shown: new GitShownFile(shown.modified, method === GitNames.unstageMethod ? shown.stagedMissing : shown.missing).toJson()
+      });
+      const readAsync = async (file: string, staged: boolean): Promise<GitFileTexts> =>
+        GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, { folder: repository.folder, path: file, staged }));
+      const stale = failure(DesktopCode.Conflict, FailureCode.Stale);
+      const staged = async (): Promise<string> => await repository.runGitAsync(["diff", "--cached", "--name-status"]);
+      const removeAsync = async (): Promise<unknown> => await repository.runGitAsync(["rm", "--quiet", "--cached", "--force", "a.txt"]);
+      const emptyAsync = async (): Promise<unknown> => {
+        await repository.writeAsync("a.txt", "");
+        return await repository.runGitAsync(["add", "a.txt"]);
+      };
+
+      await removeAsync();
+      const deleted = await readAsync("a.txt", true);
+      await emptyAsync();
+      const empty = await readAsync("a.txt", true);
+      await assert.rejects(shownAsync(GitNames.unstageMethod, "a.txt", deleted), stale);
+      const keptEmpty = await staged();
+      await removeAsync();
+      await assert.rejects(shownAsync(GitNames.unstageMethod, "a.txt", empty), stale);
+      const keptDeleted = await staged();
+      await shownAsync(GitNames.unstageMethod, "a.txt", deleted);
+      const unstagedDeletion = await staged();
+      await emptyAsync();
+      await shownAsync(GitNames.unstageMethod, "a.txt", empty);
+      assert.deepEqual([keptEmpty, keptDeleted, unstagedDeletion, await staged()], ["M\ta.txt\n", "D\ta.txt\n", "", ""]);
+
+      await repository.writeAsync("m.txt", "\ufeff\ufefftext\n");
+      const marked = await readAsync("m.txt", false);
+      await repository.writeAsync("m.txt", "\ufefftext\n");
+      await assert.rejects(shownAsync(GitNames.stageMethod, "m.txt", marked), stale);
+      await repository.writeAsync("m.txt", "\ufeff\ufefftext\n");
+      await shownAsync(GitNames.stageMethod, "m.txt", marked);
+      const stagedMark = await readAsync("m.txt", true);
+      await repository.writeAsync("m.txt", "\ufefftext\n");
+      await repository.runGitAsync(["add", "m.txt"]);
+      await assert.rejects(shownAsync(GitNames.unstageMethod, "m.txt", stagedMark), stale);
+      await repository.writeAsync("m.txt", "\ufeff\ufefftext\n");
+      await repository.runGitAsync(["add", "m.txt"]);
+      const beforeMark = await staged();
+      await shownAsync(GitNames.unstageMethod, "m.txt", stagedMark);
+
+      assert.deepEqual([beforeMark, await staged()], ["A\tm.txt\n", ""]);
+    });
+
+    it("refuses a whole file as its diff showed it without its exact path, also once a folder took its name", async () => {
+      await repository.writeAsync("new.txt/inner.txt", "other\n");
+      const params = { folder: repository.folder, paths: ["new.txt"], basedOn: await basedOnAsync() };
+
+      for (const method of [GitNames.stageMethod, GitNames.unstageMethod])
+        await assert.rejects(writeAsync(method, { ...params, shown: { missing: false } }), failure(DesktopCode.InvalidParams, FailureCode.Refused));
+
+      assert.equal(await repository.runGitAsync(["diff", "--cached", "--name-status"]), "");
     });
 
     it("unstages a renamed file whole as its diff showed it", async () => {

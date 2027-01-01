@@ -49,7 +49,7 @@ export class ChangeWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const originalPath = this.staged ? StatusPaths.originalOf(status, this.change.path) : null;
     const { rows } = await this.patcher.readAsync(folders.top, this.staged, signal, originalPath);
     const [before, after] = [ChangeWriter.sideOf(rows, Resources.removedMark), ChangeWriter.sideOf(rows, Resources.addedMark)];
@@ -64,7 +64,7 @@ export class ChangeWriter implements IGitWrite {
     if (Object.isNull(written) || written === FileText.withoutBom(index))
       throw new LinesRefusedException(Resources.changeNotFound);
     const hunk = TextHunk.of(index, FileText.hasBom(index) ? `${Resources.byteOrderMark}${written}` : written, Resources.utf8Encoding);
-    await this.patcher.applyAsync(folders, hunk, signal);
+    await this.patcher.applyAsync(folders, hunk, signal, look);
   }
 
   // The texts git compares aren't the ones the person saw: either the file has changed since, or it still shows them and a filter gives git other lines.

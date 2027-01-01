@@ -46,6 +46,8 @@ export class GitPathsParams {
       FieldCheck.requireText(repository, Resources.repositoryField, reader);
     if (!Object.isNull(shown) && paths.length !== 1)
       FieldCheck.fail(Resources.pathsField, Resources.onePathExpected, reader);
+    if (!Object.isNull(shown) && pathBytes?.[0] !== "")
+      FieldCheck.fail(Resources.pathBytesField, Resources.shownPathExpected, reader);
 
     this.folder = folder;
     this.paths = paths;

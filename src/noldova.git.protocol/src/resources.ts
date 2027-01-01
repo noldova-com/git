@@ -96,6 +96,7 @@ export class Resources {
   public static readonly textField: string = "text";
   public static readonly shownField: string = "shown";
   public static readonly onePathExpected: string = "one path, and no all";
+  public static readonly shownPathExpected: string = "one empty text, which names the file shown by its exact path";
   public static readonly noMissingTextExpected: string = "no text for a missing file";
   public static readonly oldStartField: string = "oldStart";
   public static readonly oldCountField: string = "oldCount";
@@ -111,6 +112,7 @@ export class Resources {
   public static readonly newModeField: string = "newMode";
   public static readonly binaryField: string = "binary";
   public static readonly missingField: string = "missing";
+  public static readonly stagedMissingField: string = "stagedMissing";
   public static readonly hunksField: string = "hunks";
   public static readonly filesField: string = "files";
   public static readonly totalBytesField: string = "totalBytes";

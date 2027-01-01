@@ -583,24 +583,36 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
     expect(screen.requested("git.stage")).toEqual([expect.objectContaining({ shown })]);
   });
 
-  it("names a file that isn't UTF-8 by its bytes, and by its text alone when two files are shown as it", async () => {
-    const entryOf = (bytes: string): StatusEntry => new StatusEntry("src/a.ts", bytes, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
-    const entries: StatusEntry[] = [entryOf("c3JjL2H/LnRz")];
-    const screen: GitDiffScreen = GitDiffScreen.render({
-      "git.fileTexts": changed.toJson(), "git.status": () => GitFixtures.status(entries).toJson(),
-      "git.stage": () => {
-        entries.push(entryOf("c3JjL2H+LnRz"));
-        return null;
-      }
-    });
+  it("unstages a deletion as one and an empty file as one", async () => {
+    for (const isGone of [true, false]) {
+      const texts: GitFileTexts = new GitFileTexts("src/a.ts", "one\n", "", false, false, undefined, null, null, null, isGone);
+      const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": texts.toJson(), "git.unstage": null }, true);
+      await Wait.until(() => !Object.isNull(screen.state.status()) && !screen.find<HTMLButtonElement>(".stage-file").disabled);
+      screen.find(".stage-file").click();
+      await Wait.until(() => screen.requested("git.unstage").length === 1);
+
+      expect(screen.requested("git.unstage")).toEqual([expect.objectContaining({ shown: { text: "", missing: isGone } })]);
+    }
+  });
+
+  it.each([["git.stage", false], ["git.unstage", true]] as const)("sends no %s for a name that isn't UTF-8, which the diff can't read, and says why, but names the exact file beside one shown the same", async (method, staged) => {
+    const entryOf = (bytes: string | undefined): StatusEntry => new StatusEntry("src/a.ts", bytes, null, undefined, staged ? FileState.Modified : FileState.Unmodified,
+      staged ? FileState.Unmodified : FileState.Modified, null, null, null, null);
+    const entries: StatusEntry[] = [entryOf("c3JjL2H/LnRz"), entryOf("c3JjL2H+LnRz")];
+    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.status": () => GitFixtures.status(entries).toJson(), [method]: null }, staged);
+    const warnings = (): readonly unknown[] => screen.context.callsOf("postNotificationAsync").map(t => t[0]);
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
     screen.find(".stage-file").click();
-    await Wait.until(() => screen.requested("git.stage").length === 1 && !screen.state.busy());
+    await Wait.until(() => warnings().length === 1);
+    const refused: readonly unknown[] = screen.requested(method);
+    entries.push(entryOf(undefined));
+    await screen.state.refreshAsync();
     screen.find(".stage-file").click();
-    await Wait.until(() => screen.requested("git.stage").length === 2);
+    await Wait.until(() => screen.requested(method).length === 1);
 
-    expect(screen.requested("git.stage").map(t => Object(t).pathBytes)).toEqual([["c3JjL2H/LnRz"], undefined]);
+    expect([refused, warnings()]).toEqual([[], [GitFixtures.warnedNotice(staged ? "Unstage" : "Stage", Resources.formatMoveInexact("src/a.ts", staged))]]);
+    expect(screen.requested(method)).toEqual([expect.objectContaining({ paths: ["src/a.ts"], pathBytes: [""] })]);
   });
 
   it("says why a whole file isn't staged once it isn't as the diff showed it, and shows it as it is now", async () => {

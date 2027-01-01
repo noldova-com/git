@@ -416,7 +416,7 @@ export class RuntimePart implements IRuntimePart {
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
               answer = after.head;
-          }, params.repository ?? null);
+          }, () => repositories.requireStillBoundAsync(params));
           return answer;
         })
       });
@@ -436,7 +436,8 @@ export class RuntimePart implements IRuntimePart {
           : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
         const cancel = new StageCancel(keyOf(request.connection, progress));
         await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readBoundAsync(params), params.basedOn,
-          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined, params.repository));
+          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
+          () => repositories.requireStillBoundAsync(params)));
         return null;
       })
     });

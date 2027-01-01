@@ -40,7 +40,7 @@ export class StatusPaths {
 
   // The path a staged rename moved the file from, or null for any other change and for a path that isn't UTF-8, which its text doesn't name.
   public static originalOf(status: GitStatus, path: string): string | null {
-    return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.originalPathBytes))?.originalPath ?? null;
+    return status.entries.find(t => t.path === path && t.index === FileState.Renamed && Object.isUndefined(t.pathBytes ?? t.originalPathBytes))?.originalPath ?? null;
   }
 
   // The changed files of the worktree the paths name, each rename with the file it came from, refused when a file or a folder among them needs the place of one that

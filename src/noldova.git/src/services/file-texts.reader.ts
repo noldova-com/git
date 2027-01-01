@@ -72,12 +72,11 @@ export class FileTextsReader {
 
   private async sidesAsync(folders: RepositoryFolders, file: string, staged: boolean, signal: AbortSignal | undefined, originalFile: string | null): Promise<FileSides> {
     if (staged) {
-      const [original, modified] = await Promise.all([this.headTextAsync(folders.top, originalFile ?? file, signal),
-        this.indexTextAsync(folders.top, file, signal)]);
-      return new FileSides(original, modified, false);
+      const [original, [entry, modified]] = await Promise.all([this.headTextAsync(folders.top, originalFile ?? file, signal), this.indexSideAsync(folders.top, file, signal)]);
+      return new FileSides(original, modified, false, Object.isNull(entry));
     }
-    const [original, worktree] = await Promise.all([this.indexTextAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);
-    return new FileSides(original, worktree.text, worktree.missing);
+    const [[, original], worktree] = await Promise.all([this.indexSideAsync(folders.top, file, signal), this.worktreeTextAsync(folders, file)]);
+    return new FileSides(original, worktree.text, worktree.missing, false);
   }
 
   // The worktree's text has the line endings on the disk, which git may convert, so its own diff tells whether they changed, and whether an empty side exists.
@@ -105,16 +104,17 @@ export class FileTextsReader {
   }
 
   private static textsOf(file: string, sides: FileSides, change: DiffFile | null, repository: string | null): GitFileTexts {
-    const { original, modified, missing } = sides;
+    const { original, modified, missing, stagedMissing } = sides;
     if (Object.isNull(original) || Object.isNull(modified))
-      return new GitFileTexts(file, "", "", true, missing, undefined, null, null, repository);
+      return new GitFileTexts(file, "", "", true, missing, undefined, null, null, repository, stagedMissing);
     return new GitFileTexts(file, FileText.withoutBom(original), FileText.withoutBom(modified), false, missing, undefined,
-      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null), repository);
+      LineEndChanges.of(change?.hunks ?? []), sides.addedMarkIn(change?.change ?? null), repository, stagedMissing);
   }
 
-  private async indexTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {
+  private async indexSideAsync(top: string, file: string, signal?: AbortSignal): Promise<readonly [TreeEntry | null, string | null]> {
     const result = await this.runGitAsync(top, new GitArguments(Resources.indexEntryArguments).withPaths([file]), Resources.lsFilesCommand, signal);
-    return await this.textAsync(top, FileTextsReader.entryOf(result, Resources.indexEntryPattern, file), signal);
+    const entry = FileTextsReader.entryOf(result, Resources.indexEntryPattern, file);
+    return [entry, await this.textAsync(top, entry, signal)];
   }
 
   private async headTextAsync(top: string, file: string, signal?: AbortSignal): Promise<string | null> {

@@ -64,6 +64,23 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     assert.deepEqual([await stepAsync("\ufeff"), await stepAsync(""), await stepAsync("\ufeff"), await stepAsync(null)], [[null, null], [false, false], [true, true], [null, null]]);
   });
 
+  test("tells a staged deletion from an empty staged file, and neither is missing in an unstaged change", async () => {
+    await repository.writeAsync("gone.txt", "text\n");
+    await repository.runGitAsync(["add", "gone.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Gone"]);
+    const readAsync = async (staged: boolean): Promise<readonly unknown[]> => {
+      const { original, modified, missing, stagedMissing } = await reading.describeAsync("gone.txt", staged);
+      return [original, modified, missing, stagedMissing ?? false];
+    };
+    await repository.writeAsync("gone.txt", "");
+    const unstaged = await readAsync(false);
+    await repository.runGitAsync(["add", "gone.txt"]);
+    const empty = await readAsync(true);
+    await repository.runGitAsync(["rm", "--quiet", "--cached", "gone.txt"]);
+
+    assert.deepEqual([unstaged, empty, await readAsync(true)], [["text\n", "", false, false], ["text\n", "", false, false], ["text\n", "", false, true]]);
+  });
+
   test("says how the line endings and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
