@@ -30,7 +30,11 @@ export class WriteGuard {
   }
 
   public static async runAsync(requireSeen: () => Promise<void>, requireBound: () => Promise<void>, onPassed: () => void, work: () => Promise<void>): Promise<void> {
-    await WriteGuard.current.run(new WriteGuard(requireSeen, requireBound, onPassed), work);
+    const guard = new WriteGuard(requireSeen, requireBound, onPassed);
+    await WriteGuard.current.run(guard, work);
+    // A write that found nothing to change may have looked for it in another repository.
+    if (!guard.hasPassed)
+      await requireBound();
   }
 
   // `compare` is what this one change compares besides, as the file it stages, and comes last, since most of it is what git takes no expected value of.

@@ -351,8 +351,8 @@ Every write `WriteRunner` runs compares once more right before it changes anythi
 A write of several runs changes the status itself, so from its second run on only the run's own comparison and the repository count, and a refusal there says that the write stopped before it was finished.
 `WriteComparison` has four values, and a write that names none gets the first:
 - `Status` reads the whole status again: a stash, a resolved conflict, the end of an operation, and the writes that carry `seen` or act on the upstream or the branch that is checked out, such as a merge, a switch, a fetch, a pull and a push.
-- `Index` reads the branch, its commit and the index file's size, times and number, which is as quick in a large repository as in a small one: a stage and an unstage, which also compare the file or lines a diff showed, a commit, a reset, a rebase and a write of a stash entry.
-- `Head` reads the branch and its commit: a write on another branch or a tag, and an undo, which compares the refs and the index it puts back itself.
+- `Index` reads the branch, its commit and the index file's size, times and number, which is as quick in a large repository as in a small one: a stage and an unstage, which also compare the file or lines a diff showed, a commit, a reset and a rebase.
+- `Head` reads the branch and its commit: a write on another branch or a tag, one of a stash entry, which git applies only where no change is in its way, and an undo, which compares the refs and the index it puts back itself.
 - `Repository` compares nothing else: a discard, which compares each of its paths right before the run that changes it, so one that moved doesn't hold back the others, and a save and a discard's undo, which compare the files they write.
 
 The git command names exact things rather than names to look up again:
