@@ -19,6 +19,7 @@ export class Journal {
   private readonly settled: Map<string, readonly string[] | null> = new Map();
 
   private readonly applied: Map<string, ReadonlyMap<string, string | null>> = new Map();
+  private readonly returns: Map<string, string | null> = new Map();
   private readonly now: () => Date;
   private readonly limit: () => JsonValue;
   private next: number = 1;
@@ -66,6 +67,8 @@ export class Journal {
     const applied = checkpoint?.applied ?? null;
     if (kept && !Object.isNull(applied))
       this.applied.set(entry.id, applied);
+    if (undo === UndoMode.Switch && !Object.isNull(before.branch))
+      this.returns.set(entry.id, after.valueOf(Resources.formatBranchRef(before.branch)));
     const made = RefSnapshot.madeBranchesOf(entry.moves);
     const had = before.settings;
     const settled = Object.isNull(had) ? null : made.filter(t => had.has(t));
@@ -75,6 +78,7 @@ export class Journal {
       this.worktrees.delete(dropped.id);
       this.settled.delete(dropped.id);
       this.applied.delete(dropped.id);
+      this.returns.delete(dropped.id);
     }
     this.entries.set(commonGitFolder, list);
     return entry;
@@ -97,6 +101,11 @@ export class Journal {
     return Object.isUndefined(settled) ? [] : settled;
   }
 
+  // The commit of the branch a switch left, as the switch left it, or null when it had none.
+  public returnOf(id: string): string | null {
+    return this.returns.get(id) ?? null;
+  }
+
   // What each path a stash's apply or pop changed held just after it, for its undo to tell whether one changed since;
   // null for any other entry, or when the apply's checkpoint noted nothing.
   public appliedOf(id: string): ReadonlyMap<string, string | null> | null {
@@ -109,5 +118,6 @@ export class Journal {
     this.worktrees.delete(id);
     this.settled.delete(id);
     this.applied.delete(id);
+    this.returns.delete(id);
   }
 }

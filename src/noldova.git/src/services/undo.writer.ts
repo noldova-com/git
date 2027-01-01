@@ -168,7 +168,7 @@ export class UndoWriter implements IGitWrite {
     else if (entry.undo === UndoMode.Switch)
       await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal, "", async () => {
         await requireIndexAsync();
-        await this.requireReturnBranchAsync(folders, entry, now, signal);
+        await this.requireReturnBranchAsync(folders, entry, signal);
       });
     if (rest.length > 0)
       try {
@@ -181,14 +181,12 @@ export class UndoWriter implements IGitWrite {
     await this.removeSettingsAsync(folders, settings, signal);
   }
 
-  // The branch a switch left is where it was then, or where the write itself put it, so going back to it shows the files that were there.
-  private async requireReturnBranchAsync(folders: RepositoryFolders, entry: GitJournalEntry, now: RefSnapshot, signal?: AbortSignal): Promise<void> {
+  // The branch a switch left is where the switch left it, so going back to it shows the files that were there.
+  private async requireReturnBranchAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
     if (Object.isNull(entry.branch))
       return;
-    const ref = Resources.formatBranchRef(entry.branch);
-    const moved = entry.moves.find(t => t.name === ref);
-    const expected = Object.isUndefined(moved) ? UndoWriter.headBeforeOf(entry, now) : moved.after;
-    if ((await this.refs.readAsync(folders.top, ref, signal))?.id !== (expected ?? undefined))
+    const branch = await this.refs.readAsync(folders.top, Resources.formatBranchRef(entry.branch), signal);
+    if ((Object.isNull(branch) ? null : branch.id) !== this.journal.returnOf(entry.id))
       throw new UndoMovedException();
   }
 

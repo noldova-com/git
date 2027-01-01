@@ -210,7 +210,7 @@ describe("A value a write relies on that changes right before git starts", () =>
     await cleanUps.runAsync();
   });
 
-  const startedWrites = (): number => runner.given.filter(t => started.some(u => u.slice(-t.length).join("\n") === t.join("\n"))).length;
+  const startedWrites = (): number => started.filter(t => runner.given.some(u => t.slice(-u.length).join("\n") === u.join("\n"))).length;
   const runAsync = async (write: IGitWrite, seenOf: (status: GitStatus) => GitSeenRepository | null = () => null): Promise<unknown> => {
     const status = await statuses.readAsync(folders);
     runner.restart();
@@ -255,6 +255,11 @@ describe("A value a write relies on that changes right before git starts", () =>
   const versionAsync = async (): Promise<void> => {
     const blob = (await repository.runGitAsync(["hash-object", "-w", "--stdin"], LATER)).trim();
     await repository.runGitAsync(["update-index", "--index-info"], `100644 ${blob} 2\ta.txt\n`);
+  };
+  // A folder with a file in it, in the place of the file.
+  const blockAsync = async (): Promise<void> => {
+    await mkdir(fileOf("a.txt"));
+    await repository.writeAsync("a.txt/b.txt", LATER);
   };
   const checkOutAsync = async (): Promise<unknown> => await gitAsync("worktree", "add", "--quiet", path.join(repository.root, "linked"), "topic");
 
@@ -397,7 +402,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
         return discard("a.txt");
       },
-      changes: { "the file's being gone": () => repository.writeAsync("a.txt", LATER), "what is staged for the file": () => stageTextAsync("a.txt"), "the room for the file": () => mkdir(fileOf("a.txt")) }
+      changes: { "the file's being gone": () => repository.writeAsync("a.txt", LATER), "what is staged for the file": () => stageTextAsync("a.txt"), "the room for the file": blockAsync }
     },
     {
       name: "a discard of a new file", method: GitNames.discardMethod, at: 1, code: FailureCode.Refused, checkpoints: BOTH,
@@ -525,15 +530,15 @@ describe("A value a write relies on that changes right before git starts", () =>
     {
       name: "a stash of a deleted file", method: GitNames.stashMethod, at: 1, code: FailureCode.Refused,
       prepareAsync: async () => {
-        await writeFile(path.join(repository.gitFolder, "info", "exclude"), "*.ignored\n");
-        await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+        await repository.writeAsync("folder/a.txt", "a\n");
+        await gitAsync("add", "folder");
+        await gitAsync("commit", "--quiet", "-m", "Add a folder");
+        await writeFile(path.join(repository.gitFolder, "info", "exclude"), "folder\n");
+        await rename(fileOf("folder"), path.join(repository.root, "folder"));
         return new StashWriter(runner, null, false);
       },
       changes: {
-        "the room for the file": async () => {
-          await mkdir(fileOf("a.txt"));
-          await repository.writeAsync("a.txt/b.ignored", LATER);
-        }
+        "the room for the file": () => repository.writeAsync("folder", LATER)
       }
     },
     ...[GitNames.stashApplyMethod, GitNames.stashPopMethod].map((method): ILastMoment => ({
@@ -689,7 +694,10 @@ describe("A value a write relies on that changes right before git starts", () =>
     })),
     {
       name: "an undo of a switch", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => await undoAsync(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null)),
+      prepareAsync: async () => {
+        await gitAsync("branch", "topic", "HEAD^");
+        return await undoAsync(new BranchSwitchWriter(runner, risks, "topic"));
+      },
       changes: { ...index, "the commit of the branch it goes back to": () => moveAsync("refs/heads/main"), "the being there of the branch it goes back to": () => gitAsync("update-ref", "-d", "refs/heads/main") }
     },
     {
@@ -873,6 +881,28 @@ describe("A value a write relies on that changes right before git starts", () =>
 
     assert.equal(await runAsync(pop), null);
     assert.deepEqual([await readFile(fileOf("a.txt"), "utf8"), startedWrites(), await gitAsync("for-each-ref", "refs/stash")], ["stashed\n", 1, ""]);
+  });
+
+  test("keeps a popped stash's changes and says so when git fails to drop it", async () => {
+    const pop = await stashEntryAsync(GitNames.stashPopMethod);
+    const stash = await gitAsync("rev-parse", "refs/stash");
+    runner.answer = run => run.access === Access.Write && run.arguments.includes("drop") ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
+
+    const failure = await runAsync(pop);
+
+    assert.ok(failure instanceof GitFailedException, String(failure));
+    assert.deepEqual([await readFile(fileOf("a.txt"), "utf8"), await gitAsync("rev-parse", "refs/stash")], ["stashed\n", stash]);
+  });
+
+  test("switches to no branch that moved as git starts, when it was asked for by its name alone", async () => {
+    await gitAsync("branch", "topic", "HEAD^");
+    const start = await gitAsync("rev-parse", "HEAD");
+    onStep = async () => await gitAsync("update-ref", "refs/heads/topic", await commitAsync("Later"));
+
+    const failure = await runAsync(new BranchSwitchWriter(runner, risks, "topic"));
+
+    assert.ok(failure instanceof GitFailureException && failure.code === FailureCode.Stale, String(failure));
+    assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await gitAsync("symbolic-ref", "HEAD")], [0, start, "refs/heads/main"]);
   });
 
   test("applies a stash that only moved down the list as git starts", async () => {
