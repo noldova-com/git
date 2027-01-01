@@ -30,11 +30,10 @@ export class ShownFileCheck {
     this.shown = shown;
   }
 
-  public async requireAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const now = await this.texts.readAsync(folders, this.path, this.staged, signal, this.staged ? StatusPaths.originalOf(status, this.path) : null);
-    // Both texts come without the file's byte order mark, so one that still starts with that character has it as a part of its text.
-    const isShown = Object.isNull(this.shown.text) ? now.binary : !now.binary && FileText.withLineFeeds(now.modified) === FileText.withLineFeeds(this.shown.text);
-    if (!isShown || (this.staged ? now.stagedMissing : now.missing) !== this.shown.missing)
+  public async requireAsync(folders: RepositoryFolders, status: GitStatus): Promise<void> {
+    const now = await this.texts.readSidesAsync(folders, this.path, this.staged, undefined, this.staged ? StatusPaths.originalOf(status, this.path) : null);
+    const isShown = Object.isNull(this.shown.text) ? now.isBinary : !now.isBinary && FileText.isShownAs(now.modified, this.shown.text);
+    if (!isShown || now.hasOtherEntries || (this.staged ? now.stagedMissing : now.missing) !== this.shown.missing)
       throw new FileChangedException(Resources.shownFileChanged);
   }
 }

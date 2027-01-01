@@ -17,12 +17,19 @@ export class FileSides {
   public readonly modified: string | null;
   public readonly missing: boolean;
   public readonly stagedMissing: boolean;
+  // Whether the index holds more than the file's one entry: those of a conflict, or one at the path a staged rename moved the file from.
+  public readonly hasOtherEntries: boolean;
 
-  public constructor(original: string | null, modified: string | null, missing: boolean, stagedMissing: boolean) {
+  public constructor(original: string | null, modified: string | null, missing: boolean, stagedMissing: boolean, hasOtherEntries: boolean) {
     this.original = original;
     this.modified = modified;
     this.missing = missing;
     this.stagedMissing = stagedMissing;
+    this.hasOtherEntries = hasOtherEntries;
+  }
+
+  public get isBinary(): boolean {
+    return Object.isNull(this.original) || Object.isNull(this.modified);
   }
 
   public get mayChangeLineEnds(): boolean {

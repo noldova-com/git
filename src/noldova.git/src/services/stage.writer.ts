@@ -92,10 +92,6 @@ export class StageWriter implements IGitWrite {
       StageWriter.OPTIONS);
   }
 
-  public async prepareAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    await this.shown?.requireAsync(folders, status, signal);
-  }
-
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const paths = this.pathsOf(status);
     const deleted = StatusPaths.deletedIn(status);
@@ -112,7 +108,10 @@ export class StageWriter implements IGitWrite {
         throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
       if (signal?.aborted === true || this.isCancelled())
         return;
-      await this.stageAsync(folders, gitArguments, batch, done, paths.length, look);
+      await this.stageAsync(folders, gitArguments, batch, done, paths.length, async () => {
+        await look();
+        await this.shown?.requireAsync(folders, status);
+      });
       this.hasWritten = true;
       done += batch.length;
       this.onProgress?.(done, paths.length);
