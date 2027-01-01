@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import {
   type ConflictResolution, type DiffHunk, DiffScope, DiffScopeKind, FailureCode, FileState, type GitBranches, GitCode, type GitCommitMessage,
   type GitCommitSigning, type GitConflict, type GitDiff, type GitFailure, type GitHooks, type GitJournal, type GitJournalEntry, type GitMarkerCheck, type GitOperation, type GitRemote, type GitShownFile, GitStageProgress,
-  type GitStatus, OperationKind, type RebaseStep, UndoMode
+  type GitStatus, OperationKind, type RebaseStep, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
