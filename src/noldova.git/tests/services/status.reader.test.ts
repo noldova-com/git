@@ -38,6 +38,18 @@ import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("StatusReader", () => {
+  test("passes on a git status that runs out of time, and reads it no second time", async () => {
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    const late = new ProgramTimedOutException("git", 30_000);
+    const asked: string[] = [];
+    scripted.throwing = ["--porcelain=v2", late];
+    scripted.starting = command => asked.push(command);
+
+    await assert.rejects(new StatusReader(scripted, AppDatabases.none).readAsync(await repositories.readAsync(repository.folder)), (error: unknown) => error === late);
+
+    assert.equal(asked.filter(t => t.includes("--porcelain=v2")).length, 1);
+  });
+
   test("gives way with a check of a worktree to a read of it, which runs alone", async () => {
     const runner = new ProgramRunner(supervisor.context);
     const own = new StatusReader(runner, AppDatabases.none);

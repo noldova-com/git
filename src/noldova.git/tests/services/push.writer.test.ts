@@ -27,6 +27,7 @@ import type { GitFailureException } from "../../src/exceptions/git-failure.excep
 import { HostKeyUnknownException } from "../../src/exceptions/host-key-unknown.exception.ts";
 import { KeyRefusedException } from "../../src/exceptions/key-refused.exception.ts";
 import { NothingToPushException } from "../../src/exceptions/nothing-to-push.exception.ts";
+import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
 import { PushBehindException } from "../../src/exceptions/push-behind.exception.ts";
 import { PushDestinationMovedException } from "../../src/exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../../src/exceptions/push-detached.exception.ts";
@@ -382,6 +383,17 @@ describe("PushWriter", () => {
 
     await assert.rejects(new PushWriter(runner, hooks, branches).runAsync(folders, status), failsWith(UpstreamNotSetException, FailureCode.Unavailable, null,
       "The push went through, but git couldn't set the remote branch as the branch's upstream; its output comes with the failure as untrusted text."));
+    assert.equal(await remoteHeadAsync("feature"), status.head);
+  });
+
+  test("passes on a setting of the new branch's upstream that runs out of time, after the push went through", async () => {
+    await repository.runGitAsync(["switch", "--quiet", "--create", "feature"]);
+    await commitAsync("Feature");
+    const { folders, status } = await readAsync();
+    const late = new ProgramTimedOutException("git", 30_000);
+    runner.throwing = ["config -- branch.feature", late];
+
+    await assert.rejects(new PushWriter(runner, hooks, branches).runAsync(folders, status), (error: unknown) => error === late);
     assert.equal(await remoteHeadAsync("feature"), status.head);
   });
 

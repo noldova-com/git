@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
@@ -269,6 +270,24 @@ describe("UndoWriter", () => {
     await repository.runGitAsync(["add", "c.txt"]);
     await assert.rejects(git.undoAsync(again), (error: unknown) => error instanceof UndoMovedException && error.code === FailureCode.Stale
       && error.message === "What is staged has changed since the write, so undoing it would lose that change. Nothing was undone: look at Staged in the Git view, and stage or unstage it back yourself if you still want to.");
+  });
+
+  test("refuses to undo staging when the index changes right before git puts its tree back, and leaves the index as it is then", async () => {
+    const index = path.join(repository.gitFolder, "index");
+    await repository.writeAsync("c.txt", "c\n");
+    await repository.runGitAsync(["add", "c.txt"]);
+    const changed = await readFile(index);
+    await repository.runGitAsync(["rm", "--quiet", "--cached", "c.txt"]);
+    await repository.writeAsync("a.txt", "changed\n");
+    const stage = await git.writeAsync(new StageWriter(runner, hooks, filters, ["a.txt"]));
+    runner.starting = command => {
+      if (command.includes("read-tree"))
+        writeFileSync(index, changed);
+    };
+
+    await assert.rejects(git.undoAsync(stage), (error: unknown) => error instanceof UndoMovedException && error.message.startsWith("What is staged has changed since the write"));
+
+    assert.equal(await git.statusAsync(), " M a.txt\nA  c.txt\n");
   });
 
   test("undoes a branch made and switched to by switching back and deleting it, and a branch made at a commit by deleting it", async () => {
