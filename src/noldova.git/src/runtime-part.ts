@@ -150,6 +150,7 @@ import { MessageReferenceReader } from "./services/message-reference.reader.ts";
 import { OperationWriter } from "./services/operation.writer.ts";
 import { ResolveConflictWriter } from "./services/resolve-conflict.writer.ts";
 import { SaveFileWriter } from "./services/save-file.writer.ts";
+import { ShownFileCheck } from "./services/shown-file.check.ts";
 import { UnfinishedSave } from "./services/unfinished-save.ts";
 import { UnfinishedSaves } from "./services/unfinished-saves.ts";
 import { GitTools } from "./tools/git-tools.ts";
