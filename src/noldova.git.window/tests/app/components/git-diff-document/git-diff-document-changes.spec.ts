@@ -485,7 +485,7 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
       await away.answerStatusAsync();
       await Wait.drainedAsync();
 
-      expect([away.screen.requested("git.saveFile"), away.writes(method), away.notices()]).toEqual([[], [], []]);
+      expect([away.screen.requested("git.status").length, away.screen.requested("git.saveFile"), away.writes(method), away.notices()]).toEqual([3, [], [], []]);
     });
 
     it.each([...stageMoves.map(t => [...t, false, t[0] === "Stage this change" ? t[0] : "Stage"] as const), ...unstageMoves.map(t => [...t, true, t[0] === "Unstage this change" ? t[0] : "Unstage"] as const)])(
