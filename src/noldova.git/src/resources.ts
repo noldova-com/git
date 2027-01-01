@@ -17,7 +17,6 @@ import { CapturedChange } from "./enums/captured-change.ts";
 import { TreeWatch } from "./enums/tree-watch.ts";
 import { GitVersion } from "./models/git-version.ts";
 import { OperationHead } from "./models/operation-head.ts";
-import { OperationStart } from "./models/operation-start.ts";
 
 export class Resources {
   public static readonly indexLocked: string = "Git found an index.lock in the repository. If another Git process is still running, let it finish, then try again.";
@@ -485,6 +484,7 @@ export class Resources {
   public static readonly prunableAttribute: string = "prunable";
   public static readonly switchCommand: string = "switch";
   public static readonly createOption: string = "--create";
+  public static readonly trackOption: string = "--track";
   public static readonly overwrittenPathsPart: string = "the paths in the way";
   public static readonly overwrittenByCheckoutPattern: RegExp = /would be overwritten by checkout:\n((?:\t[^\n]*\n)+)/v;
   public static readonly checkedOutPattern: RegExp = /is already (?:used by worktree|checked out) at/v;
@@ -753,9 +753,6 @@ export class Resources {
   public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, Resources.sequencerFolder];
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
-  public static readonly rebaseStartFile: string = "orig-head";
-  public static readonly rebaseOntoFile: string = "onto";
-  public static readonly detachedHeadName: string = "detached HEAD";
   public static readonly headFile: string = "HEAD";
   public static readonly doneFile: string = "done";
   public static readonly editCommands: readonly string[] = ["edit", "e"];
@@ -794,11 +791,6 @@ export class Resources {
   public static readonly pickCommitArguments: readonly string[] = ["log", "-1", "--no-color", "--no-show-signature", "--format=%P%x00%s"];
   public static readonly pickConflictPattern: RegExp = /^CONFLICT \(|^error: could not (?:apply|revert) /mu;
   public static readonly pickEmptyPattern: RegExp = /is now empty|nothing to commit|nothing added to commit/u;
-  // What git writes once it has begun each operation, and the file the operation begins with.
-  public static readonly mergeStart: OperationStart = new OperationStart(/^Not committing merge/mu, "MERGE_HEAD");
-  public static readonly cherryPickStart: OperationStart = new OperationStart(Resources.pickEmptyPattern, "CHERRY_PICK_HEAD");
-  public static readonly revertStart: OperationStart = new OperationStart(Resources.pickEmptyPattern, "REVERT_HEAD");
-  public static readonly rebaseStart: OperationStart = new OperationStart(/Rebasing \(\d+\/\d+\)/v, `${Resources.rebaseFolder}/${Resources.headNameFile}`);
   public static readonly shortIdLength: number = 7;
   public static readonly commitSubjectLabel: string = "Commit";
   public static readonly commitMessageBytes: number = 1024 * 1024;

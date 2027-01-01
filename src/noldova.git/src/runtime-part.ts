@@ -469,10 +469,10 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.createBranchAtMethod, t => GitBranchAtParams.fromJson(t), t => new BranchAtWriter(runner, t.name, t.id));
     registerWrite(GitNames.renameBranchMethod, t => GitBranchRenameParams.fromJson(t),
       t => new RefWriter(runner, GitNames.renameBranchMethod, [...Resources.renameBranchArguments, t.name, t.newName], Resources.branchCommand, new BranchExistsException(t.newName),
-        new ChosenRef(Resources.formatBranchRef(t.name), t.commit)));
+        new ChosenRef(Resources.formatBranchRef(t.name), t.commit), [t.name, t.newName]));
     registerWrite(GitNames.deleteBranchMethod, t => GitBranchParams.fromJson(t),
       t => new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, t.name], Resources.branchCommand, null,
-        new ChosenRef(Resources.formatBranchRef(t.name), t.commit)));
+        new ChosenRef(Resources.formatBranchRef(t.name), t.commit), [t.name]));
     registerWrite(GitNames.createTagMethod, t => GitTagAtParams.fromJson(t),
       t => new RefWriter(runner, GitNames.createTagMethod, [...Resources.createTagArguments, Resources.formatTagRef(t.name), t.id, Resources.noOldValue], Resources.updateRefCommand,
         new TagExistsException(t.name)));

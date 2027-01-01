@@ -321,10 +321,10 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit).toJson());
   }
 
-  // Switches to a branch of the list the person saw, held to its commit there: the local one of the name, or else the remote's they chose, such as `origin/topic`.
+  // Switches to a branch of the list the person saw, held to its commit there: the local one of the name, or else the remote's they chose, such as `origin/topic`, also one
+  // the list hasn't, which the runtime part then refuses by its name.
   public async switchListedBranchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null = null): Promise<void> {
-    const remote: string | null = Object.isNull(listed) || Object.isNull(remoteBranch) || remoteBranch === name || listed.branches.includes(name)
-      || !listed.remoteBranches.includes(remoteBranch) ? null : remoteBranch;
+    const remote: string | null = remoteBranch === name || listed?.branches.includes(name) === true ? null : remoteBranch;
     const commit: string | null = Object.isNull(remote) ? GitRuntimeClient.tipOf(listed, name) : listed?.remoteTips.find(t => t.branch === remote)?.id ?? null;
     await this.context.requestAsync(GitNames.switchBranchMethod,
       new GitBranchParams(folder, name, basedOn, undefined, commit, null, remote).toJson());

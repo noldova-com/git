@@ -19,7 +19,8 @@ import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
-import { PickEmptyException } from "../../src/exceptions/pick-empty.exception.ts";
+import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
+import { SwitchNoBranchException } from "../../src/exceptions/switch-no-branch.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
@@ -113,7 +114,7 @@ const readDocumentAsync = async (): Promise<Readonly<Record<string, readonly str
 };
 
 // The cases of ARCHITECTURE.md's table run in parts, one to a test file, so the files run beside each other: each starts git many times, which takes long on Windows.
-// Part 0 has what the table can't say: that no case is missing, orders of more than one change, answers git fails to give, and whose operation a failed write ends.
+// Part 0 has what the table can't say: that no case is missing, orders of more than one change, answers git fails to give, the operation a failed write leaves, and what has no undo.
 export class LastMoments {
   private static readonly tableParts: number = 3;
   // What git keeps besides the objects: the refs and their logs, the index, the settings, and the files an operation in progress has.
@@ -302,7 +303,8 @@ export class LastMoments {
     const discard = (...paths: string[]): IGitWrite => new DiscardWriter(runner, paths, checkpoints, new StepLog(() => 0, () => undefined));
     const stashEntryAsync = async (method: string): Promise<IGitWrite> => new StashEntryWriter(runner, AppDatabases.none, checkpoints, method, await stashAsync());
     const refWriter = (method: string, gitArguments: readonly string[], target: ChosenRef): IGitWrite =>
-      new RefWriter(runner, method, gitArguments, method === GitNames.deleteTagMethod ? Resources.updateRefCommand : Resources.branchCommand, null, target);
+      new RefWriter(runner, method, gitArguments, method === GitNames.deleteTagMethod ? Resources.updateRefCommand : Resources.branchCommand, null, target,
+        method === GitNames.renameBranchMethod ? gitArguments.slice(-2) : method === GitNames.deleteBranchMethod ? gitArguments.slice(-1) : []);
 
     const head: ILastMoment["changes"] = { "the commit": () => moveAsync("HEAD"), "the branch at the same commit": branchAsync, "the operation in progress": operationAsync };
     const index: ILastMoment["changes"] = { ...head, "the index": stageAsync };
@@ -884,14 +886,121 @@ export class LastMoments {
       assert.equal(`${await gitAsync("show", ":a.txt")}\n`, LATER);
     });
 
-    test.each(["with the commit it was shown at", "without one"])("switches to the remote's branch that was chosen, not the one checkout.defaultRemote names: %s", async shown => {
+    test.each(["with the commit it was shown at", "without one", "with branch.autoSetupMerge off"])("switches to the remote's branch that was chosen and tracks it, not the one checkout.defaultRemote names: %s", async shown => {
+      if (shown === "with branch.autoSetupMerge off")
+        await gitAsync("config", "branch.autoSetupMerge", "false");
       await gitAsync("remote", "add", "second", remote);
       await gitAsync("config", "checkout.defaultRemote", "origin");
       await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD^");
       await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
 
       assert.equal(await runAsync(new BranchSwitchWriter(runner, risks, "topic", shown === "without one" ? null : await gitAsync("rev-parse", "HEAD"), "second/topic")), null);
-      assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "refs/remotes/second/topic"]]]);
+      assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "--track", "refs/remotes/second/topic"]]]);
+    });
+
+    test("switches to no other remote's branch when the chosen one is gone, and to the local one of the name when nothing was listed", async () => {
+      await gitAsync("remote", "add", "second", remote);
+      await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
+      const write = (): BranchSwitchWriter => new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic");
+
+      const failure = await runAsync(write());
+      assert.ok(failure instanceof SwitchNoBranchException, String(failure));
+      assert.deepEqual([failure.branch, startedWrites(), await gitAsync("branch", "--show-current")], ["origin/topic", 0, "main"]);
+
+      await gitAsync("branch", "--no-track", "topic");
+      assert.equal(await runAsync(write()), null);
+      assert.deepEqual(runner.given, [["switch", "topic"]]);
+    });
+
+    // What a write starts from, and the write; each one's undo puts branches back.
+    const UNDONE: Readonly<Record<string, () => Promise<IGitWrite>>> = {
+      "a switch": async () => {
+        await gitAsync("branch", "topic", "HEAD^");
+        return new BranchSwitchWriter(runner, risks, "topic");
+      },
+      "a switch to a remote's branch": async () => {
+        await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD^");
+        return new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic");
+      },
+      "a new branch": () => Promise.resolve(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null)),
+      "a new branch at a commit": async () => new BranchAtWriter(runner, "topic", await gitAsync("rev-parse", "HEAD^")),
+      "a branch's new name": async () => {
+        await gitAsync("branch", "topic");
+        return refWriter(GitNames.renameBranchMethod, [...Resources.renameBranchArguments, "topic", "renamed"], new ChosenRef("refs/heads/topic", null));
+      },
+      "a branch's deletion": async () => {
+        await gitAsync("branch", "topic");
+        return refWriter(GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], new ChosenRef("refs/heads/topic", null));
+      },
+      "a commit": async () => {
+        await stageAsync();
+        return new CommitWriter(runner, hooks, "Add staged");
+      },
+      "a reset": async () => new ResetWriter(runner, ResetMode.Mixed, await gitAsync("rev-parse", "HEAD^")),
+      "a revert": async () => new PickWriter(runner, hooks, GitNames.revertMethod, await gitAsync("rev-parse", "HEAD")),
+      "a rebase that moves a stacked branch": async () => {
+        const [onto, first] = [await commitAsync("Topic"), await aheadAsync()];
+        await gitAsync("update-ref", "refs/heads/stacked", first);
+        await gitAsync("reset", "--quiet", "--hard", first);
+        return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Pick, null)], true);
+      }
+    };
+    test.each(Object.keys(UNDONE).flatMap(t => [[t, "nothing else"], [t, "another program's branch"]] as const))("offers the undo of %s only when its own branches are all that moved: %s", async (name, moved) => {
+      await gitAsync("branch", "aside");
+      const write = await UNDONE[name]?.();
+      assert.ok(!Object.isUndefined(write));
+      runner.onAnswered = async run => {
+        if (run.access === Access.Write && moved === "another program's branch")
+          await moveAsync("refs/heads/aside");
+      };
+
+      assert.equal(await runAsync(write), null);
+      assert.equal(journal.read(folders.commonGitFolder).entries.at(-1)?.undo === UndoMode.None, moved === "another program's branch");
+    });
+
+    // The branch the switch left, and the one it went to, as another program moves each right after git's switch.
+    test.each([["a switch", "main"], ["a switch", "topic"], ["a switch to a remote's branch", "main"], ["a switch to a remote's branch", "topic"], ["a new branch", "main"], ["a new branch", "topic"]] as const)(
+      "offers no undo of %s when %s moved meanwhile", async (name, moved) => {
+        const write = await UNDONE[name]?.();
+        assert.ok(!Object.isUndefined(write));
+        runner.onAnswered = async run => {
+          if (run.access === Access.Write)
+            await moveAsync(`refs/heads/${moved}`);
+        };
+
+        assert.equal(await runAsync(write), null);
+        assert.equal(journal.read(folders.commonGitFolder).entries.at(-1)?.undo, UndoMode.None);
+      });
+
+    test.each([GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod].flatMap(t => [[t, "was cut", "first"], [t, "was cut", "last"], [t, "failed", "first"], [t, "failed", "last"]] as const))(
+      "takes nothing from the stash list for %s, though it names the stash, when it %s at the %s look", async (method, answer, look) => {
+        const write = await stashEntryAsync(method);
+        const list = await gitAsync(...Resources.stashIdsArguments);
+        const before = await pictureAsync();
+        let isLast = look === "first";
+        onStep = () => {
+          isLast = true;
+          return Promise.resolve();
+        };
+        runner.answer = run => isLast && Resources.stashIdsArguments.every(t => run.arguments.includes(t))
+          ? new ProgramResult(new ProcessExit(answer === "failed" ? 128 : 0, null), Buffer.from(`${list}\n`), Buffer.alloc(0), answer === "was cut") : null;
+
+        const failure = await runAsync(write);
+
+        assert.ok(failure instanceof GitFailedException, String(failure));
+        assert.deepEqual([startedWrites(), await pictureAsync()], [0, before]);
+      });
+
+    test.each([GitNames.stashApplyMethod, GitNames.stashDropMethod])("takes no other stash for one that is gone: %s", async method => {
+      const write = await stashEntryAsync(method);
+      await gitAsync("stash", "store", "-m", "Later", await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later"));
+      await gitAsync("stash", "drop", "--quiet", "stash@{1}");
+      const before = await pictureAsync();
+
+      const failure = await runAsync(write);
+
+      assert.ok(failure instanceof StashGoneException, String(failure));
+      assert.deepEqual([startedWrites(), await pictureAsync()], [0, before]);
     });
 
     test("counts a popped stash as dropped when another program dropped it once it was applied", async () => {
@@ -1045,14 +1154,9 @@ export class LastMoments {
     });
 
     const COMMANDS = ["merge", "cherry-pick", "revert", "rebase"] as const;
-    const isOperation = (run: ProgramRun, command: string): boolean => run.access === Access.Write && run.arguments.includes(command) && !run.arguments.includes("--abort");
-    // What git writes once it began each operation.
-    const BEGUN: Readonly<Record<(typeof COMMANDS)[number], string>> = {
-      "merge": "Not committing merge; use 'git commit' to complete the merge.\n", "cherry-pick": "The previous cherry-pick is now empty, possibly due to conflict resolution.\n",
-      "revert": "nothing to commit, working tree clean\n", "rebase": "Rebasing (1/1)\rerror: it failed\n"
-    };
+    const isOperation = (run: ProgramRun, command: string): boolean => run.access === Access.Write && run.arguments.includes(command);
     // The command, and what git keeps of the operation the command begins: each file with its text.
-    const operationOfAsync = async (command: (typeof COMMANDS)[number], isDetached: boolean = false): Promise<readonly [IGitWrite, Readonly<Record<string, string>>]> => {
+    const operationOfAsync = async (command: (typeof COMMANDS)[number]): Promise<readonly [IGitWrite, Readonly<Record<string, string>>]> => {
       const [topic, first] = [await commitAsync("Topic"), await gitAsync("rev-parse", "HEAD")];
       if (command === "merge")
         return [new PickWriter(runner, hooks, GitNames.mergeMethod, topic), { "MERGE_HEAD": topic }];
@@ -1062,11 +1166,8 @@ export class LastMoments {
         return [new PickWriter(runner, hooks, GitNames.revertMethod, first), { "REVERT_HEAD": first }];
       const start = await commitAsync("Ahead");
       await gitAsync("update-ref", "HEAD", start);
-      const name = isDetached ? "detached HEAD" : await gitAsync("symbolic-ref", "HEAD");
-      if (isDetached)
-        await gitAsync("switch", "--quiet", "--detach");
       return [new RebaseWriter(runner, hooks, topic, [new RebaseStep(start, RebaseAction.Pick, null)], false),
-        { "rebase-merge/head-name": name, "rebase-merge/orig-head": start, "rebase-merge/onto": topic }];
+        { "rebase-merge/head-name": await gitAsync("symbolic-ref", "HEAD"), "rebase-merge/orig-head": start, "rebase-merge/onto": topic }];
     };
     const keepAsync = async (files: Readonly<Record<string, string>>): Promise<void> => {
       for (const [file, text] of Object.entries(files)) {
@@ -1074,64 +1175,34 @@ export class LastMoments {
         await writeFile(path.join(repository.gitFolder, file), `${text}\n`);
       }
     };
-    const failAs = (command: string, text: string, endedAt: number): void => {
-      runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from(text), false, endedAt) : null;
-    };
     const areLeftAsync = async (files: Readonly<Record<string, string>>): Promise<boolean> =>
       (await Promise.all(Object.keys(files).map(t => FilePresence.existsAsync(path.join(repository.gitFolder, t))))).every(t => t);
 
-    // A command that fails once another program has an operation of its own in progress, or one that can't be read.
-    test.each(COMMANDS.flatMap(t => [[t, "another one"], [t, "one that can't be read"]] as const))("leaves an operation alone that a failed %s can't tell for its own: %s", async (command, left) => {
-      const [write] = await operationOfAsync(command);
+    // Nothing proves whose operation is there once a command failed: another program may have begun the same one in that moment, too.
+    test.each(COMMANDS.flatMap(t => [[t, "of the same commits"], [t, "of another kind"], [t, "that can't be read"]] as const))("leaves the operation in progress alone after a failed %s, and names it: one %s", async (command, left) => {
+      const [write, own] = await operationOfAsync(command);
+      const files = left === "of the same commits" ? own : command === "rebase" ? { "MERGE_HEAD": await gitAsync("rev-parse", "HEAD") } : { "rebase-merge/head-name": "refs/heads/another" };
+      const unreadable = path.join(repository.gitFolder, "rebase-merge", "head-name");
       runner.onAnswered = async run => {
         if (!isOperation(run, command))
           return;
-        if (left === "another one")
-          await keepAsync({ "rebase-merge/head-name": "refs/heads/another" });
+        if (left === "that can't be read")
+          await mkdir(unreadable, { recursive: true });
         else
-          await mkdir(path.join(repository.gitFolder, "rebase-merge", "head-name"), { recursive: true });
+          await keepAsync(files);
       };
-      failAs(command, BEGUN[command], Number.MAX_SAFE_INTEGER);
+      runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from("error: it failed\n"), false) : null;
+      const KINDS = { "merge": OperationKind.Merge, "cherry-pick": OperationKind.CherryPick, "revert": OperationKind.Revert, "rebase": OperationKind.Rebase } as const;
+      const kind = left === "that can't be read" ? null : left === "of the same commits" ? KINDS[command] : command === "rebase" ? OperationKind.Merge : OperationKind.Rebase;
 
       const failure = await runAsync(write);
 
       assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one" ? OperationKind.Rebase : null));
-      assert.equal(startedWrites(), 0);
+      assert.equal(failure.message, Resources.formatOperationLeft(command, kind));
+      assert.deepEqual([runner.given.length, left === "that can't be read" ? await FilePresence.existsAsync(unreadable) : await areLeftAsync(files)], [1, true]);
     });
 
-    // The operation there is of the same commits each time, so only what git said, when it began and the commits still to come tell whose it is.
-    test.each(COMMANDS.flatMap(t => [[t, "git didn't say that it began one"], [t, "it began after git ended"], ...t === "cherry-pick" || t === "revert" ? [[t, "more commits are to come"] as const] : []] as const))(
-      "leaves an operation of the same commits alone after a failed %s when %s", async (command, reason) => {
-        const [write, files] = await operationOfAsync(command);
-        runner.onAnswered = async run => {
-          if (isOperation(run, command))
-            await keepAsync({ ...files, ...reason === "more commits are to come" ? { "sequencer/todo": "pick another" } : {} });
-        };
-        failAs(command, reason === "git didn't say that it began one" ? "fatal: it failed\n" : BEGUN[command], reason === "it began after git ended" ? 0 : Number.MAX_SAFE_INTEGER);
-
-        const failure = await runAsync(write);
-
-        assert.ok(failure instanceof OperationLeftException);
-        assert.deepEqual([startedWrites(), await areLeftAsync(files)], [0, true]);
-      });
-
-    test.each([...COMMANDS.map(t => [t, false] as const), ["rebase", true] as const])("ends the %s it began itself, which a failed one left (with no branch checked out: %s)", async (command, isDetached) => {
-      const [write, files] = await operationOfAsync(command, isDetached);
-      const start = await gitAsync("rev-parse", "HEAD");
-      runner.onAnswered = async run => {
-        if (isOperation(run, command))
-          await keepAsync(files);
-      };
-      failAs(command, BEGUN[command], Number.MAX_SAFE_INTEGER);
-
-      const failure = await runAsync(write);
-
-      assert.ok(command === "merge" || command === "rebase" ? failure instanceof GitFailedException : failure instanceof PickEmptyException);
-      assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync(files)], [1, start, false]);
-    });
-
-    test.each(["its own", "another program's"])("ends a real merge that a hook stopped, and leaves the same one begun again alone: %s", async whose => {
+    test.each([GitNames.continueOperationMethod, GitNames.abortOperationMethod])("leaves a real merge that a hook stopped, for the person's %s", async method => {
       const topic = await commitAsync("Topic");
       await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
       const start = await gitAsync("rev-parse", "HEAD");
@@ -1139,17 +1210,15 @@ export class LastMoments {
       await mkdir(path.dirname(hook), { recursive: true });
       await writeFile(hook, "#!/bin/sh\nexit 1\n");
       await chmod(hook, 0o755);
-      runner.onAnswered = async run => {
-        if (whose === "its own" || !isOperation(run, "merge"))
-          return;
-        await gitAsync("merge", "--abort");
-        await gitAsync("merge", "--quiet", "--no-commit", topic);
-      };
 
       const failure = await runAsync(new PickWriter(runner, hooks, GitNames.mergeMethod, topic));
+      await unlink(hook);
 
-      assert.ok(whose === "its own" ? failure instanceof GitFailedException : failure instanceof OperationLeftException, String(failure));
-      assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], whose === "its own" ? [2, start, false] : [1, start, true]);
+      assert.ok(failure instanceof OperationLeftException, String(failure));
+      assert.equal(failure.message, Resources.formatOperationLeft("merge", OperationKind.Merge));
+      assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [1, start, true]);
+      assert.equal(await runAsync(new OperationWriter(runner, hooks, method)), null);
+      assert.deepEqual([await gitAsync("rev-parse", method === GitNames.continueOperationMethod ? "HEAD^" : "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [start, false]);
     });
 
     // Git keeps a cherry-pick in progress when a hook stops its commit, and of a revert only the staged change, so there is nothing to go on with or to abort then.
@@ -1184,23 +1253,6 @@ export class LastMoments {
       assert.equal(await runAsync(new OperationWriter(runner, hooks, goesOn ? GitNames.continueOperationMethod : GitNames.abortOperationMethod)), null);
       const after = await statuses.readAsync(folders);
       assert.deepEqual([after.operation, after.entries, await gitAsync("rev-parse", goesOn ? "HEAD^" : "HEAD")], [null, [], before]);
-    });
-
-    test("ends the cherry-pick it started itself, which one that changes nothing left, and only while the branch is at the commit it was", async () => {
-      const empty = await commitAsync("Empty");
-      const pick = (): PickWriter => new PickWriter(runner, hooks, GitNames.cherryPickMethod, empty);
-
-      const ended = await runAsync(pick());
-      const isLeft = (await readdir(repository.gitFolder)).includes("CHERRY_PICK_HEAD");
-      runner.onAnswered = async run => {
-        if (run.access === Access.Write && run.arguments.includes("cherry-pick") && !run.arguments.includes("--abort"))
-          await gitAsync("update-ref", "HEAD", empty);
-      };
-      const failure = await runAsync(pick());
-
-      assert.ok(ended instanceof PickEmptyException && !isLeft);
-      assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick));
     });
 
     test("passes on git's failure to put back what was staged after an applied stash's files", async () => {

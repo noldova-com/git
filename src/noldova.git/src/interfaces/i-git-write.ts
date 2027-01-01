@@ -10,6 +10,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import type { GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import type { WriteComparison } from "../enums/write-comparison.ts";
+import type { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { StepTimes } from "../models/step-times.ts";
 import type { IWriteCheckpoint } from "./i-write-checkpoint.ts";
@@ -40,6 +41,9 @@ export interface IGitWrite {
 
   /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
   isBasedOnStatus?(folders: RepositoryFolders): boolean;
+
+  /** Whether the write itself is all that moved a branch from one to the other, without which it has no undo: by default, when only the checked-out one moved. */
+  isOwn?(before: RefSnapshot, after: RefSnapshot): boolean;
 
   requestAsync(folders: RepositoryFolders, status: GitStatus, call: IWriteCall, signal?: AbortSignal): Promise<IPermissionRequest | null>;
 

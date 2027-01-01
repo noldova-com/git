@@ -181,7 +181,7 @@ export class UndoWriter implements IGitWrite {
     await this.removeSettingsAsync(folders, settings, signal);
   }
 
-  // The branch a switch left is where the switch left it, so going back to it shows the files that were there.
+  // The branch a switch left is still at the commit that was checked out before it, so going back shows the files that were there.
   private async requireReturnBranchAsync(folders: RepositoryFolders, entry: GitJournalEntry, signal?: AbortSignal): Promise<void> {
     if (Object.isNull(entry.branch))
       return;

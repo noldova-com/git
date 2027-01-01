@@ -153,9 +153,9 @@ export class StashEntryWriter implements IGitWrite {
 
   private async indexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<number> {
     const result = await this.readAsync(folders, StashEntryWriter.IDS, StashEntryWriter.LIST_LIMITS, signal);
-    // Git fails for the list of no stash at all too, which only the ref's being gone tells.
-    if ((result.exit.code !== 0 || result.isTruncated) && !Object.isNull(await this.refs.readAsync(folders.top, Resources.stashRef, signal)))
-      throw StashEntryWriter.failureOf(Resources.stashIdsArguments, result);
+    // What a list that failed or was cut holds is never taken. Git fails for the list of no stash at all too, which only the ref's being gone tells.
+    if (result.exit.code !== 0 || result.isTruncated)
+      throw Object.isNull(await this.refs.readAsync(folders.top, Resources.stashRef, signal)) ? new StashGoneException() : StashEntryWriter.failureOf(Resources.stashIdsArguments, result);
     const index = result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).indexOf(this.id);
     if (index < 0)
       throw new StashGoneException();

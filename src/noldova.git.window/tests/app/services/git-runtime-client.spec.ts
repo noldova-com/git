@@ -310,7 +310,8 @@ describe("GitRuntimeClient", () => {
     const client: GitRuntimeClient = new GitRuntimeClient(context);
     const id: string = "0123456789abcdef0123456789abcdef01234567";
     const listed: GitBranches = new GitBranches("main", ["listed", "main"], ["origin", "second"], ["origin/elsewhere", "second/elsewhere", "second/listed", "stray"], [],
-      [new GitBranchTip("listed", id, "2027-01-01T10:00:00+01:00")], undefined, ["a", "b", "c", "d"].map(t => t.repeat(40)));
+      [new GitBranchTip("listed", id, "2027-01-01T10:00:00+01:00")], undefined,
+      [["origin/elsewhere", "a"], ["second/elsewhere", "b"], ["second/listed", "c"], ["stray", "d"]].map(([t = "", u = ""]) => new GitBranchTip(t, u.repeat(40), "2027-01-01T10:00:00+01:00")));
     const unread: GitBranches = new GitBranches("main", ["main"], ["origin"], ["origin/elsewhere"]);
 
     await client.switchListedBranchAsync(folder, "listed", "f1", listed, "second/listed");
@@ -319,14 +320,16 @@ describe("GitRuntimeClient", () => {
     await client.switchListedBranchAsync(folder, "stray", "f1", listed, "stray");
     await client.switchListedBranchAsync(folder, "gone", "f1", listed, "origin/gone");
     await client.switchListedBranchAsync(folder, "unlisted", "f1", null);
+    await client.switchListedBranchAsync(folder, "unlisted", "f1", null, "origin/unlisted");
 
     expect(context.callsOf("requestAsync")).toEqual([
       ["git.switchBranch", { folder, name: "listed", basedOn: "f1", commit: id }],
       ["git.switchBranch", { folder, name: "elsewhere", basedOn: "f1", commit: "b".repeat(40), remoteBranch: "second/elsewhere" }],
       ["git.switchBranch", { folder, name: "elsewhere", basedOn: "f1", remoteBranch: "origin/elsewhere" }],
       ["git.switchBranch", { folder, name: "stray", basedOn: "f1" }],
-      ["git.switchBranch", { folder, name: "gone", basedOn: "f1" }],
-      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1" }]
+      ["git.switchBranch", { folder, name: "gone", basedOn: "f1", remoteBranch: "origin/gone" }],
+      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1" }],
+      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1", remoteBranch: "origin/unlisted" }]
     ]);
   });
 
