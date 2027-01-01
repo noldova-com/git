@@ -159,7 +159,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
 
     assert.deepEqual([await reading.readAsync("n.txt", true), await reading.readAsync("b.txt", true)], [
       { path: "n.txt", original: "", modified: "new\n", binary: false, missing: false },
-      { path: "b.txt", original: "b\n", modified: "", binary: false, missing: false }
+      { path: "b.txt", original: "b\n", modified: "", binary: false, missing: false, stagedMissing: true }
     ]);
   });
 
