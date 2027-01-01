@@ -27,7 +27,7 @@ export class RemoteUrl {
     const { host, path } = RemoteUrl.toRemote(Resources.cloneRemoteName, url);
     if (Object.isNull(host) || Object.isNull(path))
       return "";
-    const port: string = Resources.urlSchemePattern.test(url) ? RemoteUrl.parse(url)?.port ?? "" : "";
+    const port: string = (Resources.urlSchemePattern.test(url) ? RemoteUrl.parse(url) : null)?.port ?? "";
     return `${host}${port.length === 0 ? "" : `:${port}`}/${path}`;
   }
 

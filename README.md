@@ -107,7 +107,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 |---|---|---|
 | `src/noldova.git/tests/services/many-changes.test.ts` | 53.0 s | 5 tests read, page, stage, unstage and discard a real status of 25,000 changes. |
 | `src/noldova.git.github.window/tests/app/components/github-host-row/github-host-row-look.spec.ts` | 6.1 s | 27 look tests draw the pull request row in light, dark and forced colours, with each check state's glyph from the kit, and measure it in rem. |
-| `src/noldova.git/tests/services/pull.writer.test.ts` | 6.0 s | 19 tests pull from real remotes, past and into uncommitted changes, with hooks, submodules and filters. |
+| `src/noldova.git/tests/services/pull.writer.test.ts` | 6.0 s | 20 tests pull from real remotes, past and into uncommitted changes, with hooks, submodules and filters. |
 | `src/noldova.git/tests/services/undo.writer.test.ts` | 52.0 s | 37 tests undo real commits, stagings, switches, merges, stashes and branch changes, and refuse each undo the repository has moved past. |
 | `src/noldova.git/tests/services/worktree.service.test.ts` | 6.2 s | 44 tests create, lock, remove and recover real worktrees with real git, some five at once. |
 | `src/noldova.git/tests/services/push.writer.test.ts` | 33.9 s | 18 tests push to real remotes, publish new branches and read each refusal by git's words. |

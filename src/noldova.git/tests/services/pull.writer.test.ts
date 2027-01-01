@@ -432,6 +432,17 @@ describe("PullWriter", () => {
     });
   });
 
+  test("starts no pull once the remote's address can't be read any more, and fails with git's answer as untrusted text", async () => {
+    await pulls.trackAsync();
+    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
+    const status = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
+    await repository.runGitAsync(["remote", "remove", "origin"]);
+
+    await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof GitFailedException && error.output.source === UntrustedSource.Repository);
+
+    assert.ok(!commands.some(t => t.startsWith("pull")));
+  });
+
   test("tells an unknown host key, a refused SSH key and a sign-in it can't give from the remote's real answers, as a push does", async () => {
     await pulls.trackAsync();
     await pulls.advanceRemoteAsync();
