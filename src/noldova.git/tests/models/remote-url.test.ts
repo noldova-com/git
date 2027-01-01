@@ -42,6 +42,12 @@ describe("RemoteUrl", () => {
       assert.equal(RemoteUrl.toRemote("origin", url).path, null, url);
   });
 
+  test("shows an address by its host, a port it names and its path, never a name or a password, and by nothing when it names no host or path", () => {
+    assert.deepEqual(["https://person:token@host.example/team/repo.git", "ssh://git@host.example:2222/team/repo", "git@host.example:team/repo.git", "https://host.example:443/a/b",
+      "/srv/repo.git", "C:\\repos\\one", "file:///srv/repo.git", "https://exa mple.com/a", "https://host/"].map(t => RemoteUrl.placeOf(t)),
+    ["host.example/team/repo", "host.example:2222/team/repo", "host.example/team/repo", "host.example/a/b", "", "", "", "", ""]);
+  });
+
   test("reads the user name of an HTTPS URL, decoded, and none from SSH, scp-style, local or unreadable addresses, nor one with a space, a colon or a control character", () => {
     assert.deepEqual(["https://Kim@github.com/a/b", "http://kim:secret@host/a", "https://kim%40example.com@dev.azure.com/o/p/_git/r"].map(t => RemoteUrl.userOf(t)),
       ["Kim", "kim", "kim@example.com"]);

@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, test } from "vitest";
 
-import { FileState, StatusEntry } from "@noldova/git.protocol";
+import { FileState, GitRemote, RemoteTransport, StatusEntry } from "@noldova/git.protocol";
 
 import { ParsedStatus } from "../../src/models/parsed-status.ts";
 import { StatusFingerprint } from "../../src/services/status-fingerprint.ts";
@@ -59,6 +59,16 @@ describe("StatusFingerprint", () => {
 
     assert.equal(new Set(seen).size, 5);
     assert.equal(await readAsync(""), seen[4]);
+  });
+
+  test("moves with the files, the repository and the remote's addresses, and with nothing else of the remote", () => {
+    const remoteAt = (location: string | null, host: string = "host.example"): GitRemote => new GitRemote("origin", host, "team/repo", RemoteTransport.Ssh, undefined, location);
+    const first = StatusFingerprint.of("files", "r1", remoteAt("4f2a"));
+
+    assert.match(first, /^[0-9a-f]{64}$/v);
+    assert.equal(StatusFingerprint.of("files", "r1", remoteAt("4f2a", "other.example")), first);
+    assert.equal(new Set([first, StatusFingerprint.of("more", "r1", remoteAt("4f2a")), StatusFingerprint.of("files", "r2", remoteAt("4f2a")),
+      StatusFingerprint.of("files", "r1", remoteAt("9c1e")), StatusFingerprint.of("files", "r1", null)]).size, 5);
   });
 
   test("fails on a file it can't stat for a reason other than its absence, rather than reading it as missing", async () => {

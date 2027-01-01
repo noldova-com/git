@@ -48,6 +48,14 @@ describe("ProgramRun", () => {
       [onErrors, onErrors, null]);
   });
 
+  test("a run has no settings of its own and nothing that runs last before it, unless given, and a copy keeps both", () => {
+    const before = (): Promise<void> => Promise.resolve();
+    const run = ProgramRun.readGit(new GitArguments(["status"]), "/work", limits);
+    const set = run.withVariables({ KEY: "value" }).after(before).unlogged();
+
+    assert.deepEqual([run.variables, run.before, set.variables, set.before, set.arguments], [{}, null, { KEY: "value" }, before, ["status"]]);
+  });
+
   test("a git write names its git folder and its common git folder", () => {
     const signal = new AbortController().signal;
 

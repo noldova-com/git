@@ -96,6 +96,23 @@ describe("RemoteReader", () => {
     assert.deepEqual((await reader.readNamedAsync(repository.folder, "origin"))?.toJson(), expected);
   });
 
+  test("marks a remote's addresses with a hash that changes with its name, its address, a push address or a rewrite, and with no other setting", async () => {
+    await configureAsync('[remote "origin"]', "\turl = https://person:hidden@host/a/one");
+    const markAsync = async (): Promise<string> => (await reader.readAsync(repository.folder, "main"))?.location ?? "";
+    const marks: string[] = [await markAsync()];
+    await configureAsync('[remote "origin"]', "\tprune = true", "[user]", "\temail = person@example.com");
+    const same: string = await markAsync();
+    for (const change of [['[url "https://mirror/"]', "\tpushInsteadOf = https://host/"], ['[remote "origin"]', "\tpushurl = https://host/a/two"],
+      ['[url "https://near/"]', "\tinsteadOf = https://person:hidden@host/"]]) {
+      await configureAsync(...change);
+      marks.push(await markAsync());
+    }
+
+    assert.equal(same, marks[0]);
+    assert.equal(new Set(marks).size, 4);
+    assert.ok(marks.every(t => /^[0-9a-f]{64}$/v.test(t)));
+  });
+
   test("takes the branch's last remote value, the one git uses", async () => {
     await configureAsync('[remote "origin"]', "\turl = https://host/a/b", '[remote "fork"]', "\turl = https://host/c/d", '[branch "main"]', "\tremote = origin", "\tremote = fork");
 
