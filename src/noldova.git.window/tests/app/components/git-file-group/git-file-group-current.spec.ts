@@ -13,7 +13,7 @@ import { FileState, GitFileTexts, LineCounts, type StatusEntry } from "@noldova/
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFailed, onTestFinished } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import type { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
@@ -30,15 +30,7 @@ import { RowOutline } from "../../../fixtures/row-outline.fixture.ts";
 describe("GitFileGroupComponent's row of the diff in the active tab", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
 
-  afterEach(async () => {
-    try {
-      await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
-      (await AppearanceFixture.parkPointerAsync()).remove();
-    }
-    finally {
-      AppearanceFixture.reset();
-    }
-  });
+  afterEach(() => AppearanceFixture.reset());
 
   // A tab of the window that shows the diff of the file it's given, or no diff.
   const tab = (): WritableSignal<GitDiffTarget | null> => {
@@ -235,6 +227,7 @@ describe("GitFileGroupComponent's row of the diff in the active tab", () => {
   });
 
   it.each(AppearanceFixture.modes)("looks as the kit's current tree row, at rest, clicked and under the pointer, in %s mode", async mode => {
+    onTestFailed(async () => (await AppearanceFixture.parkPointerAsync()).remove());
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const counts: LineCounts = new LineCounts(12, 3);
     const view: GitViewFixture = await render(() => [GitFixtures.entry("docs/c.md", FileState.Modified, FileState.Modified, counts),
@@ -260,6 +253,9 @@ describe("GitFileGroupComponent's row of the diff in the active tab", () => {
   });
 
   it("fills with Highlight, its text and counts in HighlightText, in forced colours", async () => {
+    onTestFinished(async () => {
+      await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "none" }] });
+    });
     await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const view: GitViewFixture = await render(() => [GitFixtures.entry("src/a.ts", FileState.Unmodified, FileState.Modified, new LineCounts(12, 3))]);
