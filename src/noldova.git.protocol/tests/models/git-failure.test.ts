@@ -29,6 +29,15 @@ describe("GitFailure", () => {
     assert.deepEqual(GitFailure.fromJson(failure.toJson()), failure);
   });
 
+  it("names the failed command when what it printed can be read, and refuses an id that is empty or not one line", () => {
+    const failure = new GitFailure(FailureCode.Unavailable, null, "The push failed.", null, undefined, "7");
+
+    assert.deepEqual(failure.toJson(), { code: "Unavailable", gitCode: null, message: "The push failed.", gitVersion: null, commandId: "7" });
+    assert.deepEqual(GitFailure.fromJson(JSON.parse(JSON.stringify(failure.toJson()))), failure);
+    for (const commandId of ["", "7\n8"])
+      assert.throws(() => GitFailure.fromJson({ ...failure.toJson(), commandId }), { name: "ProtocolFieldException", field: "$.commandId" });
+  });
+
   it("names the version of a git that is too old, or none when git didn't say", () => {
     for (const version of ["2.34.1", "2.39.0.windows.1", null]) {
       const failure = new GitFailure(FailureCode.Unavailable, GitCode.GitTooOld, "Git is too old.", version);

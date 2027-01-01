@@ -20,4 +20,9 @@ export abstract class GitFailureException extends GitException {
   protected constructor(message: string, options?: ExceptionOptions) {
     super(message, options);
   }
+
+  // What the person reads in the window. An agent reads the message itself, which may name the output that comes with it.
+  public get personMessage(): string {
+    return this.message;
+  }
 }

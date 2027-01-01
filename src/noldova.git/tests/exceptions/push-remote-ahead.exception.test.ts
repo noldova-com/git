@@ -22,7 +22,7 @@ describe("PushRemoteAheadException", () => {
     const error = new PushRemoteAheadException(output);
 
     assert.equal(error.name, "PushRemoteAheadException");
-    assert.equal(error.message, "The remote has commits this branch doesn't. Fetch, then push again; git's output comes with the failure as untrusted text.");
+    assert.equal(error.message, "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again; git's output comes with the failure as untrusted text.");
     assert.equal(error.code, FailureCode.Git);
     assert.equal(error.gitCode, GitCode.PushBehind);
     assert.deepEqual(error.output, output);

@@ -69,6 +69,19 @@ export class Resources {
   public static readonly unknownHooks: string = "Unknown: the hooks couldn't be read, so any of them may run";
   public static readonly hooksUnreadable: string = "The repository's hooks couldn't be read.";
   public static readonly filtersLabel: string = "Filters that will run";
+  public static readonly commitHookFailedForPerson: string = "The commit failed. A hook in the repository may have refused it.";
+  public static readonly upstreamNotSetForPerson: string = "The push went through, but the branch's upstream couldn't be set.";
+  public static readonly pushRejectedForPerson: string = "The remote refused the push.";
+  public static readonly pushRemoteAheadForPerson: string = "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again.";
+  public static readonly continueMarkersLeftForPerson: string = "A file still has conflict markers. Remove them, then continue.";
+  public static readonly gitReadFailed: string = "Git couldn't read the repository.";
+  public static readonly switchFailed: string = "Couldn't switch the branch.";
+  public static readonly refFailed: string = "Couldn't change the branch or tag.";
+  public static readonly undoFailed: string = "The undo failed.";
+  public static readonly stashFailed: string = "The stash action failed.";
+  public static readonly stageFailed: string = "Couldn't stage or unstage the changes.";
+  public static readonly filesFailed: string = "Couldn't change the files.";
+  public static readonly initFailed: string = "Couldn't create the repository.";
   public static readonly commitHookFailed: string = "git commit failed, and the repository has hooks that can refuse a commit; their output comes with the failure as untrusted text.";
   public static readonly pushDetached: string = "HEAD is detached, so there's no branch to push. Switch to a branch first.";
   public static readonly pushNoRemote: string = "The branch has no remote to push to: it names none, and the repository has none or several.";
@@ -601,7 +614,7 @@ export class Resources {
   public static readonly lineEndPattern: RegExp = /\r?\n$/v;
   public static readonly rejectedPattern: RegExp = /^!/mv;
   public static readonly remoteAheadPattern: RegExp = /^!.*\((?:non-fast-forward|fetch first)\)$/mv;
-  public static readonly pushRemoteAhead: string = "The remote has commits this branch doesn't. Fetch, then push again; git's output comes with the failure as untrusted text.";
+  public static readonly pushRemoteAhead: string = "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again; git's output comes with the failure as untrusted text.";
   public static readonly hostKeyFailedPattern: RegExp = /Host key verification failed/v;
   public static readonly keyRefusedPattern: RegExp = /Permission denied \(publickey/v;
   public static readonly credentialsPattern: RegExp = /terminal prompts disabled|could not read (?:Username|Password)/v;
@@ -1017,6 +1030,8 @@ export class Resources {
   public static readonly journalLimitMaximum: number = 500;
   public static readonly undoHistorySetting: string = "git.undoHistory";
   public static readonly commandLogLimit: number = 200;
+  public static readonly commandOutputCharacters: number = 16_000;
+  public static readonly commandNamePattern: RegExp = /^[a-z][a-z\-]*$/v;
   public static readonly commandLineLimit: number = 1000;
   public static readonly configOption: string = "-c";
   public static readonly unquotedWordPattern: RegExp = /^[^\s"']+$/u;
@@ -1286,6 +1301,10 @@ export class Resources {
 
   public static formatUnsafeRepository(folder: string): string {
     return `Git refuses the repository at ${folder}, since another user owns it. If you trust it, add it to safe.directory in your git configuration; the module never does.`;
+  }
+
+  public static formatActionFailed(action: string): string {
+    return `The ${action} failed.`;
   }
 
   public static formatGitFailed(command: string): string {

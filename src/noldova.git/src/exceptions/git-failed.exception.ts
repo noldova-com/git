@@ -24,4 +24,8 @@ export class GitFailedException extends GitFailureException {
     this.output = output;
     this.command = command;
   }
+
+  public override get personMessage(): string {
+    return Resources.gitReadFailed;
+  }
 }

@@ -22,4 +22,8 @@ export class UpstreamNotSetException extends GitFailureException {
 
     this.output = output;
   }
+
+  public override get personMessage(): string {
+    return Resources.upstreamNotSetForPerson;
+  }
 }

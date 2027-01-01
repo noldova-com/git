@@ -17,11 +17,12 @@ export class OutputCleaner {
     const plain = text.replaceAll(Resources.otherLineEndPattern, Resources.lineEnd).replaceAll(Resources.terminalStringPattern, "").replaceAll(Resources.terminalCodePattern, "")
       .replaceAll(Resources.hiddenCharacterPattern, "");
     const lines = OutputCleaner.withoutHeaders(OutputCleaner.withoutTraces(plain.split(Resources.lineEnd)));
-    return OutputCleaner.cleanAddresses(lines.join(Resources.lineEnd))
-      .replaceAll(Resources.requestTargetPattern, "$1")
-      .replaceAll(Resources.credentialFieldPattern, Resources.hiddenValue)
-      .replaceAll(Resources.credentialSchemePattern, Resources.hiddenValue)
-      .replaceAll(Resources.tokenPattern, Resources.hiddenText);
+    return OutputCleaner.withoutSecrets(OutputCleaner.cleanAddresses(lines.join(Resources.lineEnd)).replaceAll(Resources.requestTargetPattern, "$1"));
+  }
+
+  // For one line that isn't git's output, such as a command as it ran.
+  public static cleanLine(text: string): string {
+    return OutputCleaner.withoutSecrets(OutputCleaner.cleanAddresses(text));
   }
 
   // An address keeps its scheme, host and path.
@@ -31,6 +32,11 @@ export class OutputCleaner {
 
   public static cut(text: string, characters: number): string {
     return text.length <= characters ? text : `${text.slice(0, characters - Resources.outputCut.length).replace(Resources.halfCharacterPattern, "")}${Resources.outputCut}`;
+  }
+
+  private static withoutSecrets(text: string): string {
+    return text.replaceAll(Resources.credentialFieldPattern, Resources.hiddenValue).replaceAll(Resources.credentialSchemePattern, Resources.hiddenValue)
+      .replaceAll(Resources.tokenPattern, Resources.hiddenText);
   }
 
   // The name and password end at the last @ before the path. A password may hold a raw slash, which looks like a path: then what stands before it isn't a host with a port.

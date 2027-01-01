@@ -56,6 +56,7 @@
       "git.amend",
       "git.journal",
       "git.commandLog",
+      "git.commandOutput",
       "git.undo",
       "git.reset",
       "git.undoCommit",

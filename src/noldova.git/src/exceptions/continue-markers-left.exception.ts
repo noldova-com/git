@@ -21,4 +21,8 @@ export class ContinueMarkersLeftException extends GitFailureException {
     super(Resources.continueMarkersLeft);
     this.output = output;
   }
+
+  public override get personMessage(): string {
+    return Resources.continueMarkersLeftForPerson;
+  }
 }

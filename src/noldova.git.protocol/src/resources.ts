@@ -69,6 +69,12 @@ export class Resources {
   public static readonly entriesField: string = "entries";
   public static readonly checkpointsField: string = "checkpoints";
   public static readonly commandsField: string = "commands";
+  public static readonly commandField: string = "command";
+  public static readonly commandIdField: string = "commandId";
+  public static readonly outputField: string = "output";
+  public static readonly hasOutputField: string = "hasOutput";
+  public static readonly maximumCommandOutput: number = 16_000;
+  public static readonly commandOutputExpected: string = `a text of at most ${Resources.maximumCommandOutput} characters`;
   public static readonly lineField: string = "line";
   public static readonly exitCodeField: string = "exitCode";
   public static readonly millisecondsField: string = "milliseconds";

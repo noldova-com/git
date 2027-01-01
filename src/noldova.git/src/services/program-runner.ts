@@ -22,6 +22,7 @@ import { GitMissingException } from "../exceptions/git-missing.exception.ts";
 import { IndexLockedException } from "../exceptions/index-locked.exception.ts";
 import { ProgramTimedOutException } from "../exceptions/program-timed-out.exception.ts";
 import { CapturedOutput } from "../models/captured-output.ts";
+import { FailedRun } from "../models/failed-run.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRequest } from "../models/program-request.ts";
@@ -30,6 +31,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
+import { FailedRuns } from "./failed-runs.ts";
 import { IndexCopies } from "./index-copies.ts";
 import { RunLanes } from "./run-lanes.ts";
 import { WriteGuard } from "./write-guard.ts";
@@ -71,7 +73,9 @@ export class ProgramRunner {
         exitCode = result.exit.code;
         return result;
       } finally {
-        finish?.(exitCode);
+        const id = finish?.(exitCode);
+        if (!Object.isUndefined(id))
+          FailedRuns.setLogged(run, id);
       }
     });
   }
@@ -103,9 +107,12 @@ export class ProgramRunner {
     const timer: NodeJS.Timeout = timers.setTimeout(() => limit.abort(), run.limits.milliseconds);
     const signal = Object.isUndefined(run.signal) ? limit.signal : AbortSignal.any([run.signal, limit.signal]);
     const request = new ProgramRequest(run, signal, settings);
+    const started = new Date();
     try {
       const process = await this.startProcessAsync(run, request, limit.signal);
       const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors, run.onOutput).finally(() => this.throwIfStopped(run, request, limit.signal));
+      if (result.exit.code !== 0)
+        FailedRuns.add(new FailedRun(run, result, started, Math.max(0, Date.now() - started.getTime())));
       if (ProgramRunner.isIndexLocked(run, result))
         throw new IndexLockedException();
       if (ProgramRunner.isContentMissing(run, result))

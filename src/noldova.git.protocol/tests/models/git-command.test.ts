@@ -31,6 +31,14 @@ describe("GitCommand", () => {
     assert.equal(new GitCommand("9", at, "git push", -1, 1).exitCode, -1);
   });
 
+  it("says whether what it printed can be read, and nothing when it can't", () => {
+    const failed = new GitCommand("7", at, "git push", 1, 5, undefined, true);
+
+    assert.deepEqual(failed.toJson(), { id: "7", at, line: "git push", exitCode: 1, milliseconds: 5, hasOutput: true });
+    assert.deepEqual(GitCommand.fromJson(JSON.parse(JSON.stringify(failed.toJson()))), failed);
+    assert.equal(GitCommand.fromJson({ ...json, hasOutput: false }).hasOutput, false);
+  });
+
   it("refuses an empty or multi-line id and command line, naming its path", () => {
     assert.throws(() => new GitCommand("", at, "git fetch", 0, 1), expected("id", "a text that isn't empty"));
     assert.throws(() => GitCommand.fromJson({ ...json, id: "7\n" }), expected("$.id", "a line of at most 1000 characters without a control character"));

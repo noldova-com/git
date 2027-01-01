@@ -48,6 +48,7 @@ export class GitNames {
   public static readonly discardMethod: string = "git.discard";
   public static readonly journalMethod: string = "git.journal";
   public static readonly commandLogMethod: string = "git.commandLog";
+  public static readonly commandOutputMethod: string = "git.commandOutput";
   public static readonly undoMethod: string = "git.undo";
   public static readonly resetMethod: string = "git.reset";
   public static readonly undoCommitMethod: string = "git.undoCommit";

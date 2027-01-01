@@ -13,15 +13,16 @@ import { Resources } from "../resources.ts";
 import { FieldCheck } from "./field-check.ts";
 
 export class GitCommand {
-  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.atField, Resources.lineField, Resources.exitCodeField, Resources.millisecondsField];
+  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.atField, Resources.lineField, Resources.exitCodeField, Resources.millisecondsField, Resources.hasOutputField];
 
   public readonly id: string;
   public readonly at: string;
   public readonly line: string;
   public readonly exitCode: number | null;
   public readonly milliseconds: number;
+  public readonly hasOutput: boolean;
 
-  public constructor(id: string, at: string, line: string, exitCode: number | null, milliseconds: number, reader?: JsonReader) {
+  public constructor(id: string, at: string, line: string, exitCode: number | null, milliseconds: number, reader?: JsonReader, hasOutput: boolean = false) {
     FieldCheck.requireText(id, Resources.idField, reader);
     FieldCheck.requireLine(id, Resources.idField, reader);
     if (!Resources.dateTimePattern.test(at) || Number.isNaN(Date.parse(at)))
@@ -37,6 +38,7 @@ export class GitCommand {
     this.line = line;
     this.exitCode = exitCode;
     this.milliseconds = milliseconds;
+    this.hasOutput = hasOutput;
   }
 
   public static fromJson(value: unknown, path?: string): GitCommand {
@@ -46,7 +48,8 @@ export class GitCommand {
   public static fromReader(reader: JsonReader): GitCommand {
     FieldCheck.refuseUnknownFields(reader, GitCommand.FIELDS);
     return new GitCommand(reader.readString(Resources.idField), reader.readString(Resources.atField), reader.readString(Resources.lineField),
-      reader.readNullableInteger(Resources.exitCodeField), reader.readInteger(Resources.millisecondsField), reader);
+      reader.readNullableInteger(Resources.exitCodeField), reader.readInteger(Resources.millisecondsField), reader,
+      reader.hasField(Resources.hasOutputField) && reader.readBoolean(Resources.hasOutputField));
   }
 
   public toJson(): JsonObject {
@@ -55,7 +58,8 @@ export class GitCommand {
       [Resources.atField]: this.at,
       [Resources.lineField]: this.line,
       [Resources.exitCodeField]: this.exitCode,
-      [Resources.millisecondsField]: this.milliseconds
+      [Resources.millisecondsField]: this.milliseconds,
+      ...this.hasOutput ? { [Resources.hasOutputField]: true } : {}
     };
   }
 }

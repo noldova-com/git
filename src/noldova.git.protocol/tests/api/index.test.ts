@@ -43,6 +43,8 @@ describe("The protocol package's API", () => {
       "GitCode",
       "GitCommand",
       "GitCommandLog",
+      "GitCommandOutput",
+      "GitCommandOutputParams",
       "GitCommit",
       "GitCommitDetail",
       "GitCommitDetailParams",

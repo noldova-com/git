@@ -47,6 +47,14 @@ describe("MethodFailures", () => {
       assert.deepEqual(failureOf(error), { code: desktop, message: error.message, details: { code, gitCode, message: error.message, gitVersion: null } }, error.name);
   });
 
+  test("says what the window asks it to say, and names the command whose output it can read", () => {
+    const error = MethodFailures.toMethodFailure(new StaleRemovalException(), "The push to https://person:made-up@host failed.", "7");
+    assert.ok(error instanceof MethodFailureException);
+
+    assert.deepEqual([error.failure.message, error.failure.details],
+      ["The push to https://host failed.", { code: FailureCode.Stale, gitCode: null, message: "The push to https://host failed.", gitVersion: null, commandId: "7" }]);
+  });
+
   test("answers a missing or old git as unavailable, keeping its Git code", () => {
     for (const [error, gitCode] of [[new GitMissingException("git", new Error("spawn git ENOENT")), GitCode.GitMissing], [new GitTooOldException(null), GitCode.GitTooOld]] as const)
       assert.deepEqual(failureOf(error), {

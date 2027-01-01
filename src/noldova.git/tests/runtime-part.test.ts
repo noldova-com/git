@@ -20,7 +20,7 @@ import { FailureCode as DesktopCode, NotificationPost, ShellClients } from "@nol
 import { ClientClosure, MethodFailureException, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import type { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import {
-  DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
+  DiffScopeKind, FailureCode, GitCode, GitCommandLog, GitCommandOutput, GitCommitDetail, GitCommitPath, GitCommitPaths, GitCommitSignature, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitGraph, GitJournal, GitJournalEntry, GitLog, GitMarkerCheck, GitMessageReference,
   GitBranchTrack, GitCloneProgress, GitCommitMessage, GitMergedBranches, GitMessageReferences, GitNames, GitPushDestination, GitRemoteTracks, GitRepositories, GitShownFile, GitStageProgress, GitStatus, GitUndoProgress, GitWorktrees, type JsonValue, SignatureState, SigningFormat, UndoMode,
   WorktreeRecord
 } from "@noldova/git.protocol";
@@ -262,6 +262,7 @@ describe("RuntimePart", () => {
       GitNames.visibleMethod,
       GitNames.journalMethod,
       GitNames.commandLogMethod,
+      GitNames.commandOutputMethod,
       GitNames.loadDiffMethod,
       GitNames.stageMethod,
       GitNames.cancelStageMethod,
@@ -1546,6 +1547,57 @@ describe("RuntimePart", () => {
         failure(DesktopCode.InvalidParams, FailureCode.Refused));
       assert.deepEqual(GitJournal.fromJson(await callAsync(GitNames.journalMethod, { folder: repository.folder })).entries.map(t => t.method),
         [GitNames.stageMethod, GitNames.undoMethod, GitNames.commitMethod, GitNames.resetMethod]);
+    });
+
+    const failureOfAsync = async (call: Promise<JsonValue>): Promise<GitFailure> => {
+      const error: unknown = await call.then(() => null, (reason: unknown) => reason);
+      assert.ok(error instanceof MethodFailureException);
+      return GitFailure.fromJson(error.failure.details);
+    };
+    const outputAsync = async (failed: GitFailure): Promise<GitCommandOutput | null> => {
+      const answer = await writeAsync(GitNames.commandOutputMethod, { id: failed.commandId });
+      return Object.isNull(answer) ? null : GitCommandOutput.fromJson(answer);
+    };
+
+    it("tells a failed write in a plain sentence, and answers what git printed, cleaned, for that command alone and only to the app's main process", async () => {
+      const hook = path.join(repository.gitFolder, "hooks", "pre-commit");
+      await mkdir(path.dirname(hook), { recursive: true });
+      await writeFile(hook, "#!/bin/sh\necho 'lint: https://person:made-up@host/r' >&2\necho 'password=made-up' >&2\nexit 1\n", { mode: 0o755 });
+      await repository.writeAsync("a.txt", "changed\n");
+      await writeAsync(GitNames.stageMethod, { folder: repository.folder, paths: ["a.txt"], basedOn: await basedOnAsync() });
+
+      const failed = await failureOfAsync(writeAsync(GitNames.commitMethod, { folder: repository.folder, message: "Change a", basedOn: await basedOnAsync() }));
+      const log = GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder }));
+      const printed = await outputAsync(failed);
+
+      assert.equal(failed.message, "The commit failed. A hook in the repository may have refused it.");
+      assert.deepEqual(log.commands.map(t => [t.line.split(" ").slice(0, 2).join(" "), t.hasOutput]), [["git update-index", false], ["git commit", true]]);
+      assert.equal(log.commands[1]?.id, failed.commandId);
+      assert.match(printed?.output ?? "", /^lint: https:\/\/host\/r\npassword=\(hidden\)$/mv);
+      assert.ok(!JSON.stringify([failed.toJson(), log.toJson(), printed?.toJson()]).includes("made-up"));
+      assert.equal(await writeAsync(GitNames.commandOutputMethod, { id: "gone" }), null);
+      await assert.rejects(writeAsync(GitNames.commandOutputMethod, { id: failed.commandId }, "another"), (t: unknown) =>
+        t instanceof MethodFailureException && t.failure.code === DesktopCode.Unauthorized);
+    });
+
+    it("logs a read that fails, once however often it fails, and answers what git printed", async () => {
+      const readAsync = async (): Promise<GitFailure> => await failureOfAsync(callAsync(GitNames.commitDetailMethod, { folder: repository.folder, id: "1".repeat(40) }));
+      const [first, second] = [await readAsync(), await readAsync()];
+      const log = GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder }));
+
+      assert.deepEqual([first.message, second.commandId, log.commands.map(t => [t.id, t.line, t.hasOutput])],
+        ["Git couldn't read the repository.", first.commandId, [[first.commandId, "git log", true]]]);
+      assert.match((await outputAsync(first))?.output ?? "", /^fatal: bad object/v);
+    });
+
+    it("answers what git printed for a failed clone, whose folder is gone", async () => {
+      const folder = path.join(repository.root, "copy");
+      const failed = await failureOfAsync(writeAsync(GitNames.cloneMethod, { url: pathToFileURL(path.join(repository.root, "missing")).href, folder }));
+      const printed = await outputAsync(failed);
+
+      assert.ok(printed?.command.line.startsWith("git clone "));
+      assert.match(printed.output, /^fatal: /mv);
+      assert.deepEqual(GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder })).commands, []);
     });
 
     it("logs the git commands a person's writes run, without the module's own settings, and none of its reads", async () => {
