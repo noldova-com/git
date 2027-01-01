@@ -17,7 +17,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
-import { StoppedPartwayException } from "../../src/exceptions/stopped-partway.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
 import { UndoPathsChangedException } from "../../src/exceptions/undo-paths-changed.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
