@@ -411,10 +411,12 @@ describe("GitCommandLogComponent", () => {
       await Wait.drainedAsync();
       const leftOf = (selector: string): number => rem(element.querySelector(`[data-command=c9] ${selector}`)?.getBoundingClientRect().left ?? -1);
       const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+      const boxOf = (selector: string): DOMRect => element.querySelector(`[data-command=c9] ${selector}`)?.getBoundingClientRect() ?? new DOMRect();
       const exit: HTMLElement = element.querySelector<HTMLElement>("[data-command=c9] .exit-text") ?? element;
 
       expect([leftOf(".output-text") - leftOf(".line"), leftOf(".output > .muted") - leftOf(".line"), list.scrollWidth <= list.clientWidth, exit.scrollWidth <= exit.clientWidth])
         .toEqual([0, 0, true, true]);
+      expect([rem(boxOf(".output > .muted").top - boxOf(".output").top) >= 0.5, rem(boxOf(".output").bottom - boxOf(".output-text").bottom)]).toEqual([true, 0.5]);
       await page.screenshot({ element, path: `../../../../../../_build/window/screenshots/git-command-log-${name}-${mode}.png` });
     });
   });

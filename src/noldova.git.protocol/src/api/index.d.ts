@@ -2885,6 +2885,11 @@ export declare class GitDiff {
  */
 export declare class GitFailure {
   /**
+   * What `message` says when a read failed and nothing more is known for the person; a view that says so itself can leave it out.
+   */
+  public static readonly readFailedMessage: string;
+
+  /**
    * The shared failure code.
    */
   public readonly code: FailureCode;

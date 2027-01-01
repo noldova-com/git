@@ -97,7 +97,7 @@
 
 .output {
   grid-column: 2 / -1;
-  padding-bottom: 0.5rem;
+  padding-block: var(--nol-space-2);
 }
 
 .output-text {

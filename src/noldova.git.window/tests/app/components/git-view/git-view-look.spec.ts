@@ -7,7 +7,7 @@
  */
 
 import {
-  ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitCommitSigning, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, LineCounts, LineKind, OperationKind, RemoteTransport,
+  ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitCommitSigning, GitFailure, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, LineCounts, LineKind, OperationKind, RemoteTransport,
   ScanEnd, SigningFormat, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { ApplicationRef, computed } from "@angular/core";
@@ -365,6 +365,19 @@ describe("GitViewComponent in the kit's look", () => {
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failure-${mode}.png` });
   });
 
+  it.each(AppearanceFixture.modes)("starts Show details at the heading's edge where the failure says no more than the heading, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.Unavailable, null, GitFailure.readFailedMessage, null, "c1") },
+      ".empty");
+    view.element.style.width = "25rem";
+    await view.fixture.whenStable();
+
+    const [heading, details]: readonly DOMRect[] = [".heading", ".show-details"].map(t => box(view.find(t)));
+    expect([rem((details?.left ?? 0) - (heading?.left ?? 1)), rem((details?.top ?? 0) - (heading?.bottom ?? 0))]).toEqual([0, 0.5]);
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failed-heading-${mode}.png` });
+  });
+
   it.each(AppearanceFixture.modes)("puts Show details between a failure's text and Dismiss, a gap apart and level with it, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
@@ -498,7 +511,7 @@ describe("GitViewComponent in the kit's look", () => {
     ["folder-unreadable", GitFixtures.failure(FailureCode.Unavailable, GitCode.FolderUnreadable), "Can't read this folder"],
     ["git-missing", GitFixtures.failure(FailureCode.Unavailable, GitCode.GitMissing), "Git isn't installed"],
     ["too-old", GitFixtures.failure(FailureCode.Unavailable, GitCode.GitTooOld, "Git is too old.", "2.34.1"), "Git 2.34.1 is too old"],
-    ["failed", GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the repository.", null, "c1"), Resources.failedHeading]
+    ["failed", GitFixtures.failure(FailureCode.Git, null, "The repository's configuration can't be read.", null, "c1"), Resources.failedHeading]
   ] as const;
 
   it.each(emptyStates.flatMap(([name, failure, heading]) => AppearanceFixture.modes.map(mode => [name, mode, failure, heading] as const)))("draws the %s state's icon, heading and text on one edge in %s mode", async (name, mode, failure, heading) => {

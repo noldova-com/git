@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
+  GitFailure, GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -418,6 +418,13 @@ describe("GitViewComponent", () => {
       ".empty");
 
     expect(view.texts(".heading, .text")).toEqual(["Git couldn't read this folder", "The folder is owned by another user."]);
+  });
+
+  it("leaves out a failure's sentence that only repeats the heading, and keeps its Show details", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.Unavailable, null, GitFailure.readFailedMessage, null, "c1") },
+      ".empty");
+
+    expect(view.texts(".heading, .text, .show-details")).toEqual(["Git couldn't read this folder", "Show details"]);
   });
 
   it("shows the branch, the remote, the merge in progress, the file groups and the commit card, in that order", async () => {

@@ -74,7 +74,6 @@ export class Resources {
   public static readonly pushRejectedForPerson: string = "The remote refused the push.";
   public static readonly pushRemoteAheadForPerson: string = "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again.";
   public static readonly continueMarkersLeftForPerson: string = "A file still has conflict markers. Remove them, then continue.";
-  public static readonly gitReadFailed: string = "Git couldn't read the repository.";
   public static readonly switchFailed: string = "Couldn't switch the branch.";
   public static readonly refFailed: string = "Couldn't change the branch or tag.";
   public static readonly undoFailed: string = "The undo failed.";

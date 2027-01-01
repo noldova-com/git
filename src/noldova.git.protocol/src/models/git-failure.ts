@@ -17,6 +17,8 @@ import { FieldCheck } from "./field-check.ts";
 export class GitFailure {
   private static readonly FIELDS: readonly string[] = [Resources.codeField, Resources.gitCodeField, Resources.messageField, Resources.gitVersionField, Resources.commandIdField];
 
+  public static readonly readFailedMessage: string = Resources.readFailedMessage;
+
   public readonly code: FailureCode;
   public readonly gitCode: GitCode | null;
   public readonly message: string;

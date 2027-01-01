@@ -15,6 +15,10 @@ import { GitCode } from "../../src/enums/git-code.ts";
 import { GitFailure } from "../../src/models/git-failure.ts";
 
 describe("GitFailure", () => {
+  it("has one sentence for a read that failed for no reason it knows", () => {
+    assert.equal(GitFailure.readFailedMessage, "Git couldn't read the repository.");
+  });
+
   it("keeps its code, git's code and its message, and reads back the same", () => {
     const failure = new GitFailure(FailureCode.Git, GitCode.PushRejected, "The remote has commits the branch doesn't.", null);
 

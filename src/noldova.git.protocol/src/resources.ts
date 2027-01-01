@@ -75,6 +75,7 @@ export class Resources {
   public static readonly hasOutputField: string = "hasOutput";
   public static readonly maximumCommandOutput: number = 16_000;
   public static readonly commandOutputExpected: string = `a text of at most ${Resources.maximumCommandOutput} characters`;
+  public static readonly readFailedMessage: string = "Git couldn't read the repository.";
   public static readonly lineField: string = "line";
   public static readonly exitCodeField: string = "exitCode";
   public static readonly millisecondsField: string = "milliseconds";
