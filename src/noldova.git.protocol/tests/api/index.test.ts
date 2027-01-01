@@ -107,6 +107,7 @@ describe("The protocol package's API", () => {
       "GitResetParams",
       "GitResolveParams",
       "GitSaveFileParams",
+      "GitShownFile",
       "GitStageCancelParams",
       "GitStageProgress",
       "GitStash",

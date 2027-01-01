@@ -9,6 +9,7 @@
 import { constants } from "node:fs";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { UntrustedSource } from "@noldova/git.protocol";
 
 import { FolderUnreadableException } from "../exceptions/folder-unreadable.exception.ts";
@@ -16,6 +17,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { NotARepositoryException } from "../exceptions/not-a-repository.exception.ts";
 import { RepositoryNotAbsoluteException } from "../exceptions/repository-not-absolute.exception.ts";
 import { UnsafeRepositoryException } from "../exceptions/unsafe-repository.exception.ts";
+import type { IFolderParams } from "../interfaces/i-folder-params.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
@@ -24,6 +26,7 @@ import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
 import type { GitVersionReader } from "./git-version.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { RepositoryIdentity } from "./repository-identity.ts";
 
 export class RepositoryReader {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
@@ -52,6 +55,20 @@ export class RepositoryReader {
       throw new NotARepositoryException(folder);
     const [top = "", gitFolder = "", commonGitFolder = ""] = lines;
     return new RepositoryFolders(path.resolve(top), path.resolve(gitFolder), path.resolve(commonGitFolder));
+  }
+
+  // The repository of a call's folder, refused when the call names the one it read before and the folder is in another by now, such as the one around a nested
+  // repository that is gone.
+  public async readBoundAsync(params: IFolderParams): Promise<RepositoryFolders> {
+    const folders = await this.readAsync(params.folder);
+    await RepositoryIdentity.requireAsync(folders, params.repository ?? null);
+    return folders;
+  }
+
+  // Looks the folder's repository up again, as right before a write: a linked worktree's folder can name another one while the folders found before are all still there.
+  public async requireStillBoundAsync(params: IFolderParams): Promise<void> {
+    if (!Object.isNull(params.repository ?? null))
+      await this.readBoundAsync(params);
   }
 
   public async isReftableAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<boolean> {

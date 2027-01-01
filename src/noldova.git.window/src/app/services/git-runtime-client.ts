@@ -72,7 +72,7 @@ import {
   GitPushDestinationParams,
   GitPushParams,
   GitResolveParams,
-  GitSaveFileParams,
+  GitSaveFileParams, type GitShownFile,
   GitStatus,
   GitStatusEntries,
   GitStatusEntriesParams,
@@ -233,8 +233,9 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.loadDiffMethod, new GitDiffParams(content.folder, content.scope, content.path, undefined, content.originalPath).toJson(), signal);
   }
 
-  public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null, pathBytes: readonly string[] | null = null): Promise<void> {
-    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn, false, progress, undefined, pathBytes));
+  public async stageAsync(folder: string, paths: readonly string[], basedOn: string, progress: string | null = null, pathBytes: readonly string[] | null = null,
+    repository: string | null = null, shown: GitShownFile | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.stageMethod, new GitPathsParams(folder, paths, basedOn, false, progress, undefined, pathBytes, repository, shown));
   }
 
   public async stageAllAsync(folder: string, basedOn: string, progress: string | null = null): Promise<void> {
@@ -245,8 +246,9 @@ export class GitRuntimeClient {
     await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, [], basedOn, true));
   }
 
-  public async unstageAsync(folder: string, paths: readonly string[], basedOn: string, pathBytes: readonly string[] | null = null): Promise<void> {
-    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn, false, null, undefined, pathBytes));
+  public async unstageAsync(folder: string, paths: readonly string[], basedOn: string, pathBytes: readonly string[] | null = null,
+    repository: string | null = null, shown: GitShownFile | null = null): Promise<void> {
+    await this.requestPathsAsync(GitNames.unstageMethod, new GitPathsParams(folder, paths, basedOn, false, null, undefined, pathBytes, repository, shown));
   }
 
   public async discardAsync(folder: string, paths: readonly string[], basedOn: string): Promise<GitJournalEntry | null> {
@@ -301,12 +303,12 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.unstageLinesMethod, new GitLinesParams(folder, path, lines, hunks, basedOn).toJson());
   }
 
-  public async stageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.stageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
+  public async stageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string, repository: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.stageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn, repository).toJson());
   }
 
-  public async unstageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn).toJson());
+  public async unstageChangeAsync(folder: string, path: string, change: GitShownChange, basedOn: string, repository: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn, repository).toJson());
   }
 
   public async createBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
@@ -399,13 +401,13 @@ export class GitRuntimeClient {
     return GitConflict.fromJson(await this.context.requestAsync(GitNames.conflictMethod, new GitConflictParams(folder, path).toJson()));
   }
 
-  public async fileTextsAsync(folder: string, path: string, staged: boolean, originalPath: string | null = null): Promise<GitFileTexts> {
+  public async fileTextsAsync(folder: string, path: string, staged: boolean, originalPath: string | null = null, repository: string | null = null): Promise<GitFileTexts> {
     return GitFileTexts.fromJson(await this.context.requestAsync(GitNames.fileTextsMethod,
-      new GitFileTextsParams(folder, path, staged, undefined, originalPath).toJson()));
+      new GitFileTextsParams(folder, path, staged, undefined, originalPath, repository).toJson()));
   }
 
-  public async saveFileAsync(folder: string, path: string, text: string, expected: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.saveFileMethod, new GitSaveFileParams(folder, path, text, expected, basedOn).toJson());
+  public async saveFileAsync(folder: string, path: string, text: string, expected: string, basedOn: string, repository: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.saveFileMethod, new GitSaveFileParams(folder, path, text, expected, basedOn, undefined, repository).toJson());
   }
 
   public async markerCheckAsync(folder: string): Promise<GitMarkerCheck> {
@@ -572,9 +574,9 @@ export class GitRuntimeClient {
     return Object.isNull(answer) ? null : GitJournalEntry.fromJson(answer);
   }
 
-  private static changeParamsOf(folder: string, path: string, change: GitShownChange, basedOn: string): GitChangeParams {
+  private static changeParamsOf(folder: string, path: string, change: GitShownChange, basedOn: string, repository: string | null): GitChangeParams {
     const { lines, original, modified } = change;
-    return new GitChangeParams(folder, path, lines.originalStart, lines.originalEnd, lines.modifiedStart, lines.modifiedEnd, original, modified, basedOn);
+    return new GitChangeParams(folder, path, lines.originalStart, lines.originalEnd, lines.modifiedStart, lines.modifiedEnd, original, modified, basedOn, undefined, repository);
   }
 
   private static isUnreadable(error: unknown): boolean {

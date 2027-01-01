@@ -141,11 +141,11 @@ export class GitFixtures {
     context.answer("requestAsync", async method => GitFixtures.answerFor(answers, method));
   }
 
-  public static answerFor(answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>, method: string): JsonValue {
-    const found: JsonValue | Error | (() => JsonValue | Error) | undefined = answers[method];
+  public static answerFor(answers: Readonly<Record<string, JsonValue | Error | ((params: unknown) => JsonValue | Error)>>, method: string, params: unknown = null): JsonValue {
+    const found: JsonValue | Error | ((params: unknown) => JsonValue | Error) | undefined = answers[method];
     if (Object.isUndefined(found))
       throw new UnansweredCallException(`requestAsync ${method}`);
-    const answer: JsonValue | Error = Object.isFunction(found) ? found() : found;
+    const answer: JsonValue | Error = Object.isFunction(found) ? found(params) : found;
     if (answer instanceof Error)
       throw answer;
     return answer;

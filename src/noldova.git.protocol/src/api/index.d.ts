@@ -3056,6 +3056,20 @@ export declare class GitPathsParams {
   public readonly pathBytes: readonly string[] | null;
 
   /**
+   * The repository the caller read the file in, as {@link GitFileTexts.repository} names it, or `null` for no check: the call fails as `Refused` when the
+   * folder is in another repository by now, such as the one around a nested repository that is gone, or one put in its place. Its JSON form leaves the field out
+   * when `null`.
+   */
+  public readonly repository: string | null;
+
+  /**
+   * The one path's file as its diff showed it, or `null` for no check: the call fails as `Stale` when the file, its working tree's side to stage or its staged side
+   * to unstage, isn't that any more. It takes `pathBytes` with an empty text, since a diff shows the file whose path is exactly that text. Its JSON form leaves the
+   * field out when `null`.
+   */
+  public readonly shown: GitShownFile | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param paths The paths; 1 to 20000, each relative to the folder, or none with `all`.
@@ -3064,16 +3078,20 @@ export declare class GitPathsParams {
    * @param progress The progress id, or `null`, the default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param pathBytes Each path's bytes in base64, or an empty text for a path that is UTF-8; `null`, the default, when the paths are only texts.
+   * @param repository The repository the caller read the file in, or `null`, the default.
+   * @param shown The one path's file as its diff showed it, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, there are no paths or more than 20000 without `all`, any with it, a path is empty, absolute,
    * too long, starts with a drive letter and a colon, with a colon or with a backslash, or holds a `..` segment or a NUL character, the fingerprint is empty, the progress id is empty or not one line,
-   * or there isn't one text of bytes for each path or one isn't base64.
+   * there isn't one text of bytes for each path or one isn't base64, the repository is empty, or `shown` comes with another number of paths than one or
+   * without `pathBytes` of one empty text.
    * @example
    * ```ts
    * import { GitPathsParams } from "@noldova/git.protocol";
    * export const params: GitPathsParams = new GitPathsParams("/home/a/repo", ["src/a.ts"], "4f2a");
    * ```
    */
-  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, progress?: string | null, reader?: JsonReader, pathBytes?: readonly string[] | null);
+  public constructor(folder: string, paths: readonly string[], basedOn: string, all?: boolean, progress?: string | null, reader?: JsonReader, pathBytes?: readonly string[] | null,
+    repository?: string | null, shown?: GitShownFile | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3091,7 +3109,7 @@ export declare class GitPathsParams {
   public static fromJson(value: unknown, path?: string): GitPathsParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `paths` and `basedOn`, `all` when true and `progress` when set.
+   * Writes the parameters' JSON form, with the fields `folder`, `paths` and `basedOn`, `all` when true, and `progress`, `pathBytes`, `repository` and `shown` when set.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3688,6 +3706,13 @@ export declare class GitChangeParams {
   public readonly basedOn: string;
 
   /**
+   * The repository the caller read the file in, as {@link GitFileTexts.repository} names it, or `null` for no check: the call fails as `Refused` when the
+   * folder is in another repository by now, such as the one around a nested repository that is gone, or one put in its place. Its JSON form leaves the field out
+   * when `null`.
+   */
+  public readonly repository: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param path The file; a relative path.
@@ -3699,10 +3724,11 @@ export declare class GitChangeParams {
    * @param modified The modified text the ranges were found in; may be empty.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param repository The repository the caller read the file in, or `null`, the default.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
   public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, original: string,
-    modified: string, basedOn: string, reader?: JsonReader);
+    modified: string, basedOn: string, reader?: JsonReader, repository?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3716,7 +3742,7 @@ export declare class GitChangeParams {
 
   /**
    * Writes the parameters' JSON form, with the fields `folder`, `path`, `originalStart`, `originalEnd`, `modifiedStart`, `modifiedEnd`,
-   * `original`, `modified` and `basedOn`.
+   * `original`, `modified` and `basedOn`, and `repository` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -6572,12 +6598,20 @@ export declare class GitFileTextsParams {
   public readonly originalPath: string | null;
 
   /**
+   * The repository the caller read the file in before, as {@link GitFileTexts.repository} names it, or `null` for no check: the call fails as `Refused` when the
+   * folder is in another repository by now, such as the one around a nested repository that is gone, or one put in its place. Its JSON form leaves the field out
+   * when `null`.
+   */
+  public readonly repository: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param path The path; relative, without a `..` segment or a NUL, and not starting with a drive letter and a colon, a colon or a backslash.
    * @param staged Whether to read the staged change.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param originalPath The old path of a staged rename, null by default.
+   * @param repository The repository the caller read the file in before, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, either path isn't a relative path inside the repository, or an original path
    * comes without the staged change.
    * @example
@@ -6586,10 +6620,10 @@ export declare class GitFileTextsParams {
    * export const params: GitFileTextsParams = new GitFileTextsParams("C:\\work\\repo", "README.md", true);
    * ```
    */
-  public constructor(folder: string, path: string, staged: boolean, reader?: JsonReader, originalPath?: string | null);
+  public constructor(folder: string, path: string, staged: boolean, reader?: JsonReader, originalPath?: string | null, repository?: string | null);
 
   /**
-   * Reads the parameters from their JSON form; a missing `originalPath` is null.
+   * Reads the parameters from their JSON form; a missing `originalPath` or `repository` is null.
    * @param value The parsed JSON value, untrusted.
    * @param path The parameters' path in error messages; `$` by default.
    * @returns The parameters.
@@ -6604,7 +6638,7 @@ export declare class GitFileTextsParams {
   public static fromJson(value: unknown, path?: string): GitFileTextsParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `path` and `staged`, and `originalPath` when there is one.
+   * Writes the parameters' JSON form, with the fields `folder`, `path` and `staged`, and `originalPath` and `repository` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -6666,6 +6700,17 @@ export declare class GitFileTexts {
   public readonly byteOrderMark: boolean | null;
 
   /**
+   * An opaque id of the repository the texts were read in, which a later read, save, stage or unstage of the file gives back, or `null` when the runtime didn't say.
+   */
+  public readonly repository: string | null;
+
+  /**
+   * Whether the index has no entry for the path, so a staged change deletes the file, which an empty `modified` alone doesn't tell from an empty file; always
+   * `false` for an unstaged change. Its JSON form leaves the field out when false.
+   */
+  public readonly stagedMissing: boolean;
+
+  /**
    * Creates the texts.
    * @param path The path; relative.
    * @param original The original text.
@@ -6675,7 +6720,9 @@ export declare class GitFileTexts {
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param lineEnds How line endings changed, or `null`, the default.
    * @param byteOrderMark Whether the change added the byte order mark, true, or removed it, false, or `null`, the default.
-   * @throws {ProtocolFieldException} When the path isn't relative, or a binary path has a text that isn't empty.
+   * @param repository The repository the texts were read in, or `null`, the default.
+   * @param stagedMissing Whether the index has no entry for the path, false by default.
+   * @throws {ProtocolFieldException} When the path isn't relative, the repository is empty, or a binary path has a text that isn't empty.
    * @example
    * ```ts
    * import { GitFileTexts } from "@noldova/git.protocol";
@@ -6683,7 +6730,7 @@ export declare class GitFileTexts {
    * ```
    */
   public constructor(path: string, original: string, modified: string, binary: boolean, missing: boolean, reader?: JsonReader, lineEnds?: LineEndChange | null,
-    byteOrderMark?: boolean | null);
+    byteOrderMark?: boolean | null, repository?: string | null, stagedMissing?: boolean);
 
   /**
    * Reads the texts from their JSON form.
@@ -6703,7 +6750,7 @@ export declare class GitFileTexts {
   public static fromJson(value: unknown, path?: string): GitFileTexts;
 
   /**
-   * Writes the texts' JSON form, with the fields `path`, `original`, `modified`, `binary` and `missing`, and `lineEnds` and `byteOrderMark` only when they aren't `null`.
+   * Writes the texts' JSON form, with the fields `path`, `original`, `modified`, `binary` and `missing`, and `lineEnds`, `byteOrderMark` and `repository` only when they aren't `null`.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -6754,6 +6801,13 @@ export declare class GitSaveFileParams {
   public readonly basedOn: string;
 
   /**
+   * The repository the caller read the file in, as {@link GitFileTexts.repository} names it, or `null` for no check: the call fails as `Refused` when the
+   * folder is in another repository by now, such as the one around a nested repository that is gone, or one put in its place. Its JSON form leaves the field out
+   * when `null`.
+   */
+  public readonly repository: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param path The path; relative, without a `..` segment or a NUL, and not starting with a drive letter and a colon, a colon or a backslash.
@@ -6761,14 +6815,15 @@ export declare class GitSaveFileParams {
    * @param expected The text it replaces.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder or path is invalid, or the fingerprint is empty.
+   * @param repository The repository the caller read the file in, or `null`, the default.
+   * @throws {ProtocolFieldException} When the folder or path is invalid, or the fingerprint or the repository is empty.
    * @example
    * ```ts
    * import { GitSaveFileParams } from "@noldova/git.protocol";
    * export const params: GitSaveFileParams = new GitSaveFileParams("C:\\work\\repo", "README.md", "", "old\n", "4f2a");
    * ```
    */
-  public constructor(folder: string, path: string, text: string, expected: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, path: string, text: string, expected: string, basedOn: string, reader?: JsonReader, repository?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -6787,7 +6842,7 @@ export declare class GitSaveFileParams {
   public static fromJson(value: unknown, path?: string): GitSaveFileParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `path`, `text`, `expected` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `path`, `text`, `expected` and `basedOn`, and `repository` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -7433,6 +7488,58 @@ export declare class GitUndoProgress {
 
   /**
    * Writes the progress's JSON form, with the field `progress`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A file as its diff showed it, which {@link GitPathsParams.shown} gives with the file to stage or unstage.
+ * @example
+ * ```ts
+ * import { GitShownFile } from "@noldova/git.protocol";
+ * export const shown: GitShownFile = new GitShownFile("new\n", false);
+ * ```
+ */
+export declare class GitShownFile {
+  /**
+   * The changed side's text, compared with CRLF and LF taken as the same and the byte order mark left out, or `null` for a file shown as binary, whose content
+   * wasn't shown and only has to be binary still; untrusted.
+   */
+  public readonly text: string | null;
+
+  /**
+   * Whether the changed side didn't exist: the working tree's file to stage, as {@link GitFileTexts.missing} says, or the index's entry to unstage, as
+   * {@link GitFileTexts.stagedMissing} does. An empty file isn't missing.
+   */
+  public readonly missing: boolean;
+
+  /**
+   * Creates the shown file.
+   * @param text The changed side's text, or `null` for a file shown as binary.
+   * @param missing Whether the changed side didn't exist.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When a missing file has a text that isn't empty.
+   */
+  public constructor(text: string | null, missing: boolean, reader?: JsonReader);
+
+  /**
+   * Reads the shown file from its JSON form; a missing `text` is null.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The shown file's path in error messages; `$` by default.
+   * @returns The shown file.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitShownFile } from "@noldova/git.protocol";
+   * export const shown: GitShownFile = GitShownFile.fromJson({ text: "new\n", missing: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitShownFile;
+
+  /**
+   * Writes the shown file's JSON form, with the field `missing`, and `text` when it isn't `null`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

@@ -1035,6 +1035,8 @@ export class Resources {
   public static readonly textModes: readonly string[] = ["100644", "100755"];
   public static readonly indexEntryArguments: readonly string[] = ["--literal-pathspecs", "ls-files", "-z", "--stage"];
   public static readonly indexEntryPattern: RegExp = /^(\d{6}) ([0-9a-f]{40,64}) 0\t(.*)$/su;
+  public static readonly indexStagePattern: RegExp = /^\d{6} [0-9a-f]{40,64} ([0-3])\t(.*)$/su;
+  public static readonly mergedStage: string = "0";
   public static readonly headEntryArguments: readonly string[] = ["ls-tree", "-z", "HEAD"];
   public static readonly headEntryPattern: RegExp = /^(\d{6}) [a-z]+ ([0-9a-f]{40,64})\t(.*)$/su;
   public static readonly lsTreeCommand: string = "ls-tree";
@@ -1106,6 +1108,7 @@ export class Resources {
   public static readonly privateFileMode: number = 0o600;
   public static readonly newFileFlags: string = "wx";
   public static readonly fileChanged: string = "The file changed on disk since it was opened; reload it to see the change. Nothing was saved.";
+  public static readonly shownFileChanged: string = "The file changed since its diff was shown, so nothing was staged or unstaged. Check its diff again.";
   public static readonly byteOrderMark: string = "\uFEFF";
   public static readonly latin1ByteOrderMark: string = "\u00EF\u00BB\u00BF";
   public static readonly carriageReturnLineFeed: string = "\r\n";
@@ -1197,6 +1200,10 @@ export class Resources {
 
   public static formatFolderUnreadable(folder: string): string {
     return `${folder} can't be read: your account doesn't have permission to open it.`;
+  }
+
+  public static formatRepositoryMoved(folder: string): string {
+    return `${folder} isn't in the repository the file was opened in any more, so nothing was read or written.`;
   }
 
   public static formatNotARepository(folder: string): string {

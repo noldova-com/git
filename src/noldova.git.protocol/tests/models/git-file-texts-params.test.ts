@@ -43,4 +43,13 @@ describe("GitFileTextsParams", () => {
     assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts", staged: false, basedOn: "f" }),
       { name: "ProtocolFieldException", field: "$.basedOn" });
   });
+
+  it("carries the repository the file was read in only when given it, reading back the same, and refuses one that is empty, naming its path", () => {
+    const params = new GitFileTextsParams("/repo", "a.ts", false, undefined, null, "r1");
+
+    assert.deepEqual([params.repository, params.toJson()], ["r1", { folder: "/repo", path: "a.ts", staged: false, repository: "r1" }]);
+    assert.deepEqual(GitFileTextsParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts", staged: false, repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+    assert.throws(() => GitFileTextsParams.fromJson({ folder: "/repo", path: "a.ts", staged: false, repository: 1 }), { name: "JsonException", path: "$.repository" });
+  });
 });

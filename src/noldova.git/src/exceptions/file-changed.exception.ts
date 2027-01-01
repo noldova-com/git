@@ -17,7 +17,7 @@ export class FileChangedException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null = null;
 
-  public constructor() {
-    super(Resources.fileChanged);
+  public constructor(message: string = Resources.fileChanged) {
+    super(message);
   }
 }

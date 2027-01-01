@@ -16,10 +16,10 @@ export class GitHeldRequests {
   private readonly arrived: Map<string, ((answer: JsonValue | Error) => void)[]> = new Map();
   private readonly claims: Map<string, ((settle: (answer: JsonValue | Error) => void) => void)[]> = new Map();
 
-  public constructor(context: FakeWindowPartContext, held: readonly string[], answers: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>> = {}) {
-    context.answer("requestAsync", async method => {
+  public constructor(context: FakeWindowPartContext, held: readonly string[], answers: Readonly<Record<string, JsonValue | Error | ((params: unknown) => JsonValue | Error)>> = {}) {
+    context.answer("requestAsync", async (method, params) => {
       if (!held.includes(method))
-        return GitFixtures.answerFor(answers, method);
+        return GitFixtures.answerFor(answers, method, params);
       const answer: JsonValue | Error = await new Promise<JsonValue | Error>(resolve => this.arrive(method, resolve));
       if (answer instanceof Error)
         throw answer;

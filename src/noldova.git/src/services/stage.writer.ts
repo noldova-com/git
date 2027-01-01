@@ -24,6 +24,7 @@ import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
@@ -41,6 +42,7 @@ export class StageWriter implements IGitWrite {
   private readonly all: boolean;
   private readonly onProgress: ((done: number, total: number) => void) | null;
   private readonly isCancelled: () => boolean;
+  private readonly shown: ShownFileCheck | null;
 
   public constructor(
     runner: ProgramRunner,
@@ -49,7 +51,8 @@ export class StageWriter implements IGitWrite {
     paths: readonly (string | GitPath)[],
     all: boolean = false,
     onProgress: ((done: number, total: number) => void) | null = null,
-    isCancelled: () => boolean = () => false) {
+    isCancelled: () => boolean = () => false,
+    shown: ShownFileCheck | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
@@ -57,6 +60,7 @@ export class StageWriter implements IGitWrite {
     this.all = all;
     this.onProgress = onProgress;
     this.isCancelled = isCancelled;
+    this.shown = shown;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to stage, or a part of the changes where a file and a folder replaced each other, before
@@ -88,7 +92,7 @@ export class StageWriter implements IGitWrite {
       StageWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const paths = this.pathsOf(status);
     const deleted = StatusPaths.deletedIn(status);
     // The deleted files go first, since a new one may take the place of a folder they were in.
@@ -104,7 +108,10 @@ export class StageWriter implements IGitWrite {
         throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
       if (signal?.aborted === true || this.isCancelled())
         return;
-      await this.stageAsync(folders, gitArguments, batch, done, paths.length);
+      await this.stageAsync(folders, gitArguments, batch, done, paths.length, async () => {
+        await look();
+        await this.shown?.requireAsync(folders, status);
+      });
       this.hasWritten = true;
       done += batch.length;
       this.onProgress?.(done, paths.length);
@@ -117,14 +124,16 @@ export class StageWriter implements IGitWrite {
   }
 
   // Stages one batch; git's --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
-  private async stageAsync(folders: RepositoryFolders, gitArguments: GitArguments, batch: readonly GitPath[], done: number, total: number): Promise<void> {
+  private async stageAsync(folders: RepositoryFolders, gitArguments: GitArguments, batch: readonly GitPath[], done: number, total: number,
+    look: () => Promise<void>): Promise<void> {
     let lines = 0;
     const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS.forPaths(batch.length))
       .withInput(GitPath.toInput(batch))
       .watchingOutput(chunk => {
         lines += StageWriter.linesIn(chunk);
         this.onProgress?.(done + Math.min(lines, batch.length), total);
-      });
+      })
+      .after(look);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });

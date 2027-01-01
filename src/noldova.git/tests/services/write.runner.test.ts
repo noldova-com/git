@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -26,6 +26,7 @@ import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { NothingStagedException } from "../../src/exceptions/nothing-staged.exception.ts";
 import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
+import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
 import { RequestDeniedException } from "../../src/exceptions/request-denied.exception.ts";
 import { RequestExpiredException } from "../../src/exceptions/request-expired.exception.ts";
 import { RequestMovedException } from "../../src/exceptions/request-moved.exception.ts";
@@ -43,6 +44,7 @@ import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
+import { RepositoryIdentity } from "../../src/services/repository-identity.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
@@ -61,6 +63,7 @@ class RecordingWrite implements IGitWrite {
   public readonly asked: GitStatus[] = [];
   public readonly ran: GitStatus[] = [];
   public onRun: () => Promise<void> = () => Promise.resolve();
+  public onPrepare: () => Promise<void> = () => Promise.resolve();
   public hasWritten: boolean = false;
   public isVouchable: boolean = false;
 
@@ -76,6 +79,10 @@ class RecordingWrite implements IGitWrite {
   public requestAsync(_folders: RepositoryFolders, status: GitStatus): Promise<IPermissionRequest | null> {
     this.asked.push(status);
     return Promise.resolve(this.requests[Math.min(this.asked.length, this.requests.length) - 1] ?? null);
+  }
+
+  public prepareAsync(): Promise<void> {
+    return this.onPrepare();
   }
 
   public async runAsync(_folders: RepositoryFolders, status: GitStatus): Promise<void> {
@@ -230,6 +237,25 @@ describe("WriteRunner", () => {
     assert.deepEqual(write.ran.map(t => t.fingerprint), [basedOn]);
     assert.equal(write.asked.length, 0);
     assert.deepEqual([writing, written], [[folders.top], [folders.top]]);
+  });
+
+  test("runs a write bound to a repository while it is that one, and refuses it right before it runs once the repository is gone or another is in its place", async () => {
+    const [bound, gone, replaced] = [new RecordingWrite(), new RecordingWrite(), new RecordingWrite()];
+    const identity = await RepositoryIdentity.ofAsync(folders);
+    const runAsync = async (write: RecordingWrite): Promise<void> => await writes.runAsync(folders, await calls.basedOnAsync(), write, null, undefined, undefined, () => RepositoryIdentity.requireAsync(folders, identity));
+    const away = path.join(repository.root, "away");
+    gone.onPrepare = () => rename(folders.gitFolder, away);
+    replaced.onPrepare = async () => {
+      await rename(folders.gitFolder, `${away}-again`);
+      await mkdir(folders.gitFolder);
+    };
+
+    await runAsync(bound);
+    await calls.rejectsAsync(RepositoryMovedException, runAsync(gone), FailureCode.Refused);
+    await rename(away, folders.gitFolder);
+    await calls.rejectsAsync(RepositoryMovedException, runAsync(replaced), FailureCode.Refused);
+
+    assert.deepEqual([bound, gone, replaced].map(t => t.ran.length), [1, 0, 0]);
   });
 
   test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder", async () => {

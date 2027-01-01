@@ -47,10 +47,11 @@ describe("StatusPaths", () => {
     const moved = new GitStatus("main", null, null, [
       new StatusEntry("new", undefined, "old", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null),
       new StatusEntry("copy", undefined, "source", undefined, FileState.Copied, FileState.Unmodified, null, null, null, null),
-      new StatusEntry("bytes", undefined, "a\uFFFDb", "Yf9i", FileState.Renamed, FileState.Unmodified, null, null, null, null)
+      new StatusEntry("bytes", undefined, "a\uFFFDb", "Yf9i", FileState.Renamed, FileState.Unmodified, null, null, null, null),
+      new StatusEntry("c\uFFFDd", "Y/lk", "old", undefined, FileState.Renamed, FileState.Unmodified, null, null, null, null)
     ], false, "f1", null, null);
 
-    assert.deepEqual(["new", "copy", "bytes", "none"].map(t => StatusPaths.originalOf(moved, t)), ["old", null, null, null]);
+    assert.deepEqual(["new", "copy", "bytes", "c\uFFFDd", "none"].map(t => StatusPaths.originalOf(moved, t)), ["old", null, null, null, null]);
   });
 
   test("keeps distinct rename sources with the same readable name", () => {

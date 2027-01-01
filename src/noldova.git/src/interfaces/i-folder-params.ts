@@ -8,4 +8,6 @@
 
 export interface IFolderParams {
   readonly folder: string;
+  /** The repository the caller read the file in, by its identity, which the folder must still be in. */
+  readonly repository?: string | null;
 }

@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, type EffectRef, ElementRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, type Signal,
+import { Component, computed, DestroyRef, effect, type EffectRef, ElementRef, ErrorHandler, inject, InjectionToken, Injector, input, type InputSignal, linkedSignal, type Signal,
   signal, untracked, viewChild, type WritableSignal } from "@angular/core";
 import { CoreConditions, type IBackgroundRunner, KeySequence, SlicedRunner, TextDocument, UndoHistory } from "@noldova/code.editor";
 import { DiffSide, DocumentDiff } from "@noldova/code.editor.diff";
 import { type DiffActionEvent, DiffEditorComponent, DiffLayout, type DiffPlace } from "@noldova/code.editor.diff.angular";
 import "@noldova/context.core";
 import { Confirmation, FileNotOpenedException, FileNotShownException, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { DiffScope, DiffScopeKind, FailureCode, FileState, type GitFileTexts, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
+import { DiffScope, DiffScopeKind, FailureCode, FileState, type GitFileTexts, GitShownFile, type GitStatus, type StatusEntry } from "@noldova/git.protocol";
 import { AddressBarBorder, AddressBarComponent, AddressSegment, ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, MenuComponent,
   MenuItemComponent, MenuTriggerDirective, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -26,9 +26,9 @@ import { GitDiffView } from "../../models/git-diff-view.ts";
 import { GitFormatChange } from "../../models/git-format-change.ts";
 import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitShownChange } from "../../models/git-shown-change.ts";
+import { GitWriteTarget } from "../../models/git-write-target.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
-import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitDiffPages } from "../../services/git-diff-pages.ts";
 import { GitDiffPlaces } from "../../services/git-diff-places.ts";
@@ -61,11 +61,13 @@ export class GitDiffDocumentComponent {
   private reads: number = 0;
   private readonly isSaving: WritableSignal<boolean> = signal(false);
   private isDirty: boolean = false;
+  // Counts the drafts dropped unsaved, so a stage that waited for one ends with it.
+  private drops: number = 0;
   private releaseText: (() => void) | null = null;
   private loaded: string = "";
   private saving: Promise<boolean> = Promise.resolve(true);
   private unlisten: (() => void) | null = null;
-  private resume: (() => void) | null = null;
+  private resume: ((elsewhere: GitStatus | null) => void) | null = null;
   private frame: number = 0;
   // An observer reports after a frame's callbacks, among which the editor can still hide its new lines until they are colored, and right before its paint.
   private readonly beforePaint: ResizeObserver = new ResizeObserver(() => this.releaseIfDrawn());
@@ -83,6 +85,8 @@ export class GitDiffDocumentComponent {
   protected readonly wrap: GitDiffWrap = inject(GitDiffWrap);
   protected readonly wrapLabel: Signal<string> = computed(() => this.wrap.isOn() ? Resources.unwrapLinesLabel : Resources.wrapLinesLabel);
   protected readonly target: Signal<GitDiffTarget> = computed(() => GitDiffTarget.fromInstance(this.instance()));
+  // The repository the texts were first read in; every later read and write is refused in another, such as the one around it once the repository itself is gone.
+  private readonly repository: WritableSignal<string | null> = linkedSignal<string, string | null>({ source: () => this.target().folder, computation: () => null });
   protected readonly view: WritableSignal<GitDiffView | null> = signal<GitDiffView | null>(null);
   protected readonly picture: WritableSignal<GitDiffPicture | null> = signal<GitDiffPicture | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
@@ -313,9 +317,10 @@ export class GitDiffDocumentComponent {
     const read: number = ++this.reads;
     const originalPath: string | null = target.staged ? GitViewStateService.originalPathOf(this.status(), target.path) : null;
     try {
-      const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged, originalPath);
+      const texts: GitFileTexts = await this.client.fileTextsAsync(target.folder, target.path, target.staged, originalPath, this.repository());
       if (read !== this.reads || (!isReload && this.isHeld()) || this.waitsForSide(texts))
         return;
+      this.repository.set(texts.repository);
       if (isReload) {
         this.changedOnDisk.set(false);
         this.releaseDraft();
@@ -382,10 +387,10 @@ export class GitDiffDocumentComponent {
     return this.isSaving() || this.isDirty || this.changedOnDisk();
   }
 
-  private resumeSave(): void {
-    const resume: (() => void) | null = this.resume;
+  private resumeSave(elsewhere: GitStatus | null = null): void {
+    const resume: ((elsewhere: GitStatus | null) => void) | null = this.resume;
     this.resume = null;
-    resume?.();
+    resume?.(elsewhere);
   }
 
   private async canCloseAsync(): Promise<boolean> {
@@ -396,6 +401,8 @@ export class GitDiffDocumentComponent {
 
   private releaseDraft(): void {
     this.saveFailure.set(null);
+    if (this.isDirty)
+      this.drops++;
     this.isDirty = false;
     this.releaseText?.();
     this.releaseText = null;
@@ -416,19 +423,26 @@ export class GitDiffDocumentComponent {
 
   // A refused change is one the file no longer holds as shown, so the document shows the file as it is now.
   private async stageAsync(target: GitDiffTarget, change: GitShownChange): Promise<void> {
-    if (await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel)
-      && !await this.state.stageChangeAsync(target.path, change, target.staged))
+    const at: GitWriteTarget | null = await this.saveFirstAsync(target, target.staged ? Resources.unstageChangeLabel : Resources.stageChangeLabel);
+    if (!Object.isNull(at) && !await this.state.stageChangeAsync(target.path, change, target.staged, this.repository(), at))
       await this.readAsync(this.target());
   }
 
   private async stageFileAsync(target: GitDiffTarget): Promise<void> {
-    if (target.staged) {
-      if (!await this.state.hasLeftAsync(target.folder, Resources.unstageLabel))
-        await this.state.unstageAsync([target.path]);
-      return;
-    }
-    if (await this.saveFirstAsync(target, Resources.stageLabel))
-      await this.state.stageAsync([target.path]);
+    let shown: GitShownFile = this.shownFile();
+    const at: GitWriteTarget | null = target.staged
+      ? await this.state.targetInAsync(target.folder, Resources.unstageLabel)
+      : await this.saveFirstAsync(target, Resources.stageLabel, () => {
+        shown = this.shownFile();
+      });
+    if (!Object.isNull(at) && !await this.state.moveFileAsync(target.path, target.staged, shown, this.repository(), at))
+      await this.readAsync(this.target());
+  }
+
+  // The file as the document last showed or saved it.
+  private shownFile(): GitShownFile {
+    const texts: GitFileTexts | null = this.texts();
+    return new GitShownFile(texts?.binary === true ? null : this.loaded, this.missing() || texts?.stagedMissing === true);
   }
 
   protected showInFolder(path: string): void {
@@ -496,43 +510,52 @@ export class GitDiffDocumentComponent {
       ? { paths: [target.path], path: target.path, inexact: this.isExact() ? null : target.path, untracked: this.entryIs(t => t.worktree === FileState.Untracked), files: null, newFiles: 0, formats: [] } : null, target.folder);
   }
 
-  // Whether the write may go on: the edits are saved, and the view is still on the document's repository, which another document may have changed meanwhile.
-  // When it isn't, a notice names the repository whose write was skipped.
-  private async saveFirstAsync(target: GitDiffTarget, action: string): Promise<boolean> {
+  // What the write is based on once the edits are saved, in the document's own repository, also when the view shows another one by then. Null when they can't
+  // be saved, which a notice says while the view shows another repository, since the document that says it isn't shown then, or were dropped meanwhile, which
+  // drops what waited for them too. Once they are saved, saved runs, before the status is read, since that read can bring a newer text.
+  private async saveFirstAsync(target: GitDiffTarget, action: string, saved: () => void = () => undefined): Promise<GitWriteTarget | null> {
+    const drops: number = this.drops;
     if (!Object.isNull(this.saveFailure()))
       this.retry();
     let isSaved: boolean = await this.saving;
     if (!Object.isNull(this.resume)) {
-      await this.state.refreshAsync();
-      this.resumeSave();
+      const at: GitWriteTarget | null = await this.newestAsync(target, action);
+      if (Object.isNull(at) || drops !== this.drops)
+        return null;
+      this.resumeSave(at.status);
       isSaved = await this.saving;
     }
-    if (isSaved)
-      await this.state.refreshAsync();
+    if (drops !== this.drops)
+      return null;
+    if (isSaved) {
+      saved();
+      return await this.newestAsync(target, action);
+    }
+    await this.state.failElsewhereAsync(target.folder, action, this.saveFailure() ?? Resources.fileChangedElsewhereNote);
 
-    if (this.state.folder() === target.folder)
-      return isSaved;
-    if (isSaved)
-      await new GitActionNotices(this.context, Resources.gitModule)
-        .warnAsync(Resources.formatRepositoryAction(action, target.folder), Resources.repositoryLeftNote);
-
-    return false;
+    return null;
   }
 
-  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff): Promise<boolean> {
+  private async newestAsync(target: GitDiffTarget, action: string): Promise<GitWriteTarget | null> {
+    if (this.state.folder() === target.folder)
+      await this.state.refreshAsync();
+    return await this.state.targetInAsync(target.folder, action);
+  }
+
+  private async saveAsync(target: GitDiffTarget, diff: DocumentDiff, elsewhere: GitStatus | null = null): Promise<boolean> {
     this.isSaving.set(true);
     try {
       while (this.isDirty) {
-        const status: GitStatus | null = this.status();
+        const status: GitStatus | null = this.status() ?? elsewhere;
         if (Object.isNull(status)) {
-          this.resume = () => {
-            this.saving = this.saveAsync(target, diff);
+          this.resume = at => {
+            this.saving = this.saveAsync(target, diff, at);
           };
           return false;
         }
         this.isDirty = false;
         const text: string = diff.modified.text();
-        await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint);
+        await this.client.saveFileAsync(target.folder, target.path, text, this.loaded, status.fingerprint, this.repository());
         this.loaded = text;
       }
 

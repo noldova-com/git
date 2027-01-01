@@ -64,6 +64,27 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
     assert.deepEqual([await stepAsync("\ufeff"), await stepAsync(""), await stepAsync("\ufeff"), await stepAsync(null)], [[null, null], [false, false], [true, true], [null, null]]);
   });
 
+  test("tells a staged deletion from an empty staged file and from a file in conflict, and none is missing in an unstaged change", async () => {
+    await repository.writeAsync("gone.txt", "text\n");
+    await repository.runGitAsync(["add", "gone.txt"]);
+    await repository.runGitAsync(["commit", "--quiet", "-m", "Gone"]);
+    const readAsync = async (staged: boolean): Promise<readonly unknown[]> => {
+      const { original, modified, missing, stagedMissing } = await reading.describeAsync("gone.txt", staged);
+      return [original, modified, missing, stagedMissing ?? false];
+    };
+    await repository.writeAsync("gone.txt", "");
+    const unstaged = await readAsync(false);
+    await repository.runGitAsync(["add", "gone.txt"]);
+    const empty = await readAsync(true);
+    await repository.runGitAsync(["rm", "--quiet", "--cached", "gone.txt"]);
+    const deleted = await readAsync(true);
+    const blob = (await repository.runGitAsync(["rev-parse", "HEAD:gone.txt"])).trim();
+    await repository.runGitAsync(["update-index", "--index-info"], [1, 2, 3].map(t => `100644 ${blob} ${t}\tgone.txt\n`).join(""));
+
+    assert.deepEqual([unstaged, empty, deleted, await readAsync(true)],
+      [["text\n", "", false, false], ["text\n", "", false, false], ["text\n", "", false, true], ["text\n", "", false, false]]);
+  });
+
   test("says how the line endings and the byte order mark changed, on each side, beside changed lines and under a new name, and nothing where they stayed", async () => {
     await repository.runGitAsync(["config", "core.autocrlf", "false"]);
     const lines = Array.from({ length: 40 }, (_, index) => `line ${index}\n`).join("");
@@ -142,7 +163,7 @@ describe("FileTextsReader for staged changes and git's blobs", () => {
 
     assert.deepEqual([await reading.readAsync("n.txt", true), await reading.readAsync("b.txt", true)], [
       { path: "n.txt", original: "", modified: "new\n", binary: false, missing: false },
-      { path: "b.txt", original: "b\n", modified: "", binary: false, missing: false }
+      { path: "b.txt", original: "b\n", modified: "", binary: false, missing: false, stagedMissing: true }
     ]);
   });
 

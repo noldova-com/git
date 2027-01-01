@@ -35,4 +35,13 @@ describe("GitSaveFileParams", () => {
     assert.throws(() => GitSaveFileParams.fromJson({ folder: "/repo", path: "a.ts", text: "x", expected: "y", basedOn: "f", resolution: "Text" }),
       { name: "ProtocolFieldException", field: "$.resolution" });
   });
+
+  it("carries the repository the file was read in only when given it, reading back the same, and refuses one that is empty, naming its path", () => {
+    const params = new GitSaveFileParams("/repo", "a.ts", "new", "old", "f1", undefined, "r1");
+
+    assert.deepEqual([params.repository, params.toJson()], ["r1", { folder: "/repo", path: "a.ts", text: "new", expected: "old", basedOn: "f1", repository: "r1" }]);
+    assert.deepEqual(GitSaveFileParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitSaveFileParams.fromJson({ folder: "/repo", path: "a.ts", text: "new", expected: "old", basedOn: "f1", repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+    assert.throws(() => GitSaveFileParams.fromJson({ folder: "/repo", path: "a.ts", text: "new", expected: "old", basedOn: "f1", repository: 1 }), { name: "JsonException", path: "$.repository" });
+  });
 });

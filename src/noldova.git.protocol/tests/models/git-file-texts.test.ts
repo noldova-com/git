@@ -53,4 +53,22 @@ describe("GitFileTexts", () => {
     assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "", modified: "", binary: false }), { name: "JsonException", path: "$.missing" });
     assert.throws(() => GitFileTexts.fromJson({ ...json, merged: "" }), { name: "ProtocolFieldException", field: "$.merged" });
   });
+
+  it("says that the index has no entry only for a staged deletion, reading back the same, and refuses a wrong value, naming its path", () => {
+    const texts = new GitFileTexts("a.ts", "old", "", false, false, undefined, null, null, null, true);
+
+    assert.deepEqual([texts.stagedMissing, texts.toJson()], [true, { path: "a.ts", original: "old", modified: "", binary: false, missing: false, stagedMissing: true }]);
+    assert.deepEqual(GitFileTexts.fromJson(JSON.parse(JSON.stringify(texts.toJson()))), texts);
+    assert.equal(GitFileTexts.fromJson({ path: "a.ts", original: "old", modified: "", binary: false, missing: false }).stagedMissing, false);
+    assert.throws(() => GitFileTexts.fromJson({ ...texts.toJson(), stagedMissing: 1 }), { name: "JsonException", path: "$.stagedMissing" });
+  });
+
+  it("carries the repository the file was read in only when given it, reading back the same, and refuses one that is empty, naming its path", () => {
+    const params = new GitFileTexts("a.ts", "old", "new", false, false, undefined, null, null, "r1");
+
+    assert.deepEqual([params.repository, params.toJson()], ["r1", { path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: "r1" }]);
+    assert.deepEqual(GitFileTexts.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: "" }), { name: "ProtocolFieldException", field: "$.repository" });
+    assert.throws(() => GitFileTexts.fromJson({ path: "a.ts", original: "old", modified: "new", binary: false, missing: false, repository: 1 }), { name: "JsonException", path: "$.repository" });
+  });
 });

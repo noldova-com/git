@@ -24,6 +24,7 @@ import { Resources } from "../resources.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class UnstageWriter implements IGitWrite {
   public readonly method: string = GitNames.unstageMethod;
@@ -39,13 +40,16 @@ export class UnstageWriter implements IGitWrite {
   private readonly hooks: HooksReader;
   private readonly paths: readonly (string | GitPath)[];
   private readonly all: boolean;
+  private readonly shown: ShownFileCheck | null;
   private input: Buffer | null = null;
 
-  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false) {
+  public constructor(runner: ProgramRunner, hooks: HooksReader, paths: readonly (string | GitPath)[], all: boolean = false,
+    shown: ShownFileCheck | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.paths = paths;
     this.all = all;
+    this.shown = shown;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to unstage, or a part of the changes where a file and a folder replaced each other, before
@@ -80,12 +84,18 @@ export class UnstageWriter implements IGitWrite {
     this.input = await this.inputAsync(folders, status, signal);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const input = this.input ?? await this.inputAsync(folders, status, signal);
-    if (input.length === 0)
+    // With nothing left to write the file may still be another one than its diff showed, which the person is told.
+    if (input.length === 0) {
+      await this.shown?.requireAsync(folders, status);
       return;
+    }
     const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
-      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input);
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).after(async () => {
+      await look();
+      await this.shown?.requireAsync(folders, status);
+    });
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
   }
 

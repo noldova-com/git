@@ -1370,8 +1370,8 @@ export class Resources {
   public static readonly formatFilesNoted: number = 5;
   public static readonly restoreLabel: string = "Restore";
   public static readonly recountFailedMessage: string = "The files changed meanwhile and their lines couldn't be counted again, so nothing was restored.";
-  public static readonly repositoryLeftNote: string =
-    "Git went to another repository while the file was being saved, so nothing was staged or unstaged. Your edits are saved. Open the file again to try again.";
+  public static readonly fileChangedElsewhereNote: string =
+    "The file changed on disk, so your edits weren't saved and nothing was staged. Copy your edits if you need them, then reload the file.";
   public static readonly stageChangeAction: string = "stage";
   public static readonly stageChangeLabel: string = "Stage this change";
   public static readonly unstageChangeAction: string = "unstage";
@@ -1444,6 +1444,12 @@ export class Resources {
 
   public static formatDiscardInexact(path: string): string {
     return `Nothing was discarded: ${path} stands for a file name that isn't UTF-8, so Git can't bring that file back, and another file can be shown the same. Rename the file first.`;
+  }
+
+  public static formatMoveInexact(path: string, staged: boolean): string {
+    return staged
+      ? `Nothing was unstaged: ${path} stands for a file name that isn't UTF-8, so this diff can't tell which file it shows. Unstage it from its row in Staged instead.`
+      : `Nothing was staged: ${path} stands for a file name that isn't UTF-8, so this diff can't tell which file it shows. Stage it from its row in Changes instead.`;
   }
 
   public static formatAskLeft(folder: string): string {

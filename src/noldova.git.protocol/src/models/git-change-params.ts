@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
@@ -13,7 +14,7 @@ import { FieldCheck } from "./field-check.ts";
 
 export class GitChangeParams {
   private static readonly FIELDS: readonly string[] = [Resources.folderField, Resources.pathField, Resources.originalStartField, Resources.originalEndField,
-    Resources.modifiedStartField, Resources.modifiedEndField, Resources.originalField, Resources.modifiedField, Resources.basedOnField];
+    Resources.modifiedStartField, Resources.modifiedEndField, Resources.originalField, Resources.modifiedField, Resources.basedOnField, Resources.repositoryField];
 
   public readonly folder: string;
   public readonly path: string;
@@ -24,9 +25,10 @@ export class GitChangeParams {
   public readonly original: string;
   public readonly modified: string;
   public readonly basedOn: string;
+  public readonly repository: string | null;
 
   public constructor(folder: string, path: string, originalStart: number, originalEnd: number, modifiedStart: number, modifiedEnd: number, original: string,
-    modified: string, basedOn: string, reader?: JsonReader) {
+    modified: string, basedOn: string, reader?: JsonReader, repository: string | null = null) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     FieldCheck.requireRelativePath(path, Resources.pathField, reader);
     FieldCheck.requireCount(originalStart, Resources.originalStartField, reader);
@@ -40,6 +42,8 @@ export class GitChangeParams {
     if (originalEnd === originalStart && modifiedEnd === modifiedStart)
       FieldCheck.fail(Resources.modifiedEndField, Resources.changedLineExpected, reader);
     FieldCheck.requireText(basedOn, Resources.basedOnField, reader);
+    if (!Object.isNull(repository))
+      FieldCheck.requireText(repository, Resources.repositoryField, reader);
 
     this.folder = folder;
     this.path = path;
@@ -50,6 +54,7 @@ export class GitChangeParams {
     this.original = original;
     this.modified = modified;
     this.basedOn = basedOn;
+    this.repository = repository;
   }
 
   public static fromJson(value: unknown, path?: string): GitChangeParams {
@@ -65,7 +70,8 @@ export class GitChangeParams {
       reader.readString(Resources.originalField),
       reader.readString(Resources.modifiedField),
       reader.readString(Resources.basedOnField),
-      reader);
+      reader,
+      reader.readOptionalString(Resources.repositoryField) ?? null);
   }
 
   public toJson(): JsonObject {
@@ -78,7 +84,8 @@ export class GitChangeParams {
       [Resources.modifiedEndField]: this.modifiedEnd,
       [Resources.originalField]: this.original,
       [Resources.modifiedField]: this.modified,
-      [Resources.basedOnField]: this.basedOn
+      [Resources.basedOnField]: this.basedOn,
+      ...Object.isNull(this.repository) ? {} : { [Resources.repositoryField]: this.repository }
     };
   }
 }
