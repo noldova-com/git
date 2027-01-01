@@ -1595,8 +1595,8 @@ describe("RuntimePart", () => {
       const failed = await failureOfAsync(writeAsync(GitNames.cloneMethod, { url: pathToFileURL(path.join(repository.root, "missing")).href, folder }));
       const printed = await outputAsync(failed);
 
-      assert.ok(printed?.command.line.startsWith("git clone "));
-      assert.match(printed.output, /^fatal: /mv);
+      assert.match(printed?.command.line ?? "", /^git clone /v);
+      assert.match(printed?.output ?? "", /^fatal: /mv);
       assert.deepEqual(GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder })).commands, []);
     });
 

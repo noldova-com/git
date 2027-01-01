@@ -27,6 +27,8 @@ import {
   GitCloneParams,
   GitCloneProgress,
   GitCommandLog,
+  GitCommandOutput,
+  GitCommandOutputParams,
   GitCommitDetail,
   GitCommitPaths,
   GitCommitSignature,
@@ -279,6 +281,12 @@ export class GitRuntimeClient {
 
   public async commandLogAsync(folder: string): Promise<GitCommandLog> {
     return GitCommandLog.fromJson(await this.context.requestAsync(GitNames.commandLogMethod, new GitFolderParams(folder).toJson()));
+  }
+
+  // Null once the runtime no longer keeps what the command printed.
+  public async commandOutputAsync(id: string): Promise<GitCommandOutput | null> {
+    const answer: JsonValue = await this.context.requestAsync(GitNames.commandOutputMethod, new GitCommandOutputParams(id).toJson());
+    return Object.isNull(answer) ? null : GitCommandOutput.fromJson(answer);
   }
 
   public async journalAsync(folder: string): Promise<GitJournal> {

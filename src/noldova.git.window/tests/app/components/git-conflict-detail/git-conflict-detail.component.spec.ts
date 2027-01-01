@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { GitConflictDetailComponent } from "../../../../src/app/components/git-conflict-detail/git-conflict-detail.component.ts";
 import { GitConflictDetail } from "../../../../src/app/models/git-conflict-detail.ts";
 import { GitConflictDetails } from "../../../../src/app/services/git-conflict-details.ts";
+import { GitShownFailure } from "../../../../src/app/services/git-shown-failure.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 
 class RenderedConflict {
@@ -70,7 +71,7 @@ describe("GitConflictDetailComponent", () => {
   });
 
   it("says why the check for conflict markers failed, and says nothing of markers before the check answers", async () => {
-    const { chosen, view } = await render(new GitConflictDetail(null, null, null, "Git couldn't read src/x.ts."));
+    const { chosen, view } = await render(new GitConflictDetail(null, null, null, new GitShownFailure("Git couldn't read src/x.ts.")));
     const failed: readonly string[] = textsOf(view, ".markers .check-text");
 
     chosen.set(new GitConflictDetail(null, null, null, null));

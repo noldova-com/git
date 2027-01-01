@@ -1,0 +1,13 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (failure(); as shown) {
+  @if (shown.folder !== null && shown.commandId !== null) {
+    <button nol-button type="button" class="show-details" [variant]="secondary" [size]="compact" (click)="show(shown.folder, shown.commandId)">{{ resources.showDetailsLabel }}</button>
+  }
+}

@@ -8,14 +8,16 @@
 
 import type { ActiveConflict } from "@noldova/code.editor.merge.angular";
 
+import type { GitShownFailure } from "../services/git-shown-failure.ts";
+
 export class GitConflictDetail {
   public readonly active: ActiveConflict | null;
   public readonly language: string | null;
   public readonly leftoverMarkers: readonly string[] | null;
-  public readonly markerFailure: string | null;
+  public readonly markerFailure: GitShownFailure | null;
 
   public constructor(active: ActiveConflict | null, language: string | null, leftoverMarkers: readonly string[] | null,
-    markerFailure: string | null) {
+    markerFailure: GitShownFailure | null) {
     this.active = active;
     this.language = language;
     this.leftoverMarkers = leftoverMarkers;

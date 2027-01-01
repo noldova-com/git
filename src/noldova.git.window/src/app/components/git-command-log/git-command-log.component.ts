@@ -7,17 +7,21 @@
  */
 
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, type InputSignal, type Signal, signal, untracked, viewChild,
-  type WritableSignal } from "@angular/core";
+  viewChildren, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
-import type { GitCommand, GitCommandLog } from "@noldova/git.protocol";
+import type { GitCommand, GitCommandLog, GitCommandOutput } from "@noldova/git.protocol";
+import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import type { GitCommandAsk } from "../../models/git-command-ask.ts";
+import { GitCommandLogs } from "../../services/git-command-logs.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
   selector: "nol-git-command-log",
+  imports: [IconButtonComponent, TooltipDirective],
   templateUrl: "./git-command-log.component.html",
   styleUrl: "./git-command-log.component.css"
 })
@@ -28,13 +32,17 @@ export class GitCommandLogComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("list");
+  private readonly rows: Signal<readonly ElementRef<HTMLElement>[]> = viewChildren<ElementRef<HTMLElement>>("row");
   private reads = 0;
   private height = 0;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly log: WritableSignal<GitCommandLog | null> = signal<GitCommandLog | null>(null);
   protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
-  protected readonly commands: Signal<readonly GitCommand[]> = computed(() => this.log()?.commands ?? []);
+  protected readonly asked: WritableSignal<GitCommand | null> = signal<GitCommand | null>(null);
+  protected readonly outputs: WritableSignal<ReadonlyMap<string, string>> = signal<ReadonlyMap<string, string>>(new Map<string, string>());
+  protected readonly detailsGone: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly commands: Signal<readonly GitCommand[]> = computed(() => GitCommandLogComponent.withAsked(this.log()?.commands ?? [], this.asked()));
 
   public readonly instance: InputSignal<string> = input.required<string>();
 
@@ -46,6 +54,13 @@ export class GitCommandLogComponent {
         void this.readAsync(folder);
       });
       onCleanup(() => void this.unwatchAsync(folder));
+    });
+    effect(() => {
+      const ask: GitCommandAsk | null = GitCommandLogs.ask();
+      if (Object.isNull(ask) || Object.isNull(ask.commandId) || ask.folder !== this.instance())
+        return;
+      GitCommandLogs.take(ask);
+      void this.showAsync(ask.commandId);
     });
     effect(() => {
       this.commands();
@@ -82,6 +97,21 @@ export class GitCommandLogComponent {
     return Object.isNull(command.exitCode) ? "muted" : command.exitCode === 0 ? "ok" : "failure";
   }
 
+  protected async toggleAsync(command: GitCommand): Promise<void> {
+    if (!this.outputs().has(command.id))
+      await this.readOutputAsync(command.id);
+    else
+      this.outputs.update(shown => new Map<string, string>([...shown].filter(([id]) => id !== command.id)));
+  }
+
+  // The asked command stands in its place by time when the log doesn't hold it, as for a clone that failed, whose folder has no log.
+  private static withAsked(commands: readonly GitCommand[], asked: GitCommand | null): readonly GitCommand[] {
+    if (Object.isNull(asked) || commands.some(t => t.id === asked.id))
+      return commands;
+    const next: number = commands.findIndex(t => t.at > asked.at);
+    return next < 0 ? [...commands, asked] : [...commands.slice(0, next), asked, ...commands.slice(next)];
+  }
+
   private static endsIn(list: HTMLElement, height: number): boolean {
     return list.scrollTop + height >= list.scrollHeight - Resources.commandLogEndSlack;
   }
@@ -90,9 +120,31 @@ export class GitCommandLogComponent {
     const list: HTMLElement | undefined = this.list()?.nativeElement;
     if (Object.isUndefined(list))
       return;
-    if (atEnd)
+    if (atEnd && this.outputs().size === 0)
       list.scrollTop = list.scrollHeight;
     this.height = list.clientHeight;
+  }
+
+  private async showAsync(id: string): Promise<void> {
+    const command: GitCommand | null = await this.readOutputAsync(id);
+    if (Object.isNull(command))
+      return;
+    this.asked.set(command);
+    afterNextRender(() => this.rows().find(t => t.nativeElement.dataset["command"] === id)?.nativeElement.scrollIntoView({ block: "start" }), { injector: this.injector });
+  }
+
+  private async readOutputAsync(id: string): Promise<GitCommand | null> {
+    try {
+      const details: GitCommandOutput | null = await this.client.commandOutputAsync(id);
+      this.detailsGone.set(Object.isNull(details));
+      if (!Object.isNull(details))
+        this.outputs.update(shown => new Map<string, string>([...shown, [id, details.output]]));
+      return details?.command ?? null;
+    }
+    catch (error) {
+      this.errors.handleError(error);
+      return null;
+    }
   }
 
   private async watchAsync(folder: string): Promise<void> {

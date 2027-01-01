@@ -58,7 +58,7 @@ LICENSE file in the root directory of this source tree.
                         </div>
                       } @else {
                         <div class="line" [class.added-line]="line.kind === lineKinds.Added" [class.removed-line]="line.kind === lineKinds.Removed"
-                          [class.meta-line]="line.kind === lineKinds.Meta">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}</div>
+                          [class.meta-line]="line.kind === lineKinds.Meta">@for (span of codes[$index] ?? []; track $index) {@if (span.className === "") {{{ span.text }}} @else {<span [class]="span.className">{{ span.text }}</span>}}@if (line.failure; as failure) {<nol-git-show-details [failure]="failure" />}</div>
                       }
                     }
                   </div>

@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (load().failure; as failure) {
-  <p class="text error" role="alert">{{ failure }}</p>
+  <p class="text error" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
 } @else {
   <p class="text">{{ resources.contentMissing }}</p>
 }

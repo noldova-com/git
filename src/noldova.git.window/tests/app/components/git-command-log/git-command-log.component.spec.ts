@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, GitCommand, GitCommandLog } from "@noldova/git.protocol";
+import { FailureCode, GitCommand, GitCommandLog, GitCommandOutput } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -19,6 +19,8 @@ import { page } from "vitest/browser";
 
 import { GitCommandLogComponent } from "../../../../src/app/components/git-command-log/git-command-log.component.ts";
 import { GitRuntimeClient } from "../../../../src/app/services/git-runtime-client.ts";
+import { GitCommandLogs } from "../../../../src/app/services/git-command-logs.ts";
+import type { GitCommandAsk } from "../../../../src/app/models/git-command-ask.ts";
 import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { RightEdge } from "../../../fixtures/right-edge.fixture.ts";
@@ -291,5 +293,128 @@ describe("GitCommandLogComponent", () => {
       [`The command log of ${GitFixtures.folder} doesn't follow new commands, since the folder couldn't be watched: No watcher.`],
       [`The command log couldn't stop watching ${GitFixtures.folder}: Gone.`]
     ]);
+  });
+
+  describe("with what git printed", () => {
+    const message: string = "error: gpg failed to sign the data\nfatal: failed to write commit object";
+    const failed: GitCommand = new GitCommand("c9", "2026-11-22T18:05:02Z", "git commit -F -", 128, 90, undefined, true);
+    const around: readonly GitCommand[] = Array.from({ length: 30 }, (_, index) => new GitCommand(String(index), `2026-11-22T18:05:${index < 15 ? "01" : "03"}Z`, `git add -- f${index}.txt`, 0, 40));
+    const withFailed: GitCommandLog = new GitCommandLog([...around.slice(0, 15), failed, ...around.slice(15)]);
+    const answers = (log: GitCommandLog | Error, output: GitCommandOutput | Error | null): FakeWindowPartContext => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      GitFixtures.answerWith(context, {
+        ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": log instanceof Error ? log : log.toJson(),
+        "git.commandOutput": output instanceof GitCommandOutput ? output.toJson() : output
+      });
+      return context;
+    };
+    const textOf = (element: HTMLElement, selector: string): string | undefined => element.querySelector(selector)?.textContent?.trim();
+    const askFor = (folder: string): void => GitCommandLogs.openAt(new FakeWindowPartContext(), folder, failed.id);
+
+    afterEach(() => {
+      const ask: GitCommandAsk | null = GitCommandLogs.ask();
+      if (!Object.isNull(ask))
+        GitCommandLogs.take(ask);
+    });
+
+    it("opens at the failed command, its message unfolded with its line breaks, and stays there as commands arrive", async () => {
+      const context: FakeWindowPartContext = answers(withFailed, new GitCommandOutput(failed, message));
+      askFor(GitFixtures.folder);
+      const { element } = mount(context);
+      element.style.height = "10rem";
+      await until(() => !Object.isNull(element.querySelector(".output-text")) && element.querySelectorAll(".command").length === 31);
+      const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+      const row = (): HTMLElement => element.querySelector<HTMLElement>("[data-command=c9]") ?? element;
+      const topOf = (): number => rem(row().getBoundingClientRect().top - list.getBoundingClientRect().top);
+      await until(() => Math.abs(topOf()) < 0.1);
+      GitFixtures.answerWith(context, {
+        ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": new GitCommandLog([...withFailed.commands, new GitCommand("z", "2026-11-22T18:06:00Z", "git fetch", 0, 1)]).toJson()
+      });
+      context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+      await until(() => element.querySelectorAll(".command").length === 32);
+      await Wait.drainedAsync();
+
+      const text: HTMLElement = row().querySelector<HTMLElement>(".output-text") ?? element;
+      expect([topOf() < 0.1, text.textContent, getComputedStyle(text).whiteSpace, textOf(element, ".output > .muted")]).toEqual([true, message, "pre-wrap", "Git output"]);
+      expect([requests(context).filter(t => t[0] === "git.commandOutput"), GitCommandLogs.ask()]).toEqual([[["git.commandOutput", { id: "c9" }]], null]);
+    });
+
+    it("folds and unfolds a message from its row's button, offered only where git printed something", async () => {
+      const context: FakeWindowPartContext = answers(withFailed, new GitCommandOutput(failed, message));
+      const { element } = mount(context);
+      await until(() => element.querySelectorAll(".command").length === 31);
+      const button: HTMLButtonElement = element.querySelector<HTMLButtonElement>(".expand") ?? document.createElement("button");
+      const look = (): readonly unknown[] => [button.getAttribute("aria-label"), button.getAttribute("aria-expanded"), textOf(element, ".output-text")];
+      const folded: readonly unknown[] = look();
+      const height: number = rem(button.closest(".command")?.getBoundingClientRect().height ?? 0);
+      button.click();
+      await until(() => !Object.isNull(element.querySelector(".output-text")));
+      const unfolded: readonly unknown[] = look();
+      button.click();
+      await until(() => Object.isNull(element.querySelector(".output-text")));
+
+      expect([element.querySelectorAll(".expand").length, height, folded, unfolded, look()])
+        .toEqual([1, 1.5, ["Show Git output", "false", undefined], ["Hide Git output", "true", message], ["Show Git output", "false", undefined]]);
+    });
+
+    it("shows the command of a failed clone, whose folder has no log, under why the log can't be read", async () => {
+      askFor(GitFixtures.folder);
+      const { element } = mount(answers(GitFixtures.failure(FailureCode.NotRepository, null, "The folder isn't in a Git repository."), new GitCommandOutput(failed, message)));
+      await until(() => !Object.isNull(element.querySelector(".output-text")) && !Object.isNull(element.querySelector(".failure")));
+
+      expect([textOf(element, ".note"), element.querySelectorAll(".command").length, textOf(element, ".command .line")]).toEqual(["The folder isn't in a Git repository.", 1, failed.line]);
+    });
+
+    it("puts the asked command in its place by time when the log no longer holds it, and last when nothing ran after it", async () => {
+      askFor(GitFixtures.folder);
+      const context: FakeWindowPartContext = answers(new GitCommandLog(around), new GitCommandOutput(failed, message));
+      const { element } = mount(context);
+      const placeOf = (): number => [...element.querySelectorAll(".command")].findIndex(t => t.getAttribute("data-command") === failed.id);
+      await until(() => element.querySelectorAll(".command").length === 31);
+      const between: number = placeOf();
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": new GitCommandLog(around.slice(0, 15)).toJson() });
+      context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+      await until(() => element.querySelectorAll(".command").length === 16);
+
+      expect([between, placeOf()]).toEqual([15, 15]);
+    });
+
+    it("says the details are gone once they are no longer kept, and leaves another folder's ask alone", async () => {
+      askFor("/work/other");
+      const { element } = mount(answers(withFailed, null));
+      await until(() => element.querySelectorAll(".command").length === 31);
+      const other: readonly unknown[] = [element.querySelector(".note"), GitCommandLogs.ask()?.folder];
+      askFor(GitFixtures.folder);
+      await until(() => !Object.isNull(element.querySelector(".note")));
+
+      expect([other, textOf(element, ".note"), element.querySelector(".output")]).toEqual([[null, "/work/other"], "Details are no longer available.", null]);
+    });
+
+    it("reports a details read that fails", async () => {
+      askFor(GitFixtures.folder);
+      const { element, handled } = mount(answers(withFailed, new Error("output broke")));
+      await until(() => handled().length > 0);
+
+      expect([handled(), element.querySelector(".output")]).toEqual([["Error: output broke"], null]);
+    });
+
+    it.each(AppearanceFixture.modes)("lays a short and a long message under their commands, from the line's start, with no scrolling sideways, in %s mode", async mode => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const long: string = `${Array.from({ length: 24 }, (_, index) => `src/pages/page-${index}.ts:${index + 1}:1 error Unexpected any. Specify a different type`).join("\n")}\nhusky - pre-commit script failed (code 1)\n${"x".repeat(400)}`;
+      for (const [name, output] of [["short", message], ["long", long]] as const) {
+        TestBed.resetTestingModule();
+        askFor(GitFixtures.folder);
+        const { element } = mount(answers(new GitCommandLog([...commands.commands, failed]), new GitCommandOutput(failed, output)));
+        element.style.width = "50rem";
+        element.style.height = "30rem";
+        await until(() => !Object.isNull(element.querySelector(".output-text")) && element.querySelectorAll(".command").length === 4);
+        await Wait.drainedAsync();
+        const leftOf = (selector: string): number => rem(element.querySelector(`[data-command=c9] ${selector}`)?.getBoundingClientRect().left ?? -1);
+        const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+
+        expect([leftOf(".output-text") - leftOf(".line"), leftOf(".output > .muted") - leftOf(".line"), list.scrollWidth <= list.clientWidth]).toEqual([0, 0, true]);
+        await page.screenshot({ element, path: `../../../../../../_build/window/screenshots/git-command-log-${name}-${mode}.png` });
+      }
+    });
   });
 });

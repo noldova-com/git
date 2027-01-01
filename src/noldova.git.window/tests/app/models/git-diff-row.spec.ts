@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { GitDiffRowKind } from "../../../src/app/enums/git-diff-row-kind.ts";
 import { GitDiffRow } from "../../../src/app/models/git-diff-row.ts";
+import { GitShownFailure } from "../../../src/app/services/git-shown-failure.ts";
 import { FixtureLine, GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitDiffRow", () => {
@@ -54,5 +55,12 @@ describe("GitDiffRow", () => {
     expect(GitDiffRow.rowsOf(file(true, [], false))).toEqual([new GitDiffRow(GitDiffRowKind.Meta, "Binary file: no lines to show.")]);
     expect(GitDiffRow.rowsOf(file(false, [], false))).toEqual([new GitDiffRow(GitDiffRowKind.Meta, "Git shows no lines for this file.")]);
     expect(GitDiffRow.rowsOf(cut).map(t => t.text)).toEqual(["@@ -4,0 +4,1 @@ f()", "+x", "The diff is cut short here."]);
+  });
+
+  it("stands for a failed read with its sentence and the failure, and no failure on any other row", () => {
+    const failure: GitShownFailure = new GitShownFailure("Git couldn't show the changes.", "/work/site", "c1");
+    const row: GitDiffRow = GitDiffRow.failed(failure);
+
+    expect([row.kind, row.text, row.failure, GitDiffRow.rowsOf(null)[0]?.failure]).toEqual([GitDiffRowKind.Meta, failure.message, failure, null]);
   });
 });

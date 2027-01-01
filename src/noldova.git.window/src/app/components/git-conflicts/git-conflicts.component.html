@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
     @if (state.failure(); as failure) {
-      <p class="failure" role="alert">{{ failure }}</p>
+      <p class="failure" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
     }
     <div class="body">
       <nav class="files" [attr.aria-label]="resources.conflictFilesLabel">
@@ -70,7 +70,7 @@ LICENSE file in the root directory of this source tree.
         @if (conflict(); as conflict) {
           @if (readFailure(); as failure) {
             <div class="failure outdated" role="alert">
-              <span>{{ failure }}</span>
+              <span>{{ failure.message }}<nol-git-show-details [failure]="failure" /></span>
               <button nol-button type="button" class="read-again" [variant]="secondary" (click)="pick(conflict.path)">{{ resources.tryAgainLabel }}</button>
             </div>
           }
@@ -156,7 +156,7 @@ LICENSE file in the root directory of this source tree.
             }
           }
         } @else if (readFailure(); as failure) {
-          <p class="failure" role="alert">{{ failure }}</p>
+          <p class="failure" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
         } @else if (conflicted().length === 0) {
           <p class="quiet">{{ state.skipsOnly() ? resources.allResolvedText : resources.formatConflictText(0) }}</p>
         }

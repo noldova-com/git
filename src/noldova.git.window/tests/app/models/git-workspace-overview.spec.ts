@@ -25,6 +25,7 @@ import { GitSharedBranch } from "../../../src/app/models/git-shared-branch.ts";
 import { GitWorkspaceOverview } from "../../../src/app/models/git-workspace-overview.ts";
 import { GitWorkspaceRow } from "../../../src/app/models/git-workspace-row.ts";
 import { GitWorkspaceRun } from "../../../src/app/models/git-workspace-run.ts";
+import { GitShownFailure } from "../../../src/app/services/git-shown-failure.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitWorkspaceOverview", () => {
@@ -101,12 +102,13 @@ describe("GitWorkspaceOverview", () => {
   });
 
   it("tells how a bulk write ended, a line for the ones written, then each skipped and each failed", () => {
-    const skipped: readonly GitBulkOutcome[] = [new GitBulkOutcome("git", "it has no upstream")];
-    const failed: readonly GitBulkOutcome[] = [new GitBulkOutcome("terminal", "The remote refused it.")];
+    const skipped: readonly GitBulkOutcome[] = [new GitBulkOutcome("git", new GitShownFailure("it has no upstream"))];
+    const failed: readonly GitBulkOutcome[] = [new GitBulkOutcome("terminal", new GitShownFailure("The remote refused it.", "/work/terminal", "c1"))];
 
-    expect(GitWorkspaceOverview.resultLinesOf("Pushed", new GitBulkResult(["ui", "context", "desktop"], skipped, failed)))
+    expect(GitWorkspaceOverview.resultLinesOf("Pushed", new GitBulkResult(["ui", "context", "desktop"], skipped, failed)).map(t => t.message))
       .toEqual(["Pushed ui, context and desktop.", "Skipped git: it has no upstream.", "terminal failed: The remote refused it."]);
-    expect(GitWorkspaceOverview.resultLinesOf("Pulled", new GitBulkResult(["ui"], [], []))).toEqual(["Pulled ui."]);
-    expect(GitWorkspaceOverview.resultLinesOf("Pulled", new GitBulkResult([], skipped, []))).toEqual(["Skipped git: it has no upstream."]);
+    expect(GitWorkspaceOverview.resultLinesOf("Pulled", new GitBulkResult(["ui"], [], [])).map(t => t.message)).toEqual(["Pulled ui."]);
+    expect(GitWorkspaceOverview.resultLinesOf("Pulled", new GitBulkResult([], skipped, [])).map(t => t.message)).toEqual(["Skipped git: it has no upstream."]);
+    expect(GitWorkspaceOverview.resultLinesOf("Pushed", new GitBulkResult([], [], failed)).map(t => [t.folder, t.commandId])).toEqual([["/work/terminal", "c1"]]);
   });
 });

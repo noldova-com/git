@@ -105,8 +105,8 @@ export class GitFixtures {
     return new GitDiff([new DiffFile(path, undefined, path, undefined, FileChange.Modified, null, null, false, null, [hunk], false)], 0, 0, false);
   }
 
-  public static failure(code: FailureCode, gitCode: GitCode | null = null, message: string = "Git refused.", gitVersion: string | null = null): FailedRequest {
-    const failure: GitFailure = new GitFailure(code, gitCode, message, gitVersion);
+  public static failure(code: FailureCode, gitCode: GitCode | null = null, message: string = "Git refused.", gitVersion: string | null = null, commandId: string | null = null): FailedRequest {
+    const failure: GitFailure = new GitFailure(code, gitCode, message, gitVersion, undefined, commandId);
     return new FailedRequest(failure.message, failure.toJson());
   }
 

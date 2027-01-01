@@ -29,6 +29,7 @@ import { GitCloneFolders } from "../../services/git-clone-folders.ts";
 import { GitCloneSources } from "../../services/git-clone-sources.ts";
 import { GitHostAccounts } from "../../services/git-host-accounts.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 
 @Component({
@@ -222,8 +223,10 @@ export class GitCloneDialogComponent {
         this.answered.emit(folder);
     }
     catch (error) {
-      if (!GitCloneDialogComponent.isCancelled(error))
-        await new GitActionNotices(this.context(), Resources.gitModule).failAsync(Resources.cloneLabel, GitViewStateService.messageOf(error));
+      if (!GitCloneDialogComponent.isCancelled(error)) {
+        const failed: GitShownFailure = GitShownFailure.of(error, folder);
+        await new GitActionNotices(this.context(), Resources.gitModule).failAsync(Resources.cloneLabel, failed.message, failed.actions);
+      }
     }
     finally {
       stop();

@@ -41,11 +41,12 @@ import { GitFileGroupComponent } from "../git-file-group/git-file-group.componen
 import { GitHostRowComponent } from "../git-host-row/git-host-row.component.ts";
 import { GitRepositoryPickerComponent } from "../git-repository-picker/git-repository-picker.component.ts";
 import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-view",
   imports: [ButtonComponent, GitBranchCardComponent, GitCommitCardComponent, GitFileGroupComponent, GitHostRowComponent, GitRepositoryPickerComponent,
-    GitUndoMenuComponent, SpinnerComponent],
+    GitShowDetailsComponent, GitUndoMenuComponent, SpinnerComponent],
   hostDirectives: [CdkVirtualScrollableElement],
   providers: [GitViewStateService],
   templateUrl: "./git-view.component.html",
@@ -218,9 +219,9 @@ export class GitViewComponent {
       case GitViewPhase.GitTooOld:
         return new GitEmptyState(Resources.gitTooOldIcon, Resources.formatGitTooOldHeading(this.state.gitVersion()), Resources.gitTooOldText);
       case GitViewPhase.Failed:
-        return new GitEmptyState(Resources.failureIcon, Resources.failedHeading, this.state.readFailure());
+        return new GitEmptyState(Resources.failureIcon, Resources.failedHeading, this.state.readFailure()?.message ?? "", this.state.readFailure());
       case GitViewPhase.FolderFailed:
-        return new GitEmptyState(Resources.failureIcon, Resources.folderFailedHeading, this.state.readFailure());
+        return new GitEmptyState(Resources.failureIcon, Resources.folderFailedHeading, this.state.readFailure()?.message ?? "");
       default:
         return null;
     }

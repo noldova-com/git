@@ -13,6 +13,7 @@ import type { GitStatus } from "@noldova/git.protocol";
 
 import { GitRepositorySummary } from "../models/git-repository-summary.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
+import { GitShownFailure } from "./git-shown-failure.ts";
 import { GitViewStateService } from "./git-view-state.service.ts";
 
 export class GitRepositorySummaries {
@@ -143,7 +144,7 @@ export class GitRepositorySummaries {
     }
     catch (error) {
       const isRepository: boolean = !GitRuntimeClient.isNotRepository(error);
-      summary.set(new GitRepositorySummary(folder, null, this.fetching.has(folder), isRepository ? GitViewStateService.messageOf(error) : null, isRepository));
+      summary.set(new GitRepositorySummary(folder, null, this.fetching.has(folder), isRepository ? GitShownFailure.of(error, folder) : null, isRepository));
     }
   }
 
@@ -162,7 +163,7 @@ export class GitRepositorySummaries {
     }
     catch (error) {
       this.fetching.delete(folder);
-      summary.set(shown.withFailure(GitViewStateService.messageOf(error)));
+      summary.set(shown.withFailure(GitShownFailure.of(error, folder)));
     }
   }
 }

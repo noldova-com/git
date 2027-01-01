@@ -16,7 +16,7 @@ import { GitBulkResult } from "../models/git-bulk-result.ts";
 import type { GitBulkTarget } from "../models/git-bulk-target.ts";
 import { GitRepositorySummaries } from "./git-repository-summaries.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
-import { GitViewStateService } from "./git-view-state.service.ts";
+import { GitShownFailure } from "./git-shown-failure.ts";
 
 export class GitWorkspaceBulk {
   private readonly client: GitRuntimeClient;
@@ -78,26 +78,26 @@ export class GitWorkspaceBulk {
 
   // Runs the action in each repository, four at a time. One the runtime refuses since it isn't as its row showed it anymore is skipped with the reason moved.
   private async runAsync(targets: readonly GitBulkTarget[], moved: string, work: (target: GitBulkTarget, status: GitStatus) => Promise<string | null>): Promise<GitBulkResult> {
-    const skipped: Map<GitBulkTarget, string> = new Map();
-    const failed: Map<GitBulkTarget, string> = new Map();
+    const skipped: Map<GitBulkTarget, GitShownFailure> = new Map();
+    const failed: Map<GitBulkTarget, GitShownFailure> = new Map();
     await GitRepositorySummaries.eachAsync(targets, async target => {
       try {
         const reason: string | null = Object.isNull(target.status) ? moved : await work(target, target.status);
         if (!Object.isNull(reason))
-          skipped.set(target, reason);
+          skipped.set(target, new GitShownFailure(reason));
       }
       catch (error) {
         if (GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale) {
-          skipped.set(target, moved);
+          skipped.set(target, new GitShownFailure(moved));
           return;
         }
         if (!GitRuntimeClient.isFailure(error))
           this.errors.handleError(error);
-        failed.set(target, GitViewStateService.messageOf(error));
+        failed.set(target, GitShownFailure.of(error, target.folder));
       }
     });
-    const outcomesOf = (reasons: ReadonlyMap<GitBulkTarget, string>): readonly GitBulkOutcome[] => targets.flatMap(t => {
-      const reason: string | undefined = reasons.get(t);
+    const outcomesOf = (reasons: ReadonlyMap<GitBulkTarget, GitShownFailure>): readonly GitBulkOutcome[] => targets.flatMap(t => {
+      const reason: GitShownFailure | undefined = reasons.get(t);
       return Object.isUndefined(reason) ? [] : [new GitBulkOutcome(t.repository, reason)];
     });
     return new GitBulkResult(targets.filter(t => !skipped.has(t) && !failed.has(t)).map(t => t.repository), outcomesOf(skipped), outcomesOf(failed));

@@ -879,6 +879,13 @@ export class Resources {
   public static readonly newBranchCommand: string = "git.newBranch";
   public static readonly newBranchTitle: string = "Git: New branch";
   public static readonly newBranchKey: string = "Mod+Shift+N";
+  public static readonly showDetailsLabel: string = "Show details";
+  public static readonly detailsGone: string = "Details are no longer available.";
+  public static readonly gitOutputLabel: string = "Git output";
+  public static readonly showGitOutput: string = "Show Git output";
+  public static readonly hideGitOutput: string = "Hide Git output";
+  public static readonly commandLogFolderField: string = "folder";
+  public static readonly commandLogCommandField: string = "commandId";
   public static readonly commandLogLabel: string = "Command log";
   public static readonly commandLogEndSlack: number = 1;
   public static readonly commandLogEmpty: string = "No git commands yet: each write you make here shows its command as it runs.";

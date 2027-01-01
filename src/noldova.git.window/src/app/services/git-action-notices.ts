@@ -30,8 +30,8 @@ export class GitActionNotices {
     await this.postAsync(Resources.actionFailedKind, action, message, NotificationSeverity.Error, actions);
   }
 
-  public async warnAsync(action: string, message: string): Promise<void> {
-    await this.postAsync(Resources.actionWarningKind, action, message, NotificationSeverity.Warning);
+  public async warnAsync(action: string, message: string, actions: readonly NotificationAction[] = []): Promise<void> {
+    await this.postAsync(Resources.actionWarningKind, action, message, NotificationSeverity.Warning, actions);
   }
 
   public async succeedAsync(action: string, message: string | null): Promise<void> {

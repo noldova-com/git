@@ -23,15 +23,17 @@ import { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitCodeColors } from "../../services/git-code-colors.ts";
 import { GitCommitFiles } from "../../services/git-commit-files.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { Resources } from "../../../resources.ts";
 import { GitContentMissingComponent } from "../git-content-missing/git-content-missing.component.ts";
 import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file-layout-button.component.ts";
 import { GitMarkedLine } from "../../models/git-marked-line.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-diff-files",
-  imports: [FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+  imports: [FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitShowDetailsComponent, SectionHeaderActionDirective, SectionHeaderComponent,
     SectionHeaderDetailDirective],
   templateUrl: "./git-diff-files.component.html",
   styleUrl: "./git-diff-files.component.css"
@@ -51,7 +53,7 @@ export class GitDiffFilesComponent {
   protected readonly chosen: Signal<WritableSignal<GitFileLayout> | null> = computed(() => this.layout() ?? this.state?.fileLayout ?? null);
   protected readonly diff: WritableSignal<GitDiff | null> = signal<GitDiff | null>(null);
   private readonly files: WritableSignal<readonly DiffFile[]> = signal<readonly DiffFile[]>([]);
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly failure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly missing: WritableSignal<GitMissingContent | null> = signal<GitMissingContent | null>(null);
   protected readonly closed: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   protected readonly open: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
@@ -197,7 +199,7 @@ export class GitDiffFilesComponent {
         return;
       }
       this.missing.set(GitRuntimeClient.isContentMissing(error) ? new GitMissingContent(folder, scope) : null);
-      this.failure.set(GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed);
+      this.failure.set(GitShownFailure.of(error, folder, GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed));
     }
   }
 }

@@ -69,8 +69,8 @@ LICENSE file in the root directory of this source tree.
   </div>
   @if (isLoading()) {
     <p class="note">{{ resources.historyLoading }}</p>
-  } @else if (failure(); as message) {
-    <p class="note error" role="alert">{{ message }}</p>
+  } @else if (failure(); as shown) {
+    <p class="note error" role="alert">{{ shown.message }}<nol-git-show-details [failure]="shown" /></p>
   } @else if (rows().length === 0) {
     <p class="note">{{ resources.historyEmpty }}</p>
   } @else {

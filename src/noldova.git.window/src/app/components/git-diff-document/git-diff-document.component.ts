@@ -38,11 +38,13 @@ import { GitDiscards } from "../../services/git-discards.ts";
 import { GitFolder } from "../../services/git-folder.ts";
 import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-diff-document",
-  imports: [AddressBarComponent, ButtonComponent, DiffEditorComponent, GitContentMissingComponent, IconButtonComponent, MenuComponent, MenuItemComponent,
+  imports: [AddressBarComponent, ButtonComponent, DiffEditorComponent, GitContentMissingComponent, GitShowDetailsComponent, IconButtonComponent, MenuComponent, MenuItemComponent,
     MenuTriggerDirective, TooltipDirective],
   providers: [GitViewStateService, { provide: GitViewStateService.countsLines, useValue: false }],
   templateUrl: "./git-diff-document.component.html",
@@ -91,10 +93,10 @@ export class GitDiffDocumentComponent {
   protected readonly picture: WritableSignal<GitDiffPicture | null> = signal<GitDiffPicture | null>(null);
   protected readonly binary: WritableSignal<boolean> = signal(false);
   protected readonly missing: WritableSignal<boolean> = signal(false);
-  protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly readFailure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly missingContent: WritableSignal<GitMissingContent | null> = signal<GitMissingContent | null>(null);
   private readonly texts: WritableSignal<GitFileTexts | null> = signal<GitFileTexts | null>(null);
-  protected readonly saveFailure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly saveFailure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly changedOnDisk: WritableSignal<boolean> = signal(false);
   protected readonly canStage: Signal<boolean> = computed(() => this.target().staged || !this.changedOnDisk());
   protected readonly language: Signal<string | null> = computed(() => this.colors.languageOf(this.target().path));
@@ -345,7 +347,7 @@ export class GitDiffDocumentComponent {
       }
       this.missingContent.set(GitRuntimeClient.isContentMissing(error)
         ? new GitMissingContent(target.folder, new DiffScope(target.staged ? DiffScopeKind.Staged : DiffScopeKind.Worktree), target.path, originalPath) : null);
-      this.readFailure.set(GitViewStateService.messageOf(error));
+      this.readFailure.set(GitShownFailure.of(error, target.folder));
     }
   }
 
@@ -531,7 +533,7 @@ export class GitDiffDocumentComponent {
       saved();
       return await this.newestAsync(target, action);
     }
-    await this.state.failElsewhereAsync(target.folder, action, this.saveFailure() ?? Resources.fileChangedElsewhereNote);
+    await this.state.failElsewhereAsync(target.folder, action, this.saveFailure() ?? new GitShownFailure(Resources.fileChangedElsewhereNote));
 
     return null;
   }
@@ -567,7 +569,7 @@ export class GitDiffDocumentComponent {
         this.saveFailure.set(null);
         this.changedOnDisk.set(true);
       } else {
-        this.saveFailure.set(Resources.formatSaveFailure(GitViewStateService.messageOf(error)));
+        this.saveFailure.set(GitShownFailure.of(error, target.folder, Resources.formatSaveFailure(GitViewStateService.messageOf(error))));
         this.errors.handleError(error);
       }
 

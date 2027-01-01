@@ -27,6 +27,7 @@ import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
 import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { GitShownFailure } from "../../../../src/app/services/git-shown-failure.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
@@ -352,7 +353,7 @@ describe("GitViewComponent in the kit's look", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
     view.element.style.width = "25rem";
-    view.state.failure.set("The index is locked.");
+    view.state.failure.set(new GitShownFailure("The index is locked."));
     await view.fixture.whenStable();
 
     const banner: HTMLElement = view.find("[role=alert]");

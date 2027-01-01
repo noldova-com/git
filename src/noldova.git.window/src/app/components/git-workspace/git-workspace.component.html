@@ -56,7 +56,7 @@ LICENSE file in the root directory of this source tree.
     @if (result().length > 0) {
       <div class="small result" role="status">
         @for (line of result(); track $index) {
-          <p>{{ line }}</p>
+          <p>{{ line.message }}<nol-git-show-details [failure]="line" /></p>
         }
       </div>
     }
@@ -87,7 +87,7 @@ LICENSE file in the root directory of this source tree.
             </span>
           }
           @else if (row.failure(); as failure) {
-            <span role="cell" class="failure small" [title]="failure">{{ failure }}</span>
+            <span role="cell" class="failure small" [title]="failure.message">{{ failure.message }}<nol-git-show-details [failure]="failure" /></span>
           }
           @else {
             <span role="cell" class="ic branch">

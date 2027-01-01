@@ -44,10 +44,11 @@ import { GitAvatars } from "../../services/git-avatars.ts";
 import { Resources } from "../../../resources.ts";
 import { GitDiffFilesComponent } from "../git-diff-files/git-diff-files.component.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-commit-detail",
-  imports: [ButtonComponent, FileBadgeComponent, FormsModule, GitDiffFilesComponent, GitReferenceTextComponent, IconButtonComponent, MarkdownViewComponent,
+  imports: [ButtonComponent, FileBadgeComponent, FormsModule, GitDiffFilesComponent, GitReferenceTextComponent, GitShowDetailsComponent, IconButtonComponent, MarkdownViewComponent,
     MenuComponent, MenuItemComponent, MenuTriggerDirective, TextFieldComponent, TooltipDirective],
   templateUrl: "./git-commit-detail.component.html",
   styleUrl: "./git-commit-detail.component.css"

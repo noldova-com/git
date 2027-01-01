@@ -41,6 +41,7 @@ import { GitWorkspaceAcrossViews } from "./git-workspace-across-views.ts";
 import { GitWorkspacePages } from "./git-workspace-pages.ts";
 import { GitWorkspaces } from "./git-workspaces.ts";
 import { GitWorkspaceSorts } from "./git-workspace-sorts.ts";
+import { GitCommandAsk } from "../models/git-command-ask.ts";
 
 export class GitWindowPart implements IWindowPart {
   private context: IWindowPartContext | null = null;
@@ -136,7 +137,11 @@ export class GitWindowPart implements IWindowPart {
     }
     context.registerCommand(new CommandContribution(Resources.openCommandLogCommand, Resources.openCommandLogTitle, Resources.commandLogIcon, null,
       async (commandArguments: JsonValue) => {
-        GitCommandLogs.open(context, GitFolderParams.fromJson(commandArguments).folder);
+        const { folder, commandId }: GitCommandAsk = GitCommandAsk.fromJson(commandArguments);
+        if (Object.isNull(commandId))
+          GitCommandLogs.open(context, folder);
+        else
+          GitCommandLogs.openAt(context, folder, commandId);
         return null;
       }));
     context.registerCommand(new CommandContribution(Resources.openConflictsCommand, Resources.openConflictsTitle, Resources.conflictIcon, null,

@@ -90,6 +90,22 @@
   text-align: end;
 }
 
+.expand {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.output {
+  grid-column: 2 / -1;
+  padding-bottom: 0.5rem;
+}
+
+.output-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .mono {
   font-family: var(--nol-font-mono);
 }

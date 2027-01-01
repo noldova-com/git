@@ -44,7 +44,7 @@ import { GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRowSize } from "../../services/git-row-size.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
 import { GitHistoryRows } from "../../services/git-history-rows.ts";
-import { GitViewStateService } from "../../services/git-view-state.service.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
 import type { GitGraphLine } from "../../models/git-graph-line.ts";
@@ -57,6 +57,7 @@ import { Resources } from "../../../resources.ts";
 import { GitBranchDropComponent } from "../git-branch-drop/git-branch-drop.component.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
 import { GitSwitchMergeDialogComponent } from "../git-switch-merge-dialog/git-switch-merge-dialog.component.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 interface DroppedBranch {
   readonly drop: GitBranchDrop;
@@ -71,7 +72,7 @@ interface DroppedBranch {
 @Component({
   selector: "nol-git-history",
   imports: [
-    ButtonComponent, GitBranchDropComponent, GitReferenceTextComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
+    ButtonComponent, GitBranchDropComponent, GitReferenceTextComponent, GitShowDetailsComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ScrollingModule, ToolbarButtonComponent, ToolbarDirective,
     ToolbarItemDirective, TooltipDirective
   ],
   host: { "[style.--graph-width]": "graphWidth()", "[style.--git-history-scrollbar]": "scrollbarWidth()" },
@@ -118,7 +119,7 @@ export class GitHistoryComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly failure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly notRepository: WritableSignal<GitFolderLook | null> = signal<GitFolderLook | null>(null);
   protected readonly foundIn = (look: GitFolderLook): GitRepositoryScan | null => GitRepositoryScans.foundIn(look);
   protected readonly notLoaded: WritableSignal<string | null> = signal<string | null>(null);
@@ -567,7 +568,7 @@ export class GitHistoryComponent {
       if (GitRuntimeClient.isNotRepository(error))
         this.lookBelow(folder);
       else if (GitRuntimeClient.isFailure(error))
-        this.failure.set(GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed);
+        this.failure.set(GitShownFailure.of(error, folder, GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed));
     }
   }
 
@@ -642,6 +643,10 @@ export class GitHistoryComponent {
     return GitWriteTarget.of(this.instance(), this.writable());
   }
 
+  private async failAsync(action: string, failed: GitShownFailure): Promise<void> {
+    await this.notices.failAsync(action, failed.message, failed.actions).catch((posting: unknown) => this.report(posting));
+  }
+
   // Runs an action, and posts what refused or failed it as an error notification titled by the action. A refusal since the repository moved says moved, when given.
   private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>,
     target: GitWriteTarget | null = this.target(), moved: string | null = null): Promise<void> {
@@ -654,7 +659,7 @@ export class GitHistoryComponent {
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        await this.notices.failAsync(action, (GitHistoryComponent.isMoved(error) ? moved : null) ?? GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
+        await this.failAsync(action, GitShownFailure.of(error, target.folder, (GitHistoryComponent.isMoved(error) ? moved : null) ?? undefined));
     }
     finally {
       this.busy.set(false);

@@ -239,7 +239,7 @@ describe("GitViewStateService", () => {
     broken.set(true);
     TestBed.tick();
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.FolderFailed);
-    const failed: readonly unknown[] = [state.readFailure(), state.status()];
+    const failed: readonly unknown[] = [state.readFailure()?.message, state.status()];
     broken.set(false);
     TestBed.tick();
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
@@ -258,7 +258,7 @@ describe("GitViewStateService", () => {
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.NoFolder);
     const pushed: boolean = await state.pushAsync();
 
-    expect([state.readFailure(), pushed, context.callsOf("requestAsync").some(t => t[0] === "git.push"), context.callsOf("postNotificationAsync")]).toEqual(["", false, false, []]);
+    expect([state.readFailure()?.message, pushed, context.callsOf("requestAsync").some(t => t[0] === "git.push"), context.callsOf("postNotificationAsync")]).toEqual([undefined, false, false, []]);
   });
 
   it("reads the status again when its folder changes on disk, and ignores another folder's change", async () => {
@@ -330,7 +330,7 @@ describe("GitViewStateService", () => {
     const { state } = start(context);
     await GitFixtures.untilAsync(() => !Object.isNull(state.failure()));
 
-    expect([state.phase() === GitViewPhase.Ready, state.status(), state.failure()]).toEqual([false, null, "The page is gone."]);
+    expect([state.phase() === GitViewPhase.Ready, state.status(), state.failure()?.message]).toEqual([false, null, "The page is gone."]);
   });
 
   it("ignores an earlier read's failure once a later read has answered", async () => {
@@ -365,7 +365,7 @@ describe("GitViewStateService", () => {
     const { state } = start(context);
 
     await GitFixtures.untilAsync(() => state.phase() === phase);
-    expect([state.status(), state.failure()]).toEqual([null, "Git refused."]);
+    expect([state.status(), state.failure()?.message]).toEqual([null, "Git refused."]);
   });
 
   it("shows a request the window fails or an answer it can't read as a failure, and clears it once a read succeeds", async () => {

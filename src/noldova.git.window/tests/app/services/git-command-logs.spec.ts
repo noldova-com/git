@@ -9,6 +9,7 @@
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { GitCommandAsk } from "../../../src/app/models/git-command-ask.ts";
 import { GitCommandLogs } from "../../../src/app/services/git-command-logs.ts";
 import { Resources } from "../../../src/resources.ts";
 
@@ -60,5 +61,20 @@ describe("GitCommandLogs", () => {
     context.raiseViewClosed("git.commands", "/work/site");
 
     expect(stored()).toEqual(["/work/docs"]);
+  });
+
+  it("opens a log at a failed command without keeping it for the next start, and asks for that command until it is taken", () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitCommandLogs.restore(context);
+
+    GitCommandLogs.openAt(context, "/work/site", "c1");
+    const first: GitCommandAsk | null = GitCommandLogs.ask();
+    GitCommandLogs.openAt(context, "/work/site", "c2");
+    GitCommandLogs.take(first ?? new GitCommandAsk("/work/site", null));
+    const second: GitCommandAsk | null = GitCommandLogs.ask();
+    GitCommandLogs.take(second ?? new GitCommandAsk("/work/site", null));
+
+    expect([first?.commandId, second?.commandId, GitCommandLogs.ask()]).toEqual(["c1", "c2", null]);
+    expect([context.callsOf("openView"), localStorage.getItem(KEY)]).toEqual([[["git.commands", "/work/site", titleOf("/work/site")], ["git.commands", "/work/site", titleOf("/work/site")]], null]);
   });
 });

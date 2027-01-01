@@ -30,17 +30,18 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryLinks } from "../../services/git-repository-links.ts";
 import { GitBranchTree } from "../../services/git-branch-tree.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
-import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitViewing } from "../../services/git-viewing.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
 import { Resources } from "../../../resources.ts";
 import { GitTrackCounts } from "../../models/git-track-counts.ts";
 import { GitWriteTarget } from "../../models/git-write-target.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-repository",
-  imports: [ContextMenuTriggerDirective, FormsModule, GitAgentsComponent, GitPullRequestsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
+  imports: [ContextMenuTriggerDirective, FormsModule, GitAgentsComponent, GitPullRequestsComponent, GitShowDetailsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
     SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, SpinnerComponent, TextFieldComponent, TooltipDirective],
   templateUrl: "./git-repository.component.html",
   styleUrl: "./git-repository.component.css"
@@ -65,7 +66,7 @@ export class GitRepositoryComponent {
   protected readonly takesView: boolean = GitViewOptions.takes(GitPart.View);
   protected readonly caretStart: SectionHeaderCaretPosition = SectionHeaderCaretPosition.Start;
   protected readonly folder: Signal<string | null> = GitFolder.folder;
-  protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly failure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly busy: WritableSignal<boolean> = signal(false);
   private running: string = String.empty;
   protected readonly isRepository: WritableSignal<boolean> = signal(true);
@@ -282,6 +283,10 @@ export class GitRepositoryComponent {
       this.context.openDocument(Resources.conflictsDocumentName, folder, Resources.formatConflictsTitle(folder));
   }
 
+  private async failAsync(action: string, failed: GitShownFailure): Promise<void> {
+    await this.notices.failAsync(action, failed.message, failed.actions).catch((posting: unknown) => this.report(posting));
+  }
+
   // Whether the write went through; a refusal or failure posts an error notification titled by the action.
   private async writeAsync(folder: string, action: string, write: () => Promise<void>): Promise<boolean> {
     this.running = action;
@@ -294,7 +299,7 @@ export class GitRepositoryComponent {
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        await this.notices.failAsync(action, GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
+        await this.failAsync(action, GitShownFailure.of(error, folder));
     }
     finally {
       this.busy.set(false);
@@ -329,7 +334,7 @@ export class GitRepositoryComponent {
       if (GitRuntimeClient.isNotRepository(error))
         this.isRepository.set(false);
       else if (GitRuntimeClient.isFailure(error))
-        this.failure.set(GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed);
+        this.failure.set(GitShownFailure.of(error, folder, GitRuntimeClient.failureOf(error)?.message ?? Resources.historyFailed));
     }
   }
 
