@@ -105,10 +105,10 @@ describe("Journal", () => {
     assert.deepEqual([journal.appliedOf(trimmed.id), journal.read("/r/.git").entries.map(t => t.id)], [null, [unread.id, other.id, "5"]]);
   });
 
-  test("keeps where a switch left the branch it came from while its entry is kept, and nothing for a detached HEAD or another write", () => {
+  test("keeps the commit that was checked out before a switch while its entry is kept, and nothing for a detached HEAD or another write", () => {
     const journal = new Journal(clock, () => 3);
     const main = { "refs/heads/main": a, "refs/heads/topic": b };
-    const trimmed = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("main", a, main), snapshot("topic", b, main));
+    const trimmed = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("main", a, main), snapshot("topic", b, { ...main, "refs/heads/main": c }));
     const removed = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("main", a, main), snapshot("topic", b, main));
     const detached = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot(null, a, main), snapshot("topic", b, main));
     const held = [trimmed, removed, detached].map(t => journal.returnOf(t.id));

@@ -36,4 +36,25 @@ describe("RefSnapshot", () => {
     assert.deepEqual(moves(new RefSnapshot("main", A, new Map(), null), new RefSnapshot(null, B, new Map(), null)), [["HEAD", A, B]]);
     assert.deepEqual(moves(new RefSnapshot(null, A, new Map(), null), new RefSnapshot(null, A, new Map(), null)), []);
   });
+
+  test("tells whether only the branches it is given moved, were made or went, and leaves tags and remotes' branches out", () => {
+    const before = new RefSnapshot("main", A, new Map([["refs/heads/main", A], ["refs/heads/old", A]]), null);
+    const after = new RefSnapshot("main", B, new Map([["refs/heads/main", B], ["refs/heads/new", A], ["refs/tags/v1", B], ["refs/remotes/origin/main", B]]), null);
+
+    assert.deepEqual([["main", "new", "old"], ["main", "new"], ["main", "old"], ["new", "old"], [null]].map(t => RefSnapshot.haveMovedOnly(before, after, t)), [true, false, false, false, false]);
+    assert.equal(RefSnapshot.haveMovedOnly(after, after, []), true);
+  });
+
+  test("takes two snapshots for one switch only when the branch is checked out at that commit and nothing else moved a branch", () => {
+    const refs = [["refs/heads/main", A], ["refs/heads/topic", B]] as const;
+    const before = new RefSnapshot("main", A, new Map(refs), null);
+    const isSwitch = (branch: string, head: string, moved: readonly (readonly [string, string])[], name: string = "topic", from: RefSnapshot = before): boolean =>
+      RefSnapshot.isSwitch(from, new RefSnapshot(branch, head, new Map([...refs, ...moved]), null), name, B);
+
+    assert.deepEqual([isSwitch("topic", B, []), isSwitch("new", B, [["refs/heads/new", B]], "new")], [true, true]);
+    assert.deepEqual([
+      isSwitch("aside", B, []), isSwitch("topic", C, [["refs/heads/topic", C]]), isSwitch("topic", B, [["refs/heads/main", C]]), isSwitch("topic", B, [["refs/heads/other", C]]),
+      isSwitch("new", C, [["refs/heads/new", C]], "new"), isSwitch("topic", B, [], "topic", new RefSnapshot("main", A, new Map([["refs/heads/main", A], ["refs/heads/topic", C]]), null))
+    ], [false, false, false, false, false, false]);
+  });
 });

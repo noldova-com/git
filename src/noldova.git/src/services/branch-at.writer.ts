@@ -16,6 +16,7 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -36,6 +37,10 @@ export class BranchAtWriter implements IGitWrite {
   }
 
   public refuse(): void {}
+
+  public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
+    return RefSnapshot.haveMovedOnly(before, after, [this.name]);
+  }
 
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;

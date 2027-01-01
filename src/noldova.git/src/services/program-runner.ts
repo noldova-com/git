@@ -147,12 +147,12 @@ export class ProgramRunner {
       process.errors.destroy();
     }));
     try {
-      const [output, errors, [exit, endedAt]] = await Promise.all([
+      const [output, errors, exit] = await Promise.all([
         this.readAsync(process.output, program, outputBytes, Object.isNull(onOutput) ? () => stopping = process.stopAsync() : undefined, onOutput),
         this.readAsync(process.errors, program, Resources.errorsOutputBytes, undefined, onErrors),
-        process.exited.then(t => [t, Date.now()] as const)
+        process.exited
       ]);
-      return new ProgramResult(exit, output.bytes, errors.bytes, output.isTruncated, endedAt);
+      return new ProgramResult(exit, output.bytes, errors.bytes, output.isTruncated);
     } finally {
       listening[Symbol.dispose]();
       await stopping;

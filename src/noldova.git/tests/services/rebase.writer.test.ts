@@ -186,7 +186,7 @@ describe("RebaseWriter", () => {
     assert.equal(Resources.formatRebaseChangesInTheWay(["a.txt", "b.txt"], 4), "You have changes to a.txt, b.txt and 2 others, so the rebase didn't start. Commit or stash them first.");
   });
 
-  test("fails with git's errors when git refuses a rebase and leaves none to abort, as it does when making a message's commit or reading the branches fails", async () => {
+  test("fails with git's errors when git refuses a rebase and leaves none in progress, as it does when making a message's commit or reading the branches fails", async () => {
     const commands: string[] = [];
     runner.starting = command => commands.push(command);
     const failsWith = (command: string) => (error: unknown): boolean =>

@@ -149,7 +149,7 @@ class UndoRepository {
   }
 
   public async makeTwoAsync(): Promise<GitJournalEntry> {
-    const made: GitJournalEntry = await this.writeAsync(new RefWriter(this.runner, GitNames.fetchMethod, ["fetch", "--quiet", ".", "main:refs/heads/one", "main:refs/heads/two"], "fetch", null));
+    const made: GitJournalEntry = await this.writeAsync(new RefWriter(this.runner, GitNames.fetchMethod, ["fetch", "--quiet", ".", "main:refs/heads/one", "main:refs/heads/two"], "fetch", null, null, ["one", "two"]));
     for (const branch of ["one", "two"])
       await this.repository.runGitAsync(["config", `branch.${branch}.remote`, "origin"]);
 
@@ -535,7 +535,7 @@ describe("UndoWriter", () => {
 
   test("undoes a rename of the checked-out branch by renaming it back, so HEAD and its upstream follow it", async () => {
     await repository.runGitAsync(["config", "branch.main.remote", "origin"]);
-    const renamed = await git.writeAsync(new RefWriter(runner, GitNames.renameBranchMethod, ["branch", "--move", "main", "trunk"], "branch", null));
+    const renamed = await git.writeAsync(new RefWriter(runner, GitNames.renameBranchMethod, ["branch", "--move", "main", "trunk"], "branch", null, null, ["main", "trunk"]));
     assert.equal(await git.branchAsync(), "trunk");
 
     await git.undoAsync(renamed);
@@ -558,7 +558,7 @@ describe("UndoWriter", () => {
 
   test("tells an agent's undo of a deleted branch that its settings don't come back", async () => {
     await repository.runGitAsync(["branch", "spare"]);
-    const deleted = await git.writeAsync(new RefWriter(runner, GitNames.deleteBranchMethod, ["branch", "-d", "spare"], "branch", null));
+    const deleted = await git.writeAsync(new RefWriter(runner, GitNames.deleteBranchMethod, ["branch", "-d", "spare"], "branch", null, null, ["spare"]));
     const request = await new UndoWriter(runner, AppDatabases.none, snapshots, journal, store, deleted.id).requestAsync(folders, await statuses.readAsync(folders), null);
 
     assert.deepEqual(request?.details.at(-1), { label: "Note", kind: PermissionDetailKind.Text,

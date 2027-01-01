@@ -6,11 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import path from "node:path";
-
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, OperationKind, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
@@ -18,20 +16,16 @@ import { PickEmptyException } from "../exceptions/pick-empty.exception.ts";
 import { PickStoppedException } from "../exceptions/pick-stopped.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
-import type { OperationStart } from "../models/operation-start.ts";
 import { PickedCommit } from "../models/picked-commit.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
-import { FilePresence } from "./file-presence.ts";
 import type { HooksReader } from "./hooks.reader.ts";
+import { LeftOperation } from "./left-operation.ts";
 import { LogReader } from "./log.reader.ts";
-import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
-import { StartedOperation } from "./started-operation.ts";
-import { WriteGuard } from "./write-guard.ts";
 
 export class PickWriter implements IGitWrite {
   public readonly undo: UndoMode = UndoMode.Keep;
@@ -58,18 +52,6 @@ export class PickWriter implements IGitWrite {
 
   private get isRevert(): boolean {
     return this.method === GitNames.revertMethod;
-  }
-
-  private get start(): OperationStart {
-    if (this.isMerge)
-      return Resources.mergeStart;
-    return this.isRevert ? Resources.revertStart : Resources.cherryPickStart;
-  }
-
-  private get kind(): OperationKind {
-    if (this.isMerge)
-      return OperationKind.Merge;
-    return this.isRevert ? OperationKind.Revert : OperationKind.CherryPick;
   }
 
   private get isMerge(): boolean {
@@ -109,21 +91,10 @@ export class PickWriter implements IGitWrite {
     const output = { text, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);
-    await new StartedOperation(this.runner, folders, this.command, PickWriter.LIMITS, this.start, () => this.isOwnAsync(folders.gitFolder))
-      .endAsync(output, result.endedAt, signal);
+    await LeftOperation.requireNoneAsync(folders.gitFolder, this.command, output);
     if (Resources.pickEmptyPattern.test(text))
       throw new PickEmptyException(output);
     throw new GitFailedException(this.command, output);
-  }
-
-  // Whether the operation in progress is the one just started: of the same kind and commit, with no more commits to come, on the branch and commit it was started on,
-  // which a failed one leaves.
-  private async isOwnAsync(gitFolder: string): Promise<boolean> {
-    const operation = await OperationReader.readAsync(gitFolder);
-    if (operation?.kind !== this.kind || operation.from !== this.id || await FilePresence.existsAsync(path.join(gitFolder, Resources.sequencerFolder)))
-      return false;
-    await WriteGuard.requireBaseAsync(false);
-    return true;
   }
 
   private async argumentsAsync(top: string, signal?: AbortSignal): Promise<readonly string[]> {

@@ -79,8 +79,8 @@ export class WriteRunner {
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
         await write.prepareAsync?.(folders, status, stoppable);
         let isSending = false;
-        const requireBaseAsync = (withIndex: boolean, withOperation: boolean = true): Promise<void> =>
-          this.requireBaseAsync(folders, status, withOperation ? operation : undefined, withIndex ? index : undefined, requireBound, stoppable);
+        const requireBaseAsync = (withIndex: boolean): Promise<void> =>
+          this.requireBaseAsync(folders, status, operation, withIndex ? index : undefined, requireBound, stoppable);
         const requireSeenAsync = async (): Promise<void> => {
           const comparison = !Object.isNull(seen) ? WriteComparison.Status : WriteRunner.isBasedOnStatus(write, folders) ? write.comparison : WriteComparison.Repository;
           if (comparison === WriteComparison.Index || comparison === WriteComparison.Head)
@@ -93,7 +93,7 @@ export class WriteRunner {
           }
         };
         try {
-          await WriteGuard.runAsync(requireSeenAsync, t => requireBaseAsync(false, t), requireBound, () => {
+          await WriteGuard.runAsync(requireSeenAsync, () => requireBaseAsync(false), requireBound, () => {
             isSending = true;
             call?.markSending();
             this.onWriting(folders.top);
@@ -153,7 +153,9 @@ export class WriteRunner {
         throw error;
       return;
     }
-    const entry = this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, write.undo, before, after, write.checkpoint ?? null, write.dropped ?? null);
+    // An undo puts the branches back to where they were before the write, which would take along what another program moved meanwhile.
+    const isUndoable = !RefSnapshot.putsBranchesBack(write.undo) || (write.isOwn?.(before, after) ?? RefSnapshot.haveMovedOnly(before, after, [before.branch]));
+    const entry = this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, isUndoable ? write.undo : UndoMode.None, before, after, write.checkpoint ?? null, write.dropped ?? null);
     recorded?.(after, entry);
   }
 
@@ -183,10 +185,10 @@ export class WriteRunner {
     return status;
   }
 
-  private async requireBaseAsync(folders: RepositoryFolders, status: GitStatus, operation: string | undefined, index: string | null | undefined,
+  private async requireBaseAsync(folders: RepositoryFolders, status: GitStatus, operation: string, index: string | null | undefined,
     requireBound: () => Promise<void>, signal?: AbortSignal): Promise<void> {
     const [{ branch, head }, isStill, now] = await Promise.all([this.snapshots.readHeadAsync(folders, signal),
-      Object.isUndefined(index) ? true : IndexCopies.isStillAsync(folders.gitFolder, index), Object.isUndefined(operation) ? undefined : OperationMark.readAsync(folders.gitFolder)]);
+      Object.isUndefined(index) ? true : IndexCopies.isStillAsync(folders.gitFolder, index), OperationMark.readAsync(folders.gitFolder)]);
     if (branch === status.branch && head === status.head && isStill && now === operation)
       return;
     await requireBound();

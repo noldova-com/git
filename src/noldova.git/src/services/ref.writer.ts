@@ -19,6 +19,7 @@ import type { ChosenRef } from "../models/chosen-ref.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import { RefTarget } from "../models/ref-target.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
@@ -33,22 +34,29 @@ export class RefWriter implements IGitWrite {
   private readonly command: string;
   private readonly taken: GitFailureException | null;
   private readonly target: ChosenRef | null;
+  // The branches the command moves, makes or deletes.
+  private readonly branches: readonly string[];
   private readonly refs: RefIdReader;
   public readonly method: string;
   public readonly undo: UndoMode = UndoMode.Refs;
 
   public constructor(runner: ProgramRunner, method: string, gitArguments: readonly string[], command: string, taken: GitFailureException | null,
-    target: ChosenRef | null = null) {
+    target: ChosenRef | null = null, branches: readonly string[] = []) {
     this.runner = runner;
     this.method = method;
     this.gitArguments = gitArguments;
     this.command = command;
     this.taken = taken;
     this.target = target;
+    this.branches = branches;
     this.refs = new RefIdReader(runner);
   }
 
   public refuse(): void {}
+
+  public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
+    return RefSnapshot.haveMovedOnly(before, after, this.branches);
+  }
 
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;

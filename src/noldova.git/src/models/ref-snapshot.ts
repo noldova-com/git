@@ -37,6 +37,21 @@ export class RefSnapshot {
     return undo === UndoMode.Index || undo === UndoMode.StashApply;
   }
 
+  public static putsBranchesBack(undo: UndoMode): boolean {
+    return undo === UndoMode.Refs || undo === UndoMode.Mixed || undo === UndoMode.Keep || undo === UndoMode.Switch;
+  }
+
+  // Whether no branch but these moved, was made or is gone from one to the other.
+  public static haveMovedOnly(before: RefSnapshot, after: RefSnapshot, branches: readonly (string | null)[]): boolean {
+    return RefSnapshot.movesBetween(before, after).every(t => !t.name.startsWith(Resources.branchRefsPrefix) || branches.includes(t.name.slice(Resources.branchRefsPrefix.length)));
+  }
+
+  // Whether the two differ only by a switch to the branch at that commit, which may have made the branch.
+  public static isSwitch(before: RefSnapshot, after: RefSnapshot, branch: string, commit: string | null): boolean {
+    return after.branch === branch && after.head === commit
+      && RefSnapshot.haveMovedOnly(before, after, Object.isNull(before.valueOf(Resources.formatBranchRef(branch))) ? [branch] : []);
+  }
+
   public static madeBranchesOf(moves: readonly GitRefMove[]): string[] {
     return moves.filter(t => Object.isNull(t.before) && t.name.startsWith(Resources.branchRefsPrefix)).map(t => t.name.slice(Resources.branchRefsPrefix.length));
   }

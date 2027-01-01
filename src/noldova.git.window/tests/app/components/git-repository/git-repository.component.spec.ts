@@ -672,12 +672,12 @@ describe("GitRepositoryComponent", () => {
       expect(context.callsOf("openDocument")).toEqual([["git.conflicts", GitFixtures.folder, "Conflicts: project"]]);
     });
 
-    it("switches to a pull request's source branch from its menu, on the status the panel read, and offers no switch to the current branch's own", async () => {
+    it.each(["origin", "second"])("switches to a pull request's source branch from its menu, on the status the panel read, and never to another remote's, with %s's branch listed, and offers no switch to the current branch's own", async listed => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
       new GitHeldRequests(context, [], {
         ...answers, "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.switchBranch": null,
-        "git.branches": GitFixtures.branches("main", ["main"], ["origin/main", "origin/feature/graph"]).toJson()
+        "git.branches": GitFixtures.branches("main", ["main"], ["origin/main", `${listed}/feature/graph`]).toJson()
       });
       onTestFinished(GitPullRequests.provide(context, {
         claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
@@ -700,7 +700,8 @@ describe("GitRepositoryComponent", () => {
       await choose(rows[0] ?? element, "Switch to branch");
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
-      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/feature/graph" }]]);
+      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint,
+        ...listed === "origin" ? { commit: GitFixtures.remoteIdOf(1) } : {}, remoteBranch: "origin/feature/graph" }]]);
     });
 
     it.each([[true, "action"], [false, "action"], [true, "double-click"], [false, "double-click"]])(

@@ -68,7 +68,7 @@ export class Journal {
     if (kept && !Object.isNull(applied))
       this.applied.set(entry.id, applied);
     if (undo === UndoMode.Switch && !Object.isNull(before.branch))
-      this.returns.set(entry.id, after.valueOf(Resources.formatBranchRef(before.branch)));
+      this.returns.set(entry.id, before.head);
     const made = RefSnapshot.madeBranchesOf(entry.moves);
     const had = before.settings;
     const settled = Object.isNull(had) ? null : made.filter(t => had.has(t));
@@ -101,7 +101,7 @@ export class Journal {
     return Object.isUndefined(settled) ? [] : settled;
   }
 
-  // The commit of the branch a switch left, as the switch left it, or null when it had none.
+  // The commit that was checked out before a switch, of the branch it left, or null when there was none.
   public returnOf(id: string): string | null {
     return this.returns.get(id) ?? null;
   }
