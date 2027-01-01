@@ -47,7 +47,7 @@ import { GitRecentRepositories } from "../../services/git-recent-repositories.ts
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitRepositorySummaries } from "../../services/git-repository-summaries.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
-import type { GitShownFailure } from "../../services/git-shown-failure.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitWorkspaceAcrossViews } from "../../services/git-workspace-across-views.ts";
 import { GitWorkspaceBulk } from "../../services/git-workspace-bulk.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
@@ -296,7 +296,7 @@ export class GitWorkspaceComponent {
     if (Object.isNull(folder))
       return;
     this.isScanning.set(true);
-    this.result.set([Resources.formatScanning(folder)]);
+    this.result.set([new GitShownFailure(Resources.formatScanning(folder))]);
     let scan: GitRepositoryScan;
     try {
       scan = await this.client.scanRepositoriesAsync(folder);
@@ -309,7 +309,7 @@ export class GitWorkspaceComponent {
     finally {
       this.isScanning.set(false);
     }
-    this.result.set(GitWorkspaceOverview.scanLinesOf(folder, scan));
+    this.result.set(GitWorkspaceOverview.scanLinesOf(folder, scan).map(t => new GitShownFailure(t)));
     if (scan.end === ScanEnd.Repository)
       this.addFolders([folder]);
     else if (scan.repositories.length > 0)
