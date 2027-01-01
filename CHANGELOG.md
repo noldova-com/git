@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.96
+
+- Stage and Unstage in a diff, for one change or for all changes in the file, now finish in the diff's own repository, also when the view shows another one by then. Before, they did nothing then, and a warning said so. Typed text is saved first. When a save or a stage fails after the view left, a notification names the repository (#1132).
+- A diff now reads, saves, stages and unstages only in the repository its file was read in. When another repository is in that folder by then, the call is refused. Stage and Unstage all changes in this file are also refused when the file no longer has the text that was shown, or is in conflict. For a file whose name isn't UTF-8 they write nothing and say to use the file's row instead (#1132).
+- `@noldova/git.protocol` has new optional parameters, last in the constructors: `repository` in `GitFileTexts`, `GitFileTextsParams`, `GitSaveFileParams`, `GitChangeParams` and `GitPathsParams`; `shown`, a new `GitShownFile`, in `GitPathsParams`; and `stagedMissing` in `GitFileTexts`, which says that the index has no entry for the path. A call without them works as before (#1132).
+- `@noldova/git` uses `@noldova/checkpoints.protocol` 0.0.33 (#1142).
+
 ## 0.0.95
 
 - When the files changed while the Discard question was open, nothing is discarded and, if files are left to discard, the question can come again with the new list. Discard now also looks at each file again right before it changes it: one that changed since Discard began stays as it is and is named, and the rest is discarded. When something already stands where a file or folder has to go back, Discard changes nothing and names what is in the way; something that comes there later keeps only that file from going back. Stash refuses in that case too, and when more files changed than the list could hold (#1122).
