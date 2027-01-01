@@ -12,10 +12,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, test } from "vitest";
 
-import { OperationKind, UntrustedSource } from "@noldova/git.protocol";
+import { UntrustedSource } from "@noldova/git.protocol";
 
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
-import { Resources } from "../../src/resources.ts";
 import { LeftOperation } from "../../src/services/left-operation.ts";
 
 describe("LeftOperation", () => {
@@ -44,7 +43,7 @@ describe("LeftOperation", () => {
     const failure = await requireNoneAsync();
 
     assert.ok(failure instanceof OperationLeftException);
-    assert.deepEqual([failure.message, failure.output, await readFile(mergeHead, "utf8")], [Resources.formatOperationLeft("merge", OperationKind.Merge), output, "0123\n"]);
+    assert.deepEqual([failure.message, failure.output, await readFile(mergeHead, "utf8")], ["The merge failed, and a merge is in progress. Continue or abort it yourself.", output, "0123\n"]);
   });
 
   test("says that it can't tell when what is in progress can't be read", async () => {
@@ -53,6 +52,6 @@ describe("LeftOperation", () => {
     const failure = await requireNoneAsync();
 
     assert.ok(failure instanceof OperationLeftException);
-    assert.equal(failure.message, Resources.formatOperationLeft("merge", null));
+    assert.equal(failure.message, "The merge failed. Couldn't check whether a merge or rebase is in progress. Refresh before you go on.");
   });
 });

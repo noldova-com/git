@@ -17,7 +17,7 @@ import { OperationReader } from "./operation.reader.ts";
 // it stays, and the failure names it.
 export class LeftOperation {
   // Fails when one is there, or when nothing tells whether one is.
-  public static async requireNoneAsync(gitFolder: string, command: string, output: IUntrustedText): Promise<void> {
+  public static async requireNoneAsync(gitFolder: string, command: string, output: IUntrustedText, isEmpty: boolean = false): Promise<void> {
     let left: GitOperation | null;
     try {
       left = await OperationReader.readAsync(gitFolder);
@@ -25,6 +25,6 @@ export class LeftOperation {
       throw new OperationLeftException(command, output, null);
     }
     if (!Object.isNull(left))
-      throw new OperationLeftException(command, output, left.kind);
+      throw new OperationLeftException(command, output, left.kind, isEmpty);
   }
 }

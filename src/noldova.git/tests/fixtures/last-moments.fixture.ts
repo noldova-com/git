@@ -19,6 +19,7 @@ import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
+import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StashGoneException } from "../../src/exceptions/stash-gone.exception.ts";
 import { SwitchNoBranchException } from "../../src/exceptions/switch-no-branch.exception.ts";
 import { UndoMovedException } from "../../src/exceptions/undo-moved.exception.ts";
@@ -898,19 +899,21 @@ export class LastMoments {
       assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "--track", "refs/remotes/second/topic"]]]);
     });
 
-    test("switches to no other remote's branch when the chosen one is gone, and to the local one of the name when nothing was listed", async () => {
-      await gitAsync("remote", "add", "second", remote);
-      await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
-      const write = (): BranchSwitchWriter => new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic");
+    // Chosen without a commit, as the list hadn't the branch.
+    test.each([["the remote has it", true, true], ["the remote hasn't it", false, true], ["the remote hasn't it", false, false]] as const)(
+      "switches to the chosen remote's branch or to none, and never to a local one or another remote's: %s (%s), with a local one: %s", async (_, isThere, isLocal) => {
+        await gitAsync("remote", "add", "second", remote);
+        await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
+        if (isThere)
+          await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
+        if (isLocal)
+          await gitAsync("branch", "--no-track", "topic");
 
-      const failure = await runAsync(write());
-      assert.ok(failure instanceof SwitchNoBranchException, String(failure));
-      assert.deepEqual([failure.branch, startedWrites(), await gitAsync("branch", "--show-current")], ["origin/topic", 0, "main"]);
+        const failure = await runAsync(new BranchSwitchWriter(runner, risks, "topic", null, "origin/topic"));
 
-      await gitAsync("branch", "--no-track", "topic");
-      assert.equal(await runAsync(write()), null);
-      assert.deepEqual(runner.given, [["switch", "topic"]]);
-    });
+        assert.ok(isLocal ? failure instanceof StatusMovedException : failure instanceof SwitchNoBranchException && failure.branch === "origin/topic", String(failure));
+        assert.deepEqual([startedWrites(), await gitAsync("branch", "--show-current")], [0, "main"]);
+      });
 
     // What a write starts from, and the write; each one's undo puts branches back.
     const UNDONE: Readonly<Record<string, () => Promise<IGitWrite>>> = {
@@ -945,7 +948,7 @@ export class LastMoments {
         return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Pick, null)], true);
       }
     };
-    test.each(Object.keys(UNDONE).flatMap(t => [[t, "nothing else"], [t, "another program's branch"]] as const))("offers the undo of %s only when its own branches are all that moved: %s", async (name, moved) => {
+    test.each(Object.keys(UNDONE).flatMap(t => [[t, "nothing else"], [t, "another program's branch"]] as const))("offers the undo of %s only when no branch moved that it doesn't change: %s", async (name, moved) => {
       await gitAsync("branch", "aside");
       const write = await UNDONE[name]?.();
       assert.ok(!Object.isUndefined(write));
@@ -1192,13 +1195,14 @@ export class LastMoments {
           await keepAsync(files);
       };
       runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from("error: it failed\n"), false) : null;
-      const KINDS = { "merge": OperationKind.Merge, "cherry-pick": OperationKind.CherryPick, "revert": OperationKind.Revert, "rebase": OperationKind.Rebase } as const;
-      const kind = left === "that can't be read" ? null : left === "of the same commits" ? KINDS[command] : command === "rebase" ? OperationKind.Merge : OperationKind.Rebase;
+      const other = command === "rebase" ? "merge" : "rebase";
+      const text = left === "that can't be read" ? `The ${command} failed. Couldn't check whether a merge or rebase is in progress. Refresh before you go on.`
+        : `The ${command} failed, and a ${left === "of the same commits" ? command : other} is in progress. Continue or abort it yourself.`;
 
       const failure = await runAsync(write);
 
       assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft(command, kind));
+      assert.equal(failure.message, text);
       assert.deepEqual([runner.given.length, left === "that can't be read" ? await FilePresence.existsAsync(unreadable) : await areLeftAsync(files)], [1, true]);
     });
 
@@ -1215,7 +1219,7 @@ export class LastMoments {
       await unlink(hook);
 
       assert.ok(failure instanceof OperationLeftException, String(failure));
-      assert.equal(failure.message, Resources.formatOperationLeft("merge", OperationKind.Merge));
+      assert.equal(failure.message, "The merge failed, and a merge is in progress. Continue or abort it yourself.");
       assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [1, start, true]);
       assert.equal(await runAsync(new OperationWriter(runner, hooks, method)), null);
       assert.deepEqual([await gitAsync("rev-parse", method === GitNames.continueOperationMethod ? "HEAD^" : "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], [start, false]);
@@ -1247,7 +1251,7 @@ export class LastMoments {
         assert.equal(left.operation, null);
         return;
       }
-      assert.equal(failure.message, Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick));
+      assert.equal(failure.message, "The cherry-pick failed, and a cherry-pick is in progress. Continue or abort it yourself.");
       assert.deepEqual([left.operation?.kind, left.operation?.from], [OperationKind.CherryPick, topic]);
       const goesOn = what.endsWith("goes on");
       assert.equal(await runAsync(new OperationWriter(runner, hooks, goesOn ? GitNames.continueOperationMethod : GitNames.abortOperationMethod)), null);

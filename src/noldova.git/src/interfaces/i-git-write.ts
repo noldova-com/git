@@ -42,7 +42,7 @@ export interface IGitWrite {
   /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
   isBasedOnStatus?(folders: RepositoryFolders): boolean;
 
-  /** Whether the write itself is all that moved a branch from one to the other, without which it has no undo: by default, when only the checked-out one moved. */
+  /** Whether the local branches that differ between the two are all ones the write may change, without which it has no undo: by default, the one that was checked out. */
   isOwn?(before: RefSnapshot, after: RefSnapshot): boolean;
 
   requestAsync(folders: RepositoryFolders, status: GitStatus, call: IWriteCall, signal?: AbortSignal): Promise<IPermissionRequest | null>;

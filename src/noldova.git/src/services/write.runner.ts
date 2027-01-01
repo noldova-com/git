@@ -154,7 +154,7 @@ export class WriteRunner {
         throw error;
       return;
     }
-    // An undo puts the branches back to where they were before the write, which would take along what another program moved meanwhile.
+    // An undo puts back every branch that differs, so there is none when one differs that the write doesn't change.
     const isUndoable = !RefSnapshot.putsBranchesBack(write.undo) || (write.isOwn?.(before, after) ?? RefSnapshot.haveMovedOnly(before, after, [before.branch]));
     const entry = this.journal.record(folders.commonGitFolder, folders.gitFolder, write.method, isUndoable ? write.undo : UndoMode.None, before, after, write.checkpoint ?? null, write.dropped ?? null);
     recorded?.(after, entry);

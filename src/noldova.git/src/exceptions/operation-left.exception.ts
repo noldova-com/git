@@ -18,8 +18,8 @@ export class OperationLeftException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText;
 
-  public constructor(command: string, output: IUntrustedText, left: OperationKind | null) {
-    super(Resources.formatOperationLeft(command, left));
+  public constructor(command: string, output: IUntrustedText, left: OperationKind | null, isEmpty: boolean = false) {
+    super(Resources.formatOperationLeft(command, left, isEmpty));
 
     this.output = output;
   }

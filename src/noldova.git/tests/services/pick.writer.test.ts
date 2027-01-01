@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
 import { PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, GitCode, GitNames, OperationKind, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitCode, GitNames, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
@@ -21,7 +21,6 @@ import { OperationLeftException } from "../../src/exceptions/operation-left.exce
 import { PickDuringOperationException } from "../../src/exceptions/pick-during-operation.exception.ts";
 import { PickEmptyException } from "../../src/exceptions/pick-empty.exception.ts";
 import { PickStoppedException } from "../../src/exceptions/pick-stopped.exception.ts";
-import { Resources } from "../../src/resources.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
@@ -128,7 +127,7 @@ describe("PickWriter", () => {
 
   test("leaves a cherry-pick that would change nothing in progress and names it", async () => {
     await assert.rejects((await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("HEAD"))), (error: unknown) =>
-      error instanceof OperationLeftException && error.message === Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick));
+      error instanceof OperationLeftException && error.message === "That commit's change is already here, so there was nothing to apply. A cherry-pick is in progress. Skip or abort it.");
 
     assert.deepEqual([await existsAsync("CHERRY_PICK_HEAD"), await repository.runGitAsync(["status", "--porcelain=v1"]), await subjectsAsync(1)],
       [true, "", ["Change a on main"]]);
