@@ -388,8 +388,8 @@ export class UndoWriter implements IGitWrite {
       throw new GitFailedException(Resources.formatGitCommand(values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal, input: string = "",
-    compare: () => Promise<void> = () => Promise.resolve()): Promise<ProgramResult> {
+  private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal: AbortSignal | undefined, input: string,
+    compare: () => Promise<void>): Promise<ProgramResult> {
     const run = ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, UndoWriter.LIMITS, signal);
     return await this.runner.runAsync(run.withInput(Buffer.from(input, Resources.utf8Encoding)).comparing(compare));
   }

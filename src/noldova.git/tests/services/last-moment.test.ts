@@ -15,6 +15,7 @@ import { ProcessExit } from "@noldova/desktop.runtime";
 import { ConflictResolution, FailureCode, GitNames, GitSeenRepository, type GitStatus, OperationKind, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
+import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
@@ -24,6 +25,7 @@ import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { ChosenRef } from "../../src/models/chosen-ref.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
+import type { ProgramRun } from "../../src/models/program-run.ts";
 import type { RepositoryFolders } from "../../src/models/repository-folders.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { Resources } from "../../src/resources.ts";
@@ -272,7 +274,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         await conflictAsync();
         return resolve(ConflictResolution.Text);
       },
-      changes: { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "its versions": versionAsync }
+      changes: { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "the file's being there": () => rename(fileOf("a.txt"), path.join(repository.root, "a.txt")), "its versions": versionAsync }
     },
     {
       name: "a stash", at: 1, code: FailureCode.Stale,
@@ -562,8 +564,9 @@ describe("A value a write relies on that changes right before git starts", () =>
         await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
       const write = Object.isUndefined(method) ? new RebaseWriter(runner, hooks, topic, [new RebaseStep(await gitAsync("rev-parse", "HEAD"), RebaseAction.Pick, null)], false)
         : new PickWriter(runner, hooks, method, method === GitNames.revertMethod ? first : topic);
-      runner.onWrite = async count => {
-        if (count > 1)
+      const isFailing = (run: ProgramRun): boolean => run.access === Access.Write && run.arguments.includes(command) && !run.arguments.includes("--abort");
+      runner.onAnswered = async run => {
+        if (!isFailing(run))
           return;
         const folder = path.join(repository.gitFolder, "rebase-merge");
         await mkdir(folder);
@@ -572,7 +575,7 @@ describe("A value a write relies on that changes right before git starts", () =>
         else
           await mkdir(path.join(folder, "head-name"));
       };
-      runner.answer = run => run.arguments.includes(command) && !run.arguments.includes("--abort")
+      runner.answer = run => isFailing(run)
         ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
 
       const failure = await runAsync(write);
@@ -587,15 +590,16 @@ describe("A value a write relies on that changes right before git starts", () =>
     await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
     const start = await gitAsync("rev-parse", "HEAD");
     const folder = path.join(repository.gitFolder, "rebase-merge");
-    runner.onWrite = async count => {
-      if (count > 1)
+    const isFailing = (run: ProgramRun): boolean => run.access === Access.Write && run.arguments.includes("rebase") && !run.arguments.includes("--abort");
+    runner.onAnswered = async run => {
+      if (!isFailing(run))
         return;
       await mkdir(folder);
       await writeFile(path.join(folder, "head-name"), `${await gitAsync("symbolic-ref", "HEAD")}\n`);
       await writeFile(path.join(folder, "orig-head"), `${start}\n`);
       await writeFile(path.join(folder, "onto"), `${onto}\n`);
     };
-    runner.answer = run => run.arguments.includes("rebase") && !run.arguments.includes("--abort")
+    runner.answer = run => isFailing(run)
       ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
 
     const failure = await runAsync(new RebaseWriter(runner, hooks, onto, [new RebaseStep(start, RebaseAction.Pick, null)], false));
@@ -625,6 +629,46 @@ describe("A value a write relies on that changes right before git starts", () =>
 
     assert.deepEqual(failures, [FailureCode.Unavailable, 0, FailureCode.Unavailable, 0, FailureCode.Unavailable, 0, FailureCode.Unavailable, 0]);
     assert.deepEqual(await pictureAsync(), before);
+  });
+
+  test.each([["fails", 3, false], ["is cut", 0, true]] as const)("starts no fetch of every remote, no push of a new branch and no stash when git's answer on the addresses, the branch's settings or the stashes %s",
+    async (_, code, isCut) => {
+      await stashAsync();
+      await repository.writeAsync("a.txt", "edited\n");
+      await gitAsync("switch", "--quiet", "--create", "topic");
+      await gitAsync("update-ref", "HEAD", await commitAsync("Topic"));
+      const outcomes: unknown[] = [];
+
+      for (const [write, asked] of [
+        [new FetchWriter(runner, true), Resources.allAddressesArguments],
+        [new PushWriter(runner, hooks, new SessionBranches()), Resources.branchSettingsArguments],
+        [new StashWriter(runner, null, false), Resources.stashIdsArguments]
+      ] as const) {
+        runner.answer = run => asked.every(t => run.arguments.includes(t)) ? new ProgramResult(new ProcessExit(code, null), Buffer.alloc(0), Buffer.from("no answer\n"), isCut) : null;
+        const failure = await runAsync(write);
+        outcomes.push([failure instanceof GitFailureException ? failure.code : failure, startedWrites()]);
+      }
+
+      assert.deepEqual(outcomes, [[FailureCode.Unavailable, 0], [FailureCode.Unavailable, 0], [FailureCode.Unavailable, 0]]);
+    });
+
+  test("deletes no branch that moved since it was shown", async () => {
+    await gitAsync("branch", "topic");
+    const shown = new ChosenRef("refs/heads/topic", await commitAsync("Shown"));
+
+    const failure = await runAsync(new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], Resources.branchCommand, null, shown));
+
+    assert.deepEqual([failure instanceof GitFailureException ? failure.code : failure, runner.given], [FailureCode.Stale, []]);
+  });
+
+  test("sets the upstream of a branch it pushed first beside the settings the branch had", async () => {
+    await gitAsync("switch", "--quiet", "--create", "topic");
+    await gitAsync("update-ref", "HEAD", await commitAsync("Topic"));
+    await gitAsync("config", "branch.topic.description", "Topic");
+    await gitAsync("config", "branch.topic.remote", "origin");
+
+    assert.equal(await runAsync(new PushWriter(runner, hooks, new SessionBranches())), null);
+    assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "topic@{upstream}"), await gitAsync("config", "branch.topic.description")], ["origin/topic", "Topic"]);
   });
 
   test("fetches from the address it was asked for when the remote's address changes as git starts", async () => {

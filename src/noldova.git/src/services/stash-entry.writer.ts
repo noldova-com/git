@@ -161,8 +161,8 @@ export class StashEntryWriter implements IGitWrite {
     return await this.runner.runAsync(ProgramRun.readGit(gitArguments, folders.top, limits, signal));
   }
 
-  private async writeAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal,
-    compare: () => Promise<void> = () => Promise.resolve()): Promise<ProgramResult> {
+  private async writeAsync(folders: RepositoryFolders, values: readonly string[], signal: AbortSignal | undefined,
+    compare: () => Promise<void>): Promise<ProgramResult> {
     return await this.runner.runAsync(
       ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, StashEntryWriter.LIMITS, signal).comparing(compare));
   }

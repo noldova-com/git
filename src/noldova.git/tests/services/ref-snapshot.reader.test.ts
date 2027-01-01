@@ -135,6 +135,23 @@ describe("RefSnapshotReader", () => {
 
     assert.deepEqual([snapshot.index, snapshot.branch, trees], [null, "main", []]);
     await assert.rejects(new RefSnapshotReader(runner, { getWorkFolderAsync: () => Promise.reject(cancelled) }).readAsync(folders, true), cancelled);
+    runner.throwing = ["write-tree", cancelled];
+    await assert.rejects(new RefSnapshotReader(runner, supervisor.context).readAsync(folders, true), cancelled);
+  });
+
+  test("leaves the index's tree unread when the index changes while it is copied", async () => {
+    let asked = 0;
+    const context = { getWorkFolderAsync: async () => {
+      if (++asked === 2) {
+        await repository.writeAsync("later.txt", "later\n");
+        await repository.runGitAsync(["add", "later.txt"]);
+      }
+      return await supervisor.context.getWorkFolderAsync();
+    } };
+
+    const snapshot = await new RefSnapshotReader(runner, context).readAsync(folders, true);
+
+    assert.deepEqual([asked, snapshot.index, snapshot.indexMark], [2, null, null]);
   });
 
   test("leaves the index's tree unread when the hooks' settings can't be read", async () => {

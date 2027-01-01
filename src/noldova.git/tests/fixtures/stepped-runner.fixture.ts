@@ -12,8 +12,9 @@ import { Access } from "../../src/enums/access.ts";
 import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 
-// Runs a step as a write is given to git, once the writer has read all it reads, or around one of git's answers, or answers a run in git's place.
+// Runs a step as a write is given to git, once the writer has read all it reads, or around one of git's answers, or answers a run in git's place, a write after the same last comparison git starts after.
 export class SteppedRunner extends ProgramRunner {
   public onWrite: ((count: number) => Promise<unknown>) | null = null;
   public onAsked: ((run: ProgramRun) => Promise<unknown>) | null = null;
@@ -27,7 +28,10 @@ export class SteppedRunner extends ProgramRunner {
       await this.onWrite?.(this.given.length);
     } else
       await this.onAsked?.(run);
-    const result = this.answer?.(run) ?? await super.runAsync(run);
+    const answer = this.answer?.(run) ?? null;
+    if (!Object.isNull(answer) && run.access === Access.Write)
+      await WriteGuard.requireAsync(run.compare, run.isPreparing);
+    const result = answer ?? await super.runAsync(run);
     await this.onAnswered?.(run);
     return result;
   }

@@ -650,4 +650,12 @@ describe("Resources", () => {
     assert.deepEqual([Resources.formatResolveTitle("a.txt", "deleting it"), Resources.formatContinueTitle("rebase"), Resources.formatAbortTitle("merge"),
       Resources.formatSkipTitle("revert")], ["Resolve a.txt with deleting it", "Continue the rebase", "Abort the merge", "Skip this commit of the revert"]);
   });
+
+  test("name up to five of the files an undo put back and count the others", () => {
+    const text = (count: number): string => Resources.formatPutBack(["a", "b", "c", "d", "e", "f", "g"].slice(0, count));
+
+    assert.deepEqual([text(2), text(6), text(7)], ["Put back as before the stash was applied: a, b. Staged changes were left as they are.",
+      "Put back as before the stash was applied: a, b, c, d, e and 1 other. Staged changes were left as they are.",
+      "Put back as before the stash was applied: a, b, c, d, e and 2 others. Staged changes were left as they are."]);
+  });
 });

@@ -77,9 +77,6 @@ export class WriteRunner {
         if (!Object.isNull(asked) && !isDeepStrictEqual(await write.requestAsync(folders, status, asked.call, stoppable), asked.request))
           throw new RequestMovedException();
         const before = await this.snapshots.readAsync(folders, RefSnapshot.readsIndex(write.undo), stoppable);
-        // An undo puts the tree back, so it has to be the tree of the index the status was read on.
-        if (!Object.isNull(before.index) && before.indexMark !== index)
-          throw new StatusMovedException();
         await write.prepareAsync?.(folders, status, stoppable);
         let isSending = false;
         const requireBaseAsync = (withIndex: boolean, withOperation: boolean = true): Promise<void> =>

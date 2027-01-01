@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -37,6 +37,7 @@ describe("IndexCopies", () => {
   afterEach(async () => {
     vi.mocked(access).mockReset();
     vi.mocked(rm).mockReset();
+    vi.mocked(stat).mockReset();
     await rm(gitFolder, { recursive: true, force: true });
   });
 
@@ -76,6 +77,12 @@ describe("IndexCopies", () => {
 
     assert.ok(!Object.isNull(before) && !Object.isNull(gone) && before !== gone);
     assert.deepEqual([isStillGone, unread, await IndexCopies.isStillAsync(gitFolder, unread), await IndexCopies.isStillAsync(gitFolder, gone)], [true, null, false, false]);
+  });
+
+  test("marks an index the system can't look up as one that can't be read, not as none", async () => {
+    vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO", syscall: "stat" }));
+
+    assert.equal(await IndexCopies.markAsync(gitFolder), null);
   });
 
   test("reads the index itself when the copy is gone or can't be looked for", async () => {
