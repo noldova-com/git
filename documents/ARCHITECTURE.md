@@ -351,7 +351,7 @@ Every write `WriteRunner` runs compares once more right before it changes anythi
 
 A write of several runs changes the status itself, so each later run compares the repository and, as its own comparison, what the runs before it left and it relies on. A refusal there says what was done and that the write stopped partway. A run that only prepares a later one, as a rebase's commit for a new message, doesn't count as the first, so the whole comparison comes again after it.
 The table below names what each step compares. `HEAD` stands for the commit, the branch at the same commit and the operation in progress.
-[`last-moment.test.ts`](../src/noldova.git/tests/services/last-moment.test.ts) reads it: for each step and each value it changes that value right before the step and expects that nothing is written, for a write that asks for the Checkpoints module both with and without it. A command, a step or a value that is in only one of the two fails the test, so a new writer or a new comparison comes with its row and its case.
+[`last-moments.fixture.ts`](../src/noldova.git/tests/fixtures/last-moments.fixture.ts), which the `last-moment` test files run in parts, reads it: for each step and each value it changes that value right before the step and expects that nothing is written, for a write that asks for the Checkpoints module both with and without it. A command, a step or a value that is in only one of the two fails the test, so a new writer or a new comparison comes with its row and its case.
 
 | Step of a write | Compared right before it |
 |---|---|
