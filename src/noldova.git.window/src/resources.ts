@@ -1204,10 +1204,10 @@ export class Resources {
   public static readonly markResolvedLabel: string = "Mark resolved";
   public static readonly deletedOnThisSide: string = "This side deleted the file.";
   public static readonly reusedNote: string = "Git reused a recorded resolution of this conflict. Check it before you keep it.";
-  public static readonly editedNote: string = "This file was changed by hand, so each side shows it as it is on disk. Take all ours and Take all theirs still take that side's whole original file.";
+  public static readonly editedNote: string = "This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made.";
   // The lines the runtime takes for conflict markers, one of which keeps a file from being marked resolved.
   public static readonly conflictMarkerPattern: RegExp = /^(?:<{7}|\|{7}|>{7})(?: |$)|^={7}$/mu;
-  public static readonly binaryNote: string = "This file can't be shown as text: keep one side's whole file.";
+  public static readonly binaryNote: string = "This file can't be shown as text. Choose one side's whole file.";
   public static readonly noOperation: string = "No merge, rebase, cherry-pick or revert is in progress, and no file is in conflict.";
   public static readonly otherFolderNote: string = "Open this folder in the Git panel to resolve its conflicts.";
   public static readonly abortOperationIcon: IconName = "close";

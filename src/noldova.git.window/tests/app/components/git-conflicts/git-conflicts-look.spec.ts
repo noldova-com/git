@@ -219,6 +219,37 @@ describe("GitConflictsComponent in the kit's look", () => {
       await KitIcon.expectNeutralAsync(element, ".pane-icon");
     });
 
+  it.each(AppearanceFixture.modes)("shows the note of a file taken from disk whole above the merge editor, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const [start, end]: readonly string[] = ["export class Greeting {\n  // Says hello in the morning and in the evening.\n", "\n  public readonly isPolite = true;\n}\n"];
+    const [ours, theirs]: readonly string[] = ["  public readonly text = \"Good morning\";", "  public readonly text = \"Good evening\";"];
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching,
+      "git.status": GitFixtures.status([GitFixtures.entry("src/greeting.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified),
+        GitFixtures.entry("src/farewell.ts", FileState.Modified, FileState.Unmodified)], null,
+      { operation: new GitOperation(OperationKind.Merge, "evening", "Merge branch 'evening'"), fingerprint: "f1" }).toJson(),
+      "git.conflict": new GitConflict("src/greeting.ts", ConflictKind.BothModified, OperationKind.Merge, "", `${start}${ours}${end}`, `${start}${theirs}${end}`,
+        `${start}<<<<<<< main\n${ours}\n=======\n${theirs}\n>>>>>>> evening${end}`, "main", "evening", null, null, false, false, undefined, true).toJson(),
+      "git.markerCheck": new GitMarkerCheck([]).toJson()
+    });
+    GitFixtures.setUp(context, [{ provide: WindowPartTokens.activeDocument, useValue: signal(true) }]);
+    const fixture: ComponentFixture<GitConflictsComponent> = TestBed.createComponent(GitConflictsComponent);
+    fixture.componentRef.setInput("instance", GitFixtures.folder);
+    fixture.autoDetectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "80rem";
+    element.style.height = "40rem";
+    await Wait.until(() => element.querySelectorAll(".nol-merge-editor-pane .nol-code-editor-action").length > 0);
+    await fixture.whenStable();
+    await page.screenshot({ element, path: `${screenshots}/git-conflicts-note-${mode}.png` });
+
+    const note: HTMLElement = ConflictLook.find(element, ".note-line");
+    expect([note.textContent, note.scrollWidth <= note.clientWidth, Geometry.box(note).bottom <= Geometry.box(element.querySelector(".merge")).top]).toEqual([
+      "This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made.", true, true]);
+    expect(GitLayout.problemsOf(element)).toEqual([]);
+  });
+
   it.each(AppearanceFixture.modes)("fits the app's narrowest window, 640 by 480 less the title bar and margins, with nothing clipped, outside it or overlapping, in %s mode", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const context: FakeWindowPartContext = new FakeWindowPartContext();

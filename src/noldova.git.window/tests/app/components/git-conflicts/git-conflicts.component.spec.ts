@@ -716,7 +716,7 @@ describe("GitConflictsComponent", () => {
     });
     await screen.untilAsync(() => !Object.isNull(screen.element.querySelector(".note-line")));
 
-    expect(screen.texts(".note-line")).toEqual(["This file can't be shown as text: keep one side's whole file."]);
+    expect(screen.texts(".note-line")).toEqual(["This file can't be shown as text. Choose one side's whole file."]);
     expect([screen.element.querySelector(".code"), !Object.isNull(screen.element.querySelector(".take-ours")), screen.element.querySelector(".delete")]).toEqual([null, true, null]);
   });
 
@@ -817,7 +817,7 @@ describe("GitConflictsComponent", () => {
 
     expect(screen.editor()?.result()).toBe("same\nkept\nsame\n");
     expect(screen.texts(".note-line")).toEqual(
-      ["This file was changed by hand, so each side shows it as it is on disk. Take all ours and Take all theirs still take that side's whole original file."]);
+      ["This file is shown as it is now on disk. Take all ours and Take all theirs replace all of it, including any changes you made."]);
   });
 
   it("shows the file picked last when an earlier pick's read answers after it, whether that read failed or not", async () => {
