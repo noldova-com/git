@@ -259,7 +259,7 @@ describe("Resources", () => {
     assert.deepEqual([Resources.aheadPattern.exec("ahead 3, behind 2")?.[1], Resources.behindPattern.exec("ahead 3, behind 2")?.[1]], ["3", "2"]);
     assert.deepEqual(Resources.currentBranchArguments, ["symbolic-ref", "--quiet", "HEAD"]);
     assert.deepEqual(Resources.remotesArguments, ["remote"]);
-    assert.deepEqual(Resources.remoteHeadsArguments, ["for-each-ref", "--format=%(refname)%00", "refs/remotes"]);
+    assert.deepEqual(Resources.remoteHeadsArguments, ["for-each-ref", "--format=%(refname)%09%(objectname)%00", "refs/remotes"]);
     assert.deepEqual(Resources.remoteTracksArguments, ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"]);
     assert.deepEqual(Resources.headCommitCheckArguments, ["rev-parse", "--verify", "--quiet", "HEAD"]);
     assert.equal(Resources.noCommitExitCode, 1);
@@ -408,7 +408,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.unstageArguments, ["update-index", "-z", "--index-info"]);
     assert.deepEqual(Resources.unstageFirstArguments, ["update-index", "--force-remove", "-z", "--stdin"]);
     assert.deepEqual(Resources.stageArguments, ["update-index", "--add", "--remove", "--verbose", "-z", "--stdin"]);
-    assert.deepEqual(Resources.stageDeletedArguments, ["update-index", "--force-remove", "--verbose", "-z", "--stdin"]);
+    assert.deepEqual(Resources.stageBeyondLinkArguments, ["update-index", "--force-remove", "--verbose", "-z", "--stdin"]);
     assert.equal(Resources.addCommand, "add");
     assert.deepEqual(Resources.createBranchArguments, ["switch", "--no-track", "--create"]);
     assert.deepEqual(Resources.remoteBranchArguments, ["for-each-ref", "--count=1", "--format=%(refname)"]);
@@ -446,8 +446,8 @@ describe("Resources", () => {
     assert.equal(Resources.lineCountFileBytes, 1024 * 1024);
     assert.equal(Resources.lineCountTotalBytes, 32 * 1024 * 1024);
     assert.deepEqual(Resources.missingFileCodes, ["ENOENT", "ENOTDIR"]);
-    assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
-      [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
+    assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashParentsArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
+      [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-list", "--parents", "--max-count=1", "abc"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
     assert.deepEqual(Resources.fullDiskCodes, ["ENOSPC", "EDQUOT"]);
     assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);

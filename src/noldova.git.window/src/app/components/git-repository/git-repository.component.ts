@@ -199,7 +199,7 @@ export class GitRepositoryComponent {
     return GitBranchMenuItem.localNameOf(branch, this.remotes());
   }
 
-  protected switchTo(folder: string, name: string): void {
+  protected switchTo(folder: string, name: string, remoteBranch: string | null = null): void {
     if (name === this.current())
       return;
     // The rows that ask for a switch show only once the status is read, so no status to switch from means a write runs.
@@ -208,12 +208,12 @@ export class GitRepositoryComponent {
       this.sayRunning(Resources.switchBranchTitle);
       return;
     }
-    void this.switchAsync(folder, name, status.fingerprint, this.branches());
+    void this.switchAsync(folder, name, status.fingerprint, this.branches(), remoteBranch);
   }
 
-  private async switchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null): Promise<void> {
+  private async switchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null): Promise<void> {
     await GitPendingSwitch.runAsync(folder, name, async () => {
-      await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchListedBranchAsync(folder, name, basedOn, listed));
+      await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchListedBranchAsync(folder, name, basedOn, listed, remoteBranch));
     });
   }
 
@@ -262,7 +262,7 @@ export class GitRepositoryComponent {
   }
 
   protected deleteTag(folder: string, tag: GitTag, status: GitStatus): void {
-    void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag.name, status.fingerprint, tag.id));
+    void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
   }
 
   protected applyStash(folder: string, id: string, status: GitStatus): void {

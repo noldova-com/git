@@ -7,13 +7,13 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
 import { ProcessExit } from "@noldova/desktop.runtime";
-import { ConflictResolution, FailureCode, GitNames, GitSeenRepository, type GitStatus, OperationKind, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
+import { ConflictResolution, DiffScope, DiffScopeKind, FailureCode, GitChangeParams, GitNames, GitSeenRepository, GitShownFile, type GitStatus, OperationKind, RebaseAction, RebaseStep, ResetMode, UndoMode } from "@noldova/git.protocol";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 
 import { Access } from "../../src/enums/access.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
@@ -34,15 +34,24 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { BranchAtWriter } from "../../src/services/branch-at.writer.ts";
 import { BranchCreateWriter } from "../../src/services/branch-create.writer.ts";
 import { BranchSwitchWriter } from "../../src/services/branch-switch.writer.ts";
+import { ChangeWriter } from "../../src/services/change.writer.ts";
 import { CheckoutRisksReader } from "../../src/services/checkout-risks.reader.ts";
 import { CheckpointStore } from "../../src/services/checkpoint-store.ts";
+import { CommitWriter } from "../../src/services/commit.writer.ts";
+import { DiffReader } from "../../src/services/diff.reader.ts";
 import { DiscardWriter } from "../../src/services/discard.writer.ts";
 import { FetchWriter } from "../../src/services/fetch.writer.ts";
+import { FileCopier } from "../../src/services/file-copier.ts";
+import { FilePresence } from "../../src/services/file-presence.ts";
+import { FileTextsReader } from "../../src/services/file-texts.reader.ts";
 import { FilterOptionsReader } from "../../src/services/filter-options.reader.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { HooksReader } from "../../src/services/hooks.reader.ts";
 import { Journal } from "../../src/services/journal.ts";
+import { LinesWriter } from "../../src/services/lines.writer.ts";
+import { OperationWriter } from "../../src/services/operation.writer.ts";
 import { PickWriter } from "../../src/services/pick.writer.ts";
+import { PullWriter } from "../../src/services/pull.writer.ts";
 import { PushWriter } from "../../src/services/push.writer.ts";
 import { RebaseWriter } from "../../src/services/rebase.writer.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
@@ -50,12 +59,16 @@ import { RefWriter } from "../../src/services/ref.writer.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { ResetWriter } from "../../src/services/reset.writer.ts";
 import { ResolveConflictWriter } from "../../src/services/resolve-conflict.writer.ts";
+import { SaveFileWriter } from "../../src/services/save-file.writer.ts";
 import { SessionBranches } from "../../src/services/session-branches.ts";
+import { ShownFileCheck } from "../../src/services/shown-file.check.ts";
 import { StageWriter } from "../../src/services/stage.writer.ts";
 import { StashEntryWriter } from "../../src/services/stash-entry.writer.ts";
 import { StashWriter } from "../../src/services/stash.writer.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { UndoWriter } from "../../src/services/undo.writer.ts";
+import { UnstageWriter } from "../../src/services/unstage.writer.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -65,11 +78,19 @@ import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { SteppedRunner } from "../fixtures/stepped-runner.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
-// A write with what one of its runs of git relies on: each change is made right before that run, by another program.
+// A write with what one of its steps relies on: each change is made right before that step's last comparison, by another program.
 interface ILastMoment {
+  // As the table of ARCHITECTURE.md calls it, which also names every value in `changes`.
   readonly name: string;
-  // Which of the write's runs of git the change comes before, from 1.
+  readonly method: string;
+  // Which of the write's steps the change comes before, from 1: a run of git that changes the repository, or a change the writer makes itself.
   readonly at: number;
+  // How many of git's runs that change the repository come before that step, where it isn't every step before it.
+  readonly ran?: number;
+  // Whether the Checkpoints module is there, for a write that asks for it, which runs once for each. A write that never asks runs once.
+  readonly checkpoints?: readonly boolean[];
+  // The values the window sends along, which are compared with what is there before the writer's first read too.
+  readonly sent?: readonly string[];
   readonly code: FailureCode;
   // What the failure has to say, where it says more than that something moved.
   readonly text?: string;
@@ -78,6 +99,18 @@ interface ILastMoment {
 }
 
 const LATER = "later\n";
+const BOTH = [true, false] as const;
+// What the table of ARCHITECTURE.md says for the three values nearly every write compares.
+const HEAD_VALUES = ["the commit", "the branch at the same commit", "the operation in progress"] as const;
+
+// The values the document says each step compares.
+const readDocumentAsync = async (): Promise<Readonly<Record<string, readonly string[]>>> => {
+  const lines = (await readFile(new URL("../../../../documents/ARCHITECTURE.md", import.meta.url), "utf8")).split(/\r?\n/v);
+  const first = lines.indexOf("| Step of a write | Compared right before it |") + 2;
+  const rows = lines.slice(first, lines.indexOf("", first)).map(t => t.split("|").slice(1, -1).map(u => u.trim()));
+  return Object.fromEntries(rows.flatMap(([steps = "", values = ""]) =>
+    steps.split("; ").map(t => [t, values.split("; ").flatMap(u => u === "HEAD" ? HEAD_VALUES : [u]).sort()] as const)));
+};
 
 describe("A value a write relies on that changes right before git starts", () => {
   let template: RepositoryFixture;
@@ -92,6 +125,10 @@ describe("A value a write relies on that changes right before git starts", () =>
   let folders: RepositoryFolders;
   let fake: FakeCheckpoints;
   let checkpoints: CheckpointStore;
+  let hasCheckpoints: boolean;
+  let asked: number;
+  let steps: number;
+  let onStep: ((count: number) => Promise<unknown>) | null;
   let hooks: HooksReader;
   let filters: FilterOptionsReader;
   let risks: CheckoutRisksReader;
@@ -149,13 +186,27 @@ describe("A value a write relies on that changes right before git starts", () =>
     journal = new Journal();
     writes = new WriteRunner(statuses, new RefSnapshotReader(runner, desktop.context), journal, () => undefined, () => undefined, () => false, WriteWorks.unreported());
     fake = new FakeCheckpoints();
-    checkpoints = new CheckpointStore(() => fake);
+    hasCheckpoints = true;
+    asked = 0;
+    checkpoints = new CheckpointStore(() => {
+      asked++;
+      return hasCheckpoints ? fake : null;
+    });
+    steps = 0;
+    onStep = null;
+    const requireAsync = WriteGuard.requireAsync.bind(WriteGuard);
+    vi.spyOn(WriteGuard, "requireAsync").mockImplementation(async (compare, isPreparing) => {
+      steps++;
+      await onStep?.(steps);
+      await requireAsync(compare, isPreparing);
+    });
     hooks = new HooksReader(runner, AppDatabases.none);
     filters = new FilterOptionsReader(runner);
     risks = new CheckoutRisksReader(hooks, filters);
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await cleanUps.runAsync();
   });
 
@@ -164,6 +215,7 @@ describe("A value a write relies on that changes right before git starts", () =>
     const status = await statuses.readAsync(folders);
     runner.restart();
     started = [];
+    [steps, asked] = [0, 0];
     return await writes.runAsync(folders, status.fingerprint, write, null, undefined, undefined, await reader.boundToAsync(folders.top, folders), seenOf(status))
       .then(() => null, (error: unknown) => error);
   };
@@ -206,240 +258,518 @@ describe("A value a write relies on that changes right before git starts", () =>
   };
   const checkOutAsync = async (): Promise<unknown> => await gitAsync("worktree", "add", "--quiet", path.join(repository.root, "linked"), "topic");
 
-  const head = { "the commit": () => moveAsync("HEAD"), "the branch at the same commit": branchAsync, "the operation in progress": operationAsync };
+  // A commit on top of HEAD that changes the file, with HEAD and the files as they were.
+  const aheadAsync = async (file: string = "a.txt"): Promise<string> => {
+    const start = await gitAsync("rev-parse", "HEAD");
+    await repository.writeAsync(file, "ahead\n");
+    await gitAsync("commit", "--quiet", "--all", "-m", "Ahead");
+    const ahead = await gitAsync("rev-parse", "HEAD");
+    await gitAsync("reset", "--quiet", "--hard", start);
+    return ahead;
+  };
+  const pickConflictAsync = async (): Promise<void> => {
+    const ahead = await aheadAsync();
+    await repository.writeAsync("a.txt", "ours\n");
+    await gitAsync("commit", "--quiet", "--all", "-m", "Ours");
+    await assert.rejects(gitAsync("cherry-pick", ahead));
+  };
+  const trackAsync = async (): Promise<void> => {
+    await gitAsync("branch", "--quiet", "--set-upstream-to=origin/main");
+    await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
+  };
+  const discard = (...paths: string[]): IGitWrite => new DiscardWriter(runner, paths, checkpoints, new StepLog(() => 0, () => undefined));
+  const stashEntryAsync = async (method: string): Promise<IGitWrite> => new StashEntryWriter(runner, AppDatabases.none, checkpoints, method, await stashAsync());
+  const refWriter = (method: string, gitArguments: readonly string[], target: ChosenRef): IGitWrite =>
+    new RefWriter(runner, method, gitArguments, method === GitNames.deleteTagMethod ? Resources.updateRefCommand : Resources.branchCommand, null, target);
+
+  const head: ILastMoment["changes"] = { "the commit": () => moveAsync("HEAD"), "the branch at the same commit": branchAsync, "the operation in progress": operationAsync };
+  const index: ILastMoment["changes"] = { ...head, "the index": stageAsync };
+  const status: ILastMoment["changes"] = { ...index, "a file": () => repository.writeAsync("c.txt", LATER) };
+  const upstream: ILastMoment["changes"] = {
+    ...status, "the upstream's commit": () => moveAsync("refs/remotes/origin/main"), "the remote's address": () => gitAsync("remote", "set-url", "origin", path.join(repository.root, "other.git"))
+  };
+  const stashed: ILastMoment["changes"] = { ...index, "the stash's being there": () => gitAsync("stash", "drop", "--quiet") };
+  const conflicted: ILastMoment["changes"] = { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "its versions": versionAsync };
+  const edited = "edited\n";
+  const editAsync = async (isStaged: boolean): Promise<void> => {
+    await repository.writeAsync("a.txt", edited);
+    if (isStaged)
+      await gitAsync("add", "a.txt");
+  };
+  const linkAsync = async (): Promise<void> => {
+    await mkdir(fileOf("folder"));
+    await repository.writeAsync("folder/f.txt", "f\n");
+    await gitAsync("add", "folder");
+    await gitAsync("commit", "--quiet", "-m", "Add folder");
+    await rename(fileOf("folder"), path.join(repository.root, "folder"));
+    await mkdir(path.join(repository.root, "empty"));
+    await symlink(path.join(repository.root, "empty"), fileOf("folder"), "junction");
+  };
+
   const MOMENTS: readonly ILastMoment[] = [
     {
-      name: "a stage", at: 1, code: FailureCode.Stale,
+      name: "a stage", method: GitNames.stageMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
-        await repository.writeAsync("a.txt", "edited\n");
-        await repository.writeAsync("c.txt", "edited\n");
+        await editAsync(false);
+        await repository.writeAsync("c.txt", edited);
         return new StageWriter(runner, hooks, filters, ["a.txt", "c.txt"]);
       },
-      changes: { ...head, "the index": stageAsync }
+      changes: index
     },
     {
-      name: "the second part of a stage", at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway("1 of 2 files were staged."),
+      name: "a stage of the file a diff showed", method: GitNames.stageMethod, at: 1, code: FailureCode.Stale, sent: ["the file"],
+      prepareAsync: async () => {
+        await editAsync(false);
+        return new StageWriter(runner, hooks, filters, ["a.txt"], false, null, undefined,
+          new ShownFileCheck(new FileTextsReader(runner, AppDatabases.none), "a.txt", false, new GitShownFile(edited, false)));
+      },
+      changes: { ...index, "the file": () => repository.writeAsync("a.txt", LATER) }
+    },
+    {
+      name: "a stage of files gone beyond a symbolic link", method: GitNames.stageMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await linkAsync();
+        return new StageWriter(runner, hooks, filters, ["folder/f.txt"]);
+      },
+      changes: {
+        ...index, "the link": async () => {
+          await unlink(fileOf("folder"));
+          await mkdir(fileOf("folder"));
+          await repository.writeAsync("folder/f.txt", LATER);
+        }
+      }
+    },
+    {
+      name: "the second part of a stage", method: GitNames.stageMethod, at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway("1 of 2 files were staged."),
       prepareAsync: async () => {
         await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
-        await repository.writeAsync("c.txt", "edited\n");
+        await repository.writeAsync("c.txt", edited);
         return new StageWriter(runner, hooks, filters, ["a.txt", "c.txt"]);
       },
-      changes: { ...head, "what is staged for its file": () => stageTextAsync("c.txt") }
+      changes: { ...head, "what is staged for its files": () => stageTextAsync("c.txt") }
     },
     {
-      name: "a new branch", at: 1, code: FailureCode.Stale,
+      name: "an unstage", method: GitNames.unstageMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await editAsync(true);
+        return new UnstageWriter(runner, hooks, ["a.txt"]);
+      },
+      changes: index
+    },
+    ...[false, true].flatMap((isStaged): readonly ILastMoment[] => [
+      {
+        name: isStaged ? "an unstage of lines" : "a stage of lines", method: isStaged ? GitNames.unstageLinesMethod : GitNames.stageLinesMethod, at: 1, code: FailureCode.Stale,
+        prepareAsync: async () => {
+          await editAsync(isStaged);
+          const { files } = await new DiffReader(runner).readAsync(repository.folder, new DiffScope(isStaged ? DiffScopeKind.Staged : DiffScopeKind.Worktree), ["a.txt"]);
+          return new LinesWriter(runner, filters, "a.txt", [0, 1], files.flatMap(t => t.hunks), isStaged);
+        },
+        changes: index
+      },
+      {
+        name: isStaged ? "an unstage of a change" : "a stage of a change", method: isStaged ? GitNames.unstageChangeMethod : GitNames.stageChangeMethod, at: 1, code: FailureCode.Stale,
+        prepareAsync: async () => {
+          await editAsync(isStaged);
+          return new ChangeWriter(runner, AppDatabases.none, filters, new GitChangeParams(repository.folder, "a.txt", 0, 1, 0, 1, "a\n", edited, "f1"), isStaged);
+        },
+        changes: index
+      }
+    ]),
+    ...[false, true].map((isAmend): ILastMoment => ({
+      name: isAmend ? "an amend" : "a commit", method: isAmend ? GitNames.amendMethod : GitNames.commitMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await editAsync(true);
+        return new CommitWriter(runner, hooks, "Message", isAmend);
+      },
+      changes: index
+    })),
+    {
+      name: "a discard of a changed file", method: GitNames.discardMethod, at: 1, code: FailureCode.Refused, checkpoints: BOTH,
+      prepareAsync: async () => {
+        await editAsync(false);
+        return discard("a.txt");
+      },
+      changes: { "the file": () => repository.writeAsync("a.txt", LATER), "what is staged for the file": () => stageTextAsync("a.txt") }
+    },
+    {
+      name: "a discard of a deleted file", method: GitNames.discardMethod, at: 1, code: FailureCode.Refused, checkpoints: BOTH,
+      prepareAsync: async () => {
+        await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+        return discard("a.txt");
+      },
+      changes: { "the file's being gone": () => repository.writeAsync("a.txt", LATER), "what is staged for the file": () => stageTextAsync("a.txt"), "the room for the file": () => mkdir(fileOf("a.txt")) }
+    },
+    {
+      name: "a discard of a new file", method: GitNames.discardMethod, at: 1, code: FailureCode.Refused, checkpoints: BOTH,
+      prepareAsync: async () => {
+        await repository.writeAsync("new.txt", "new\n");
+        return discard("new.txt");
+      },
+      changes: { "the file": () => repository.writeAsync("new.txt", LATER) }
+    },
+    {
+      name: "the second part of a discard", method: GitNames.discardMethod, at: 2, code: FailureCode.Refused, checkpoints: BOTH,
+      prepareAsync: async () => {
+        await repository.writeAsync("new.txt", "new\n");
+        await editAsync(false);
+        return discard("new.txt", "a.txt");
+      },
+      changes: { "the file": () => repository.writeAsync("a.txt", LATER), "what is staged for the file": () => stageTextAsync("a.txt") }
+    },
+    {
+      name: "a new branch", method: GitNames.createBranchMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: () => Promise.resolve(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null)),
-      changes: { ...head, "a file": () => repository.writeAsync("a.txt", LATER), "the index": stageAsync }
+      changes: status
     },
     {
-      name: "the rebase after the messages it prepares", at: 2, code: FailureCode.Stale,
+      name: "a new branch at a commit", method: GitNames.createBranchAtMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => new BranchAtWriter(runner, "topic", await gitAsync("rev-parse", "HEAD")),
+      changes: head
+    },
+    {
+      name: "a new tag", method: GitNames.createTagMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => new RefWriter(runner, GitNames.createTagMethod, [...Resources.createTagArguments, "refs/tags/v1", await gitAsync("rev-parse", "HEAD"), Resources.noOldValue],
+        Resources.updateRefCommand, null),
+      changes: head
+    },
+    ...[1, 2].map((at): ILastMoment => ({
+      name: at === 1 ? "a rebase" : "a rebase after the messages it prepares", method: GitNames.rebaseMethod, at, code: FailureCode.Stale,
       prepareAsync: async () => {
         const onto = await commitAsync("Elsewhere");
         const first = await commitAsync("First");
         const second = await commitAsync("Second", first);
         await gitAsync("update-ref", "HEAD", second);
         await gitAsync("branch", "stacked", first);
-        return new RebaseWriter(runner, hooks, onto, [new RebaseStep(first, RebaseAction.Reword, "Reworded"), new RebaseStep(second, RebaseAction.Pick, null)], true);
+        return new RebaseWriter(runner, hooks, onto,
+          [at === 1 ? new RebaseStep(first, RebaseAction.Pick, null) : new RebaseStep(first, RebaseAction.Reword, "Reworded"), new RebaseStep(second, RebaseAction.Pick, null)], true);
       },
-      changes: {
-        ...head, "the index": stageAsync, "a stacked branch": () => gitAsync("update-ref", "refs/heads/stacked", "HEAD"), "a stacked branch's being there": () => gitAsync("branch", "another", "HEAD^")
-      }
-    },
+      changes: { ...index, "a stacked branch": () => gitAsync("update-ref", "refs/heads/stacked", "HEAD"), "a stacked branch's being there": () => gitAsync("branch", "another", "HEAD^") }
+    })),
+    ...[GitNames.mergeMethod, GitNames.cherryPickMethod, GitNames.revertMethod].map((method): ILastMoment => ({
+      name: method === GitNames.mergeMethod ? "a merge" : method === GitNames.revertMethod ? "a revert" : "a cherry-pick", method, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => new PickWriter(runner, hooks, method, method === GitNames.revertMethod ? await gitAsync("rev-parse", "HEAD") : await aheadAsync()),
+      changes: { ...status, "a file": () => repository.writeAsync("new.txt", LATER) }
+    })),
+    ...[ResetMode.Mixed, null].map((mode): ILastMoment => ({
+      name: Object.isNull(mode) ? "an undo of the last commit" : "a reset", method: Object.isNull(mode) ? GitNames.undoCommitMethod : GitNames.resetMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => new ResetWriter(runner, mode ?? ResetMode.Soft, Object.isNull(mode) ? null : await gitAsync("rev-parse", "HEAD^")),
+      changes: index
+    })),
+    ...[GitNames.continueOperationMethod, GitNames.abortOperationMethod, GitNames.skipOperationMethod].map((method): ILastMoment => ({
+      name: method === GitNames.continueOperationMethod ? "going on with an operation" : method === GitNames.abortOperationMethod ? "an abort of an operation" : "a skip of an operation's step",
+      method, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await pickConflictAsync();
+        if (method === GitNames.continueOperationMethod) {
+          await repository.writeAsync("a.txt", "resolved\n");
+          await gitAsync("add", "a.txt");
+        }
+        return new OperationWriter(runner, hooks, method);
+      },
+      changes: status
+    })),
     {
-      name: "a resolution with one side", at: 1, code: FailureCode.Stale,
+      name: "a resolution with one side", method: GitNames.resolveConflictMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
         await conflictAsync();
         return resolve(ConflictResolution.Theirs);
       },
-      changes: { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "its versions": versionAsync }
+      changes: conflicted
     },
     {
-      name: "a resolution by deleting", at: 1, code: FailureCode.Stale,
+      name: "a resolution by deleting", method: GitNames.resolveConflictMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
         await conflictAsync(true);
         return resolve(ConflictResolution.Delete);
       },
-      changes: { "the file": () => repository.writeAsync("a.txt", LATER), "its versions": versionAsync }
+      changes: conflicted
     },
     {
-      name: "the mark after a resolution with one side", at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.resolvedNotStaged),
-      prepareAsync: async () => {
-        await conflictAsync();
-        return resolve(ConflictResolution.Ours);
-      },
-      changes: { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "its versions": versionAsync }
-    },
-    {
-      name: "the mark after a resolution with a text", at: 1, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.resolvedNotStaged),
+      name: "a resolution with a text", method: GitNames.resolveConflictMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
         await conflictAsync();
         return resolve(ConflictResolution.Text);
       },
-      changes: { ...head, "the file": () => repository.writeAsync("a.txt", LATER), "the file's being there": () => rename(fileOf("a.txt"), path.join(repository.root, "a.txt")), "its versions": versionAsync }
+      changes: conflicted
     },
     {
-      name: "a stash", at: 1, code: FailureCode.Stale,
+      name: "the mark after a resolution with one side", method: GitNames.resolveConflictMethod, at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.resolvedNotStaged),
       prepareAsync: async () => {
-        await repository.writeAsync("a.txt", "edited\n");
+        await conflictAsync();
+        return resolve(ConflictResolution.Ours);
+      },
+      changes: conflicted
+    },
+    {
+      name: "the mark after a resolution with a text", method: GitNames.resolveConflictMethod, at: 2, ran: 0, code: FailureCode.Refused,
+      text: Resources.formatStoppedPartway(Resources.resolvedNotStaged),
+      prepareAsync: async () => {
+        await conflictAsync();
+        return resolve(ConflictResolution.Text);
+      },
+      changes: { ...conflicted, "the file's being there": () => rename(fileOf("a.txt"), path.join(repository.root, "a.txt")) }
+    },
+    {
+      name: "a save", method: GitNames.saveFileMethod, at: 1, code: FailureCode.Stale, sent: ["the file"],
+      prepareAsync: () => Promise.resolve(new SaveFileWriter(new FileCopier(desktop.context, process.platform), AppDatabases.none, "a.txt", "saved\n", "a\n")),
+      changes: { "the file": () => repository.writeAsync("a.txt", LATER) }
+    },
+    {
+      name: "a stash", method: GitNames.stashMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await editAsync(false);
         return new StashWriter(runner, null, false);
       },
-      changes: { ...head, "a file": () => repository.writeAsync("c.txt", LATER), "the index": stageAsync }
+      changes: status
     },
     {
-      name: "an applied stash", at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.stashApplyMethod, await stashAsync()),
-      changes: { ...head, "a file it changes": () => repository.writeAsync("a.txt", LATER), "the index": stageAsync }
-    },
-    {
-      name: "a switch", at: 1, code: FailureCode.Stale,
+      name: "a stash of a deleted file", method: GitNames.stashMethod, at: 1, code: FailureCode.Refused,
       prepareAsync: async () => {
-        await gitAsync("branch", "topic");
-        return new BranchSwitchWriter(runner, risks, "topic");
+        await writeFile(path.join(repository.gitFolder, "info", "exclude"), "*.ignored\n");
+        await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+        return new StashWriter(runner, null, false);
       },
-      changes: { ...head, "the branch's commit": () => moveAsync("refs/heads/topic"), "a file": () => repository.writeAsync("a.txt", LATER) }
+      changes: {
+        "the room for the file": async () => {
+          await mkdir(fileOf("a.txt"));
+          await repository.writeAsync("a.txt/b.ignored", LATER);
+        }
+      }
+    },
+    ...[GitNames.stashApplyMethod, GitNames.stashPopMethod].map((method): ILastMoment => ({
+      name: method === GitNames.stashPopMethod ? "a popped stash" : "an applied stash", method, at: 1, code: FailureCode.Stale, checkpoints: BOTH, sent: ["the stash's being there"],
+      prepareAsync: async () => await stashEntryAsync(method),
+      changes: { ...stashed, "a file it changes": () => repository.writeAsync("a.txt", LATER) }
+    })),
+    {
+      name: "an applied stash with a new file", method: GitNames.stashApplyMethod, at: 1, code: FailureCode.Stale, checkpoints: BOTH,
+      prepareAsync: async () => {
+        await repository.writeAsync("new.txt", "new\n");
+        await gitAsync("stash", "push", "--quiet", "--include-untracked");
+        return new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.stashApplyMethod, await gitAsync("rev-parse", "refs/stash"));
+      },
+      changes: { "the new file's absence": () => repository.writeAsync("new.txt", LATER) }
     },
     {
-      name: "a switch to a local branch the remote has too", at: 1, code: FailureCode.Stale,
+      name: "a stash's drop", method: GitNames.stashDropMethod, at: 1, code: FailureCode.Stale, sent: ["the stash's being there"],
+      prepareAsync: async () => await stashEntryAsync(GitNames.stashDropMethod),
+      changes: { ...head, "the stash's being there": () => gitAsync("stash", "drop", "--quiet") }
+    },
+    {
+      name: "a switch", method: GitNames.switchBranchMethod, at: 1, code: FailureCode.Stale, sent: ["the branch's commit", "the branch's being there"],
       prepareAsync: async () => {
         await gitAsync("branch", "topic");
         await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
         return new BranchSwitchWriter(runner, risks, "topic", await gitAsync("rev-parse", "HEAD"));
       },
-      changes: { "the local branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic") }
+      changes: { ...status, "the branch's commit": () => moveAsync("refs/heads/topic"), "the branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic") }
     },
     {
-      name: "a switch to a remote's branch", at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => {
-        await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
-        return new BranchSwitchWriter(runner, risks, "topic", null, true);
-      },
-      changes: { "the remote branch's commit": () => moveAsync("refs/remotes/origin/topic"), "the local branch's absence": () => gitAsync("branch", "topic") }
-    },
-    {
-      name: "a switch to the only remote's branch of the name", at: 1, code: FailureCode.Refused,
+      name: "a switch to a remote's branch", method: GitNames.switchBranchMethod, at: 1, code: FailureCode.Stale,
+      sent: ["the remote branch's commit", "the remote branch's being there", "the local branch's absence"],
       prepareAsync: async () => {
         await gitAsync("remote", "add", "second", remote);
-        await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
-        return new BranchSwitchWriter(runner, risks, "topic", null, true);
+        await gitAsync("config", "checkout.defaultRemote", "origin");
+        await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD^");
+        await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
+        return new BranchSwitchWriter(runner, risks, "topic", await gitAsync("rev-parse", "HEAD"), "second/topic");
       },
       changes: {
-        "the other remote's lack of one": () => gitAsync("update-ref", "refs/remotes/second/topic", "HEAD"), "the remote branch's being there": () => gitAsync("update-ref", "-d", "refs/remotes/origin/topic")
+        ...status, "the remote branch's commit": () => moveAsync("refs/remotes/second/topic"), "the remote branch's being there": () => gitAsync("update-ref", "-d", "refs/remotes/second/topic"),
+        "the local branch's absence": () => gitAsync("branch", "topic")
       }
     },
     {
-      name: "a branch's new name", at: 1, code: FailureCode.Stale,
+      name: "a switch to the only remote's branch of a name", method: GitNames.switchBranchMethod, at: 1, code: FailureCode.Refused,
       prepareAsync: async () => {
-        await gitAsync("branch", "topic");
-        return new RefWriter(runner, GitNames.renameBranchMethod, [...Resources.renameBranchArguments, "topic", "renamed"], Resources.branchCommand, null,
-          new ChosenRef("refs/heads/topic", await gitAsync("rev-parse", "topic")));
+        await gitAsync("remote", "add", "second", remote);
+        await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD");
+        return new BranchSwitchWriter(runner, risks, "topic");
       },
-      changes: { ...head, "its commit": () => moveAsync("refs/heads/topic"), "its being there": () => gitAsync("update-ref", "-d", "refs/heads/topic") }
+      changes: {
+        "another remote's lack of one": () => gitAsync("update-ref", "refs/remotes/second/topic", "HEAD"), "the remote branch's being there": () => gitAsync("update-ref", "-d", "refs/remotes/origin/topic")
+      }
     },
     {
-      name: "a branch's deletion", at: 1, code: FailureCode.Stale,
+      name: "a branch's new name", method: GitNames.renameBranchMethod, at: 1, code: FailureCode.Stale, sent: ["the branch's commit", "the branch's being there"],
       prepareAsync: async () => {
         await gitAsync("branch", "topic");
-        return new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], Resources.branchCommand, null, new ChosenRef("refs/heads/topic", null));
+        return refWriter(GitNames.renameBranchMethod, [...Resources.renameBranchArguments, "topic", "renamed"], new ChosenRef("refs/heads/topic", await gitAsync("rev-parse", "topic")));
       },
-      changes: { ...head, "its commit": () => gitAsync("update-ref", "refs/heads/topic", "HEAD^") }
+      changes: { ...head, "the branch's commit": () => moveAsync("refs/heads/topic"), "the branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic") }
     },
     {
-      name: "a tag's deletion", at: 1, code: FailureCode.Stale,
+      name: "a branch's deletion", method: GitNames.deleteBranchMethod, at: 1, code: FailureCode.Stale, sent: ["the branch's commit", "the branch's being there"],
+      prepareAsync: async () => {
+        await gitAsync("branch", "topic");
+        return refWriter(GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, "topic"], new ChosenRef("refs/heads/topic", await gitAsync("rev-parse", "topic")));
+      },
+      changes: { ...head, "the branch's commit": () => gitAsync("update-ref", "refs/heads/topic", "HEAD^"), "the branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic") }
+    },
+    {
+      name: "a tag's deletion", method: GitNames.deleteTagMethod, at: 1, code: FailureCode.Stale, sent: ["the tag's object at the same commit", "the tag's being there"],
       prepareAsync: async () => {
         await gitAsync("tag", "--annotate", "--message", "First", "v1");
-        return new RefWriter(runner, GitNames.deleteTagMethod, [...Resources.deleteTagArguments, "refs/tags/v1"], Resources.updateRefCommand, null,
-          new ChosenRef("refs/tags/v1", await gitAsync("rev-parse", "HEAD"), true));
+        return refWriter(GitNames.deleteTagMethod, [...Resources.deleteTagArguments, "refs/tags/v1"],
+          new ChosenRef("refs/tags/v1", await gitAsync("rev-parse", "HEAD"), true, await gitAsync("rev-parse", "refs/tags/v1")));
       },
-      changes: { ...head, "its object at the same commit": () => gitAsync("tag", "--annotate", "--force", "--message", "Second", "v1", "HEAD") }
+      changes: {
+        ...head, "the tag's object at the same commit": () => gitAsync("tag", "--annotate", "--force", "--message", "Second", "v1", "HEAD"), "the tag's being there": () => gitAsync("tag", "--delete", "v1")
+      }
     },
     {
-      name: "a fetch of every remote", at: 1, code: FailureCode.Stale,
+      name: "a fetch", method: GitNames.fetchMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await trackAsync();
+        return new FetchWriter(runner);
+      },
+      changes: upstream
+    },
+    {
+      name: "a fetch of every remote", method: GitNames.fetchMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
         await gitAsync("remote", "add", "second", remote);
         return new FetchWriter(runner, true);
       },
-      changes: { ...head, "the address of another remote than the branch's": () => gitAsync("remote", "set-url", "second", path.join(repository.root, "other.git")) }
+      changes: { ...status, "another remote's address": () => gitAsync("remote", "set-url", "second", path.join(repository.root, "other.git")) }
+    },
+    {
+      name: "a pull", method: GitNames.pullMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await gitAsync("branch", "--quiet", "--set-upstream-to=origin/main");
+        return new PullWriter(runner, risks);
+      },
+      changes: upstream
+    },
+    {
+      name: "a push", method: GitNames.pushMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await trackAsync();
+        return new PushWriter(runner, hooks, new SessionBranches());
+      },
+      changes: upstream
+    },
+    {
+      name: "a force push", method: GitNames.forcePushMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await trackAsync();
+        return new PushWriter(runner, hooks, new SessionBranches(), await gitAsync("rev-parse", "origin/main"));
+      },
+      changes: upstream
     },
     ...[2, 3].map((at): ILastMoment => ({
-      name: `the upstream's setting ${at - 1} after a push`, at, code: FailureCode.Unavailable, text: Resources.upstreamNotSet,
+      name: `the ${at === 2 ? "remote" : "branch there"} set as the upstream after a push`, method: GitNames.pushMethod, at, code: FailureCode.Unavailable, text: Resources.upstreamNotSet,
       prepareAsync: async () => {
         await gitAsync("switch", "--quiet", "--create", "topic");
         await gitAsync("update-ref", "HEAD", await commitAsync("Topic"));
         return new PushWriter(runner, hooks, new SessionBranches());
       },
       changes: {
-        "the branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic"), "its remote": () => gitAsync("config", "branch.topic.remote", "second"),
-        "its branch there": () => gitAsync("config", "branch.topic.merge", "refs/heads/another")
+        "the branch's being there": () => gitAsync("update-ref", "-d", "refs/heads/topic"), "the branch's remote": () => gitAsync("config", "branch.topic.remote", "second"),
+        "the branch's branch there": () => gitAsync("config", "branch.topic.merge", "refs/heads/another")
       }
     })),
     {
-      name: "an undo of a new branch", at: 1, code: FailureCode.Refused,
+      name: "an undo of a new branch", method: GitNames.undoMethod, at: 1, code: FailureCode.Refused,
       prepareAsync: async () => await undoAsync(new BranchAtWriter(runner, "topic", await gitAsync("rev-parse", "HEAD"))),
-      changes: { "the worktree that has the branch": checkOutAsync }
+      changes: { "that no worktree has the branch": checkOutAsync }
     },
     {
-      name: "an undo of a stage", at: 1, code: FailureCode.Stale, text: Resources.undoIndexMoved,
+      name: "an undo of a stage", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
-        await repository.writeAsync("a.txt", "edited\n");
+        await editAsync(false);
         return await undoAsync(new StageWriter(runner, hooks, filters, ["a.txt"]));
       },
-      changes: { "the index": stageAsync }
+      changes: index
     },
     ...[ResetMode.Mixed, ResetMode.Keep].map((mode): ILastMoment => ({
-      name: `an undo of a reset (${mode})`, at: 1, code: FailureCode.Stale, text: Resources.undoIndexMoved,
+      name: mode === ResetMode.Keep ? "an undo of a reset that kept the changes" : "an undo of a reset", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => await undoAsync(new ResetWriter(runner, mode, await gitAsync("rev-parse", "HEAD^"))),
-      changes: { "the index": stageAsync }
+      changes: index
     })),
     {
-      name: "an undo of a switch", at: 1, code: FailureCode.Stale, text: Resources.undoIndexMoved,
+      name: "an undo of a switch", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => await undoAsync(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null)),
-      changes: { "the index": stageAsync }
+      changes: { ...index, "the commit of the branch it goes back to": () => moveAsync("refs/heads/main"), "the being there of the branch it goes back to": () => gitAsync("update-ref", "-d", "refs/heads/main") }
     },
     {
-      name: "the branches after an undo of a switch", at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.headMovedBackOnly),
+      name: "the branches after an undo of a switch", method: GitNames.undoMethod, at: 2, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.headMovedBackOnly),
       prepareAsync: async () => await undoAsync(new BranchCreateWriter(runner, hooks, "topic", new SessionBranches(), null)),
-      changes: { "the worktree that has the branch": checkOutAsync }
+      changes: { "that no worktree has the branch": checkOutAsync }
     },
     {
-      name: "an undo of a stash", at: 1, code: FailureCode.Stale,
+      name: "an undo of a stash", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
       prepareAsync: async () => {
-        await repository.writeAsync("a.txt", "edited\n");
-        return await undoAsync(new StashWriter(runner, null, false));
+        await repository.writeAsync("new.txt", "new\n");
+        await writeFile(path.join(repository.gitFolder, "info", "exclude"), "");
+        return await undoAsync(new StashWriter(runner, null, true));
       },
       changes: {
-        ...head, "a file": () => repository.writeAsync("c.txt", LATER), "the newest stash": async () => await gitAsync("stash", "store", "-m", "Later",
-          await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later"))
+        ...status, "the newest stash": async () => await gitAsync("stash", "store", "-m", "Later",
+          await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later")),
+        "the room for its new files": async () => {
+          await writeFile(path.join(repository.gitFolder, "info", "exclude"), "new.txt\n");
+          await repository.writeAsync("new.txt", LATER);
+        }
       }
     },
     {
-      name: "what is staged in an undo of an applied stash", at: 1, code: FailureCode.Refused, text: Resources.formatStoppedPartway(Resources.formatPutBack(["a.txt"])),
-      prepareAsync: async () => await undoAsync(new StashEntryWriter(runner, AppDatabases.none, checkpoints, GitNames.stashApplyMethod, await stashAsync())),
+      name: "an undo of a discard", method: GitNames.undoMethod, at: 1, ran: 0, code: FailureCode.Stale, checkpoints: [true],
+      prepareAsync: async () => {
+        await editAsync(false);
+        return await undoAsync(discard("a.txt"));
+      },
+      changes: { "the files": () => repository.writeAsync("a.txt", LATER) }
+    },
+    {
+      name: "an undo of an applied stash", method: GitNames.undoMethod, at: 1, ran: 0, code: FailureCode.Stale, checkpoints: [true],
+      prepareAsync: async () => await undoAsync(await stashEntryAsync(GitNames.stashApplyMethod)),
+      changes: { ...index, "the files": () => repository.writeAsync("a.txt", LATER) }
+    },
+    {
+      name: "what is staged in an undo of an applied stash", method: GitNames.undoMethod, at: 2, ran: 0, code: FailureCode.Refused, checkpoints: [true],
+      text: Resources.formatStoppedPartway(Resources.formatPutBack(["a.txt"])),
+      prepareAsync: async () => await undoAsync(await stashEntryAsync(GitNames.stashApplyMethod)),
       changes: { "the index": stageAsync }
     },
     {
-      name: "an undo of a branch's new name", at: 1, code: FailureCode.Stale,
-      prepareAsync: async () => {
-        await gitAsync("branch", "topic");
-        return await undoAsync(new RefWriter(runner, GitNames.renameBranchMethod, [...Resources.renameBranchArguments, "topic", "renamed"], Resources.branchCommand, null));
-      },
-      changes: { "its commit": () => moveAsync("refs/heads/renamed") }
+      name: "an undo of a stash's drop", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => await undoAsync(await stashEntryAsync(GitNames.stashDropMethod)),
+      changes: head
     },
     {
-      name: "the settings after an undo of a new branch", at: 2, code: FailureCode.Unavailable,
+      name: "an undo of a branch's new name", method: GitNames.undoMethod, at: 1, code: FailureCode.Stale,
+      prepareAsync: async () => {
+        await gitAsync("branch", "topic");
+        return await undoAsync(refWriter(GitNames.renameBranchMethod, [...Resources.renameBranchArguments, "topic", "renamed"], new ChosenRef("refs/heads/topic", null)));
+      },
+      changes: { ...head, "the branch's commit": () => moveAsync("refs/heads/renamed") }
+    },
+    {
+      name: "the settings after an undo of a new branch", method: GitNames.undoMethod, at: 2, code: FailureCode.Unavailable,
       prepareAsync: async () => {
         const undo = await undoAsync(new BranchAtWriter(runner, "topic", await gitAsync("rev-parse", "HEAD")));
         await gitAsync("config", "branch.topic.description", "Topic");
         return undo;
       },
-      changes: { "the branch's absence": () => gitAsync("branch", "topic"), "a setting": () => gitAsync("config", "branch.topic.description", "Later") }
+      changes: { "the branch's being gone": () => gitAsync("branch", "topic"), "a setting": () => gitAsync("config", "branch.topic.description", "Later") }
     }
   ];
 
-  test.each(MOMENTS.flatMap(t => Object.entries(t.changes).map(([value, changeAsync]) => [t.name, value, t, changeAsync] as const)))(
-    "stops %s: %s", async (_, __, moment, changeAsync) => {
+  const CASES = MOMENTS.flatMap(t => (t.checkpoints ?? [true]).map(has => [t.name, Object.isUndefined(t.checkpoints) ? "" : has ? ", with the Checkpoints module" : ", without the Checkpoints module", t, has] as const));
+
+  test("has a case for every command and every value the document says it compares, and for no other", async () => {
+    assert.deepEqual(Object.fromEntries(MOMENTS.map(t => [t.name, Object.keys(t.changes).sort()])), await readDocumentAsync());
+    // A clone and a new repository are made where there is nothing to compare.
+    assert.deepEqual([...new Set(MOMENTS.map(t => t.method))].sort(), Object.keys(Resources.writeWorks).filter(t => t !== GitNames.cloneMethod && t !== GitNames.initMethod).sort());
+  });
+
+  test.each(CASES.flatMap(([name, suffix, moment, has]) => Object.entries(moment.changes).map(([value, changeAsync]) => [name, suffix, value, moment, has, changeAsync] as const)))(
+    "stops %s%s: %s", async (_, __, ___, moment, has, changeAsync) => {
+      hasCheckpoints = has;
       const write = await moment.prepareAsync();
       let changed: readonly unknown[] = [];
-      runner.onWrite = async count => {
+      onStep = async count => {
         if (count === moment.at) {
           await changeAsync();
           changed = await pictureAsync();
@@ -448,17 +778,31 @@ describe("A value a write relies on that changes right before git starts", () =>
 
       const failure = await runAsync(write);
 
-      assert.ok(failure instanceof GitFailureException);
-      assert.deepEqual([failure.code, startedWrites(), runner.given.length, await pictureAsync()], [moment.code, moment.at - 1, moment.at, changed]);
+      assert.ok(failure instanceof GitFailureException, String(failure));
+      assert.deepEqual([failure.code, steps, startedWrites(), fake.restores.length, await pictureAsync()], [moment.code, moment.at, moment.ran ?? moment.at - 1,
+        moment.name === "what is staged in an undo of an applied stash" ? 1 : 0, changed]);
       if (!Object.isUndefined(moment.text))
         assert.equal(failure.message, moment.text);
     });
 
-  test.each(MOMENTS.map(t => [t.name, t] as const))("goes on with %s when nothing changed", async (_, moment) => {
+  // The writer's own first read mustn't take what is there by then for what the person saw.
+  test.each(MOMENTS.flatMap(t => (t.sent ?? []).map(value => [t.name, value, t] as const)))("stops %s that was chosen before this changed: %s", async (_, value, moment) => {
+    const write = await moment.prepareAsync();
+    await moment.changes[value]?.();
+    const changed = await pictureAsync();
+
+    const failure = await runAsync(write);
+
+    assert.ok(failure instanceof GitFailureException, String(failure));
+    assert.deepEqual([failure.code, startedWrites(), await pictureAsync()], [FailureCode.Stale, 0, changed]);
+  });
+
+  test.each(CASES)("goes on with %s%s when nothing changed", async (_, __, moment, has) => {
+    hasCheckpoints = has;
     const write = await moment.prepareAsync();
 
     assert.equal(await runAsync(write), null);
-    assert.ok(startedWrites() >= moment.at);
+    assert.deepEqual([write.method, steps >= moment.at, asked > 0], [moment.method, true, !Object.isUndefined(moment.checkpoints)]);
   });
 
   test("stages what the files hold as git starts, also in a later part, and when another file is staged meanwhile", async () => {
@@ -485,6 +829,98 @@ describe("A value a write relies on that changes right before git starts", () =>
 
     assert.equal(await runAsync(new StageWriter(runner, hooks, filters, ["a.txt", "sub"])), null);
     assert.equal(await gitAsync("diff", "--cached", "--name-only"), "a.txt\nsub");
+  });
+
+  test.each(["the first part", "a later part"])("stages a deleted file that is there again as git starts %s, as it is then", async part => {
+    if (part === "a later part")
+      await linkAsync();
+    await rename(fileOf("a.txt"), path.join(repository.root, "a.txt"));
+    onStep = async count => {
+      if (count === (part === "a later part" ? 2 : 1))
+        await repository.writeAsync("a.txt", LATER);
+    };
+
+    assert.equal(await runAsync(new StageWriter(runner, hooks, filters, part === "a later part" ? ["folder/f.txt", "a.txt"] : ["a.txt"])), null);
+    assert.equal(`${await gitAsync("show", ":a.txt")}\n`, LATER);
+    assert.equal(await gitAsync("diff", "--cached", "--name-status"), part === "a later part" ? "M\ta.txt\nD\tfolder/f.txt" : "M\ta.txt");
+  });
+
+  test("stages the file a rename came from when it is there again as git starts", async () => {
+    await rename(fileOf("a.txt"), fileOf("b.txt"));
+    await gitAsync("add", "--intent-to-add", "b.txt");
+    onStep = () => repository.writeAsync("a.txt", LATER);
+
+    assert.equal(await runAsync(new StageWriter(runner, hooks, filters, ["b.txt"])), null);
+    assert.equal(`${await gitAsync("show", ":a.txt")}\n`, LATER);
+  });
+
+  test("switches to the remote's branch that was chosen, not the one checkout.defaultRemote names", async () => {
+    await gitAsync("remote", "add", "second", remote);
+    await gitAsync("config", "checkout.defaultRemote", "origin");
+    await gitAsync("update-ref", "refs/remotes/origin/topic", "HEAD^");
+    await gitAsync("update-ref", "refs/remotes/second/topic", "HEAD");
+
+    assert.equal(await runAsync(new BranchSwitchWriter(runner, risks, "topic", await gitAsync("rev-parse", "HEAD"), "second/topic")), null);
+    assert.deepEqual([await gitAsync("rev-parse", "--abbrev-ref", "HEAD@{upstream}"), runner.given], [`second/topic`, [["switch", "--create", "topic", "refs/remotes/second/topic"]]]);
+  });
+
+  test("counts a popped stash as dropped when another program dropped it once it was applied", async () => {
+    const pop = await stashEntryAsync(GitNames.stashPopMethod);
+    onStep = async count => {
+      if (count === 2)
+        await gitAsync("stash", "drop", "--quiet");
+    };
+
+    assert.equal(await runAsync(pop), null);
+    assert.deepEqual([await readFile(fileOf("a.txt"), "utf8"), startedWrites(), await gitAsync("for-each-ref", "refs/stash")], ["stashed\n", 1, ""]);
+  });
+
+  test("applies a stash that only moved down the list as git starts", async () => {
+    const apply = await stashEntryAsync(GitNames.stashApplyMethod);
+    onStep = async () => await gitAsync("stash", "store", "-m", "Later", await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", await commitAsync("Index"), "-m", "Later"));
+
+    assert.equal(await runAsync(apply), null);
+    assert.equal(await readFile(fileOf("a.txt"), "utf8"), "stashed\n");
+  });
+
+  // An answer that doesn't tell whether something is there never passes for its being gone.
+  const STASH_PARENTS = ["rev-list", "--parents"];
+  const PROBES: readonly (readonly [string, readonly string[], () => Promise<IGitWrite>])[] = [
+    ["an applied stash and its parents", STASH_PARENTS, () => stashEntryAsync(GitNames.stashApplyMethod)],
+    ["a popped stash and its parents", STASH_PARENTS, () => stashEntryAsync(GitNames.stashPopMethod)],
+    ["an undo of a stash and its parents", STASH_PARENTS, async () => {
+      await editAsync(false);
+      return await undoAsync(new StashWriter(runner, null, false));
+    }],
+    ["an applied stash and the list", Resources.stashIdsArguments, () => stashEntryAsync(GitNames.stashApplyMethod)],
+    ["a stash's drop and the list", Resources.stashIdsArguments, () => stashEntryAsync(GitNames.stashDropMethod)],
+    ["an undo of the last commit and its parent", Resources.parentArguments, () => Promise.resolve(new ResetWriter(runner, ResetMode.Soft, null))]
+  ];
+  test.each(PROBES)("starts nothing when git fails to answer: %s", async (_, probe, prepareAsync) => {
+    const write = await prepareAsync();
+    const before = await pictureAsync();
+    runner.answer = run => probe.every(t => run.arguments.includes(t)) && !run.arguments.includes("HEAD") ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: no answer\n"), false) : null;
+
+    const failure = await runAsync(write);
+
+    assert.ok(failure instanceof GitFailedException, String(failure));
+    assert.deepEqual([startedWrites(), await pictureAsync()], [0, before]);
+  });
+
+  test("reads no side of a file as empty when git fails to say whether there is a commit", async () => {
+    runner.answer = run => ["ls-tree", "rev-parse"].some(t => run.arguments.includes(t)) ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: no answer\n"), false) : null;
+
+    await assert.rejects(new FileTextsReader(runner, AppDatabases.none).readSidesAsync(folders, "a.txt", true), t => t instanceof GitFailedException);
+  });
+
+  test.each(["is cut", "names another number of parents", "names another commit"])("starts nothing for a stash when git's answer on its parents %s", async answer => {
+    const apply = await stashEntryAsync(GitNames.stashApplyMethod);
+    const id = await gitAsync("rev-parse", "refs/stash");
+    const text = answer === "names another commit" ? `${"f".repeat(40)} ${id} ${id}\n` : answer === "is cut" ? `${id} ${id} ${id}\n` : `${id} ${id}\n`;
+    runner.answer = run => STASH_PARENTS.every(t => run.arguments.includes(t)) ? new ProgramResult(new ProcessExit(0, null), Buffer.from(text), Buffer.alloc(0), answer === "is cut") : null;
+
+    assert.ok(await runAsync(apply) instanceof GitFailedException);
+    assert.equal(startedWrites(), 0);
   });
 
   test.each(["the branch", "the first commit", "the operation in progress"])("makes no branch in a repository without a commit: %s", async value => {
@@ -556,60 +992,112 @@ describe("A value a write relies on that changes right before git starts", () =>
     assert.deepEqual([fake.previews.length, fake.restores.length, runner.given.length], [1, 0, 0]);
   });
 
+  const COMMANDS = ["merge", "cherry-pick", "revert", "rebase"] as const;
+  const isOperation = (run: ProgramRun, command: string): boolean => run.access === Access.Write && run.arguments.includes(command) && !run.arguments.includes("--abort");
+  // What git writes once it began each operation.
+  const BEGUN: Readonly<Record<(typeof COMMANDS)[number], string>> = {
+    "merge": "Not committing merge; use 'git commit' to complete the merge.\n", "cherry-pick": "The previous cherry-pick is now empty, possibly due to conflict resolution.\n",
+    "revert": "nothing to commit, working tree clean\n", "rebase": "Rebasing (1/1)\rerror: it failed\n"
+  };
+  // The command, and what git keeps of the operation the command begins: each file with its text.
+  const operationOfAsync = async (command: (typeof COMMANDS)[number], isDetached: boolean = false): Promise<readonly [IGitWrite, Readonly<Record<string, string>>]> => {
+    const [topic, first] = [await commitAsync("Topic"), await gitAsync("rev-parse", "HEAD")];
+    if (command === "merge")
+      return [new PickWriter(runner, hooks, GitNames.mergeMethod, topic), { "MERGE_HEAD": topic }];
+    if (command === "cherry-pick")
+      return [new PickWriter(runner, hooks, GitNames.cherryPickMethod, topic), { "CHERRY_PICK_HEAD": topic }];
+    if (command === "revert")
+      return [new PickWriter(runner, hooks, GitNames.revertMethod, first), { "REVERT_HEAD": first }];
+    const start = await commitAsync("Ahead");
+    await gitAsync("update-ref", "HEAD", start);
+    const name = isDetached ? "detached HEAD" : await gitAsync("symbolic-ref", "HEAD");
+    if (isDetached)
+      await gitAsync("switch", "--quiet", "--detach");
+    return [new RebaseWriter(runner, hooks, topic, [new RebaseStep(start, RebaseAction.Pick, null)], false),
+      { "rebase-merge/head-name": name, "rebase-merge/orig-head": start, "rebase-merge/onto": topic }];
+  };
+  const keepAsync = async (files: Readonly<Record<string, string>>): Promise<void> => {
+    for (const [file, text] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(repository.gitFolder, file)), { recursive: true });
+      await writeFile(path.join(repository.gitFolder, file), `${text}\n`);
+    }
+  };
+  const failAs = (command: string, text: string, endedAt: number): void => {
+    runner.answer = run => isOperation(run, command) ? new ProgramResult(new ProcessExit(1, null), Buffer.alloc(0), Buffer.from(text), false, endedAt) : null;
+  };
+  const areLeftAsync = async (files: Readonly<Record<string, string>>): Promise<boolean> =>
+    (await Promise.all(Object.keys(files).map(t => FilePresence.existsAsync(path.join(repository.gitFolder, t))))).every(t => t);
+
   // A command that fails once another program has an operation of its own in progress, or one that can't be read.
-  test.each(["merge", "cherry-pick", "revert", "rebase"].flatMap(t => [[t, "another one"], [t, "one that can't be read"]] as const))(
-    "leaves an operation alone that a failed %s can't tell for its own: %s", async (command, left) => {
-      const [topic, first] = [await commitAsync("Topic"), await gitAsync("rev-parse", "HEAD")];
-      const method = { "merge": GitNames.mergeMethod, "cherry-pick": GitNames.cherryPickMethod, "revert": GitNames.revertMethod }[command];
-      if (command === "rebase")
-        await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
-      const write = Object.isUndefined(method) ? new RebaseWriter(runner, hooks, topic, [new RebaseStep(await gitAsync("rev-parse", "HEAD"), RebaseAction.Pick, null)], false)
-        : new PickWriter(runner, hooks, method, method === GitNames.revertMethod ? first : topic);
-      const isFailing = (run: ProgramRun): boolean => run.access === Access.Write && run.arguments.includes(command) && !run.arguments.includes("--abort");
+  test.each(COMMANDS.flatMap(t => [[t, "another one"], [t, "one that can't be read"]] as const))("leaves an operation alone that a failed %s can't tell for its own: %s", async (command, left) => {
+    const [write] = await operationOfAsync(command);
+    runner.onAnswered = async run => {
+      if (!isOperation(run, command))
+        return;
+      if (left === "another one")
+        await keepAsync({ "rebase-merge/head-name": "refs/heads/another" });
+      else
+        await mkdir(path.join(repository.gitFolder, "rebase-merge", "head-name"), { recursive: true });
+    };
+    failAs(command, BEGUN[command], Number.MAX_SAFE_INTEGER);
+
+    const failure = await runAsync(write);
+
+    assert.ok(failure instanceof OperationLeftException);
+    assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one" ? OperationKind.Rebase : null));
+    assert.equal(startedWrites(), 0);
+  });
+
+  // The operation there is of the same commits each time, so only what git said, when it began and the commits still to come tell whose it is.
+  test.each(COMMANDS.flatMap(t => [[t, "git didn't say that it began one"], [t, "it began after git ended"], ...t === "cherry-pick" || t === "revert" ? [[t, "more commits are to come"] as const] : []] as const))(
+    "leaves an operation of the same commits alone after a failed %s when %s", async (command, reason) => {
+      const [write, files] = await operationOfAsync(command);
       runner.onAnswered = async run => {
-        if (!isFailing(run))
-          return;
-        const folder = path.join(repository.gitFolder, "rebase-merge");
-        await mkdir(folder);
-        if (left === "another one")
-          await writeFile(path.join(folder, "head-name"), "refs/heads/another\n");
-        else
-          await mkdir(path.join(folder, "head-name"));
+        if (isOperation(run, command))
+          await keepAsync({ ...files, ...reason === "more commits are to come" ? { "sequencer/todo": "pick another" } : {} });
       };
-      runner.answer = run => isFailing(run)
-        ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
+      failAs(command, reason === "git didn't say that it began one" ? "fatal: it failed\n" : BEGUN[command], reason === "it began after git ended" ? 0 : Number.MAX_SAFE_INTEGER);
 
       const failure = await runAsync(write);
 
       assert.ok(failure instanceof OperationLeftException);
-      assert.equal(failure.message, Resources.formatOperationLeft(command, left === "another one" ? OperationKind.Rebase : null));
-      assert.equal(startedWrites(), 0);
+      assert.deepEqual([startedWrites(), await areLeftAsync(files)], [0, true]);
     });
 
-  test.each(["a branch", "no branch"])("ends the rebase it started itself, which a failed one left, with %s checked out", async checkedOut => {
-    const onto = await commitAsync("Topic");
+  test.each([...COMMANDS.map(t => [t, false] as const), ["rebase", true] as const])("ends the %s it began itself, which a failed one left (with no branch checked out: %s)", async (command, isDetached) => {
+    const [write, files] = await operationOfAsync(command, isDetached);
+    const start = await gitAsync("rev-parse", "HEAD");
+    runner.onAnswered = async run => {
+      if (isOperation(run, command))
+        await keepAsync(files);
+    };
+    failAs(command, BEGUN[command], Number.MAX_SAFE_INTEGER);
+
+    const failure = await runAsync(write);
+
+    assert.ok(command === "merge" || command === "rebase" ? failure instanceof GitFailedException : failure instanceof PickEmptyException);
+    assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync(files)], [1, start, false]);
+  });
+
+  test.each(["its own", "another program's"])("ends a real merge that a hook stopped, and leaves the same one begun again alone: %s", async whose => {
+    const topic = await commitAsync("Topic");
     await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
     const start = await gitAsync("rev-parse", "HEAD");
-    if (checkedOut === "no branch")
-      await gitAsync("switch", "--quiet", "--detach");
-    const name = checkedOut === "no branch" ? "detached HEAD" : await gitAsync("symbolic-ref", "HEAD");
-    const folder = path.join(repository.gitFolder, "rebase-merge");
-    const isFailing = (run: ProgramRun): boolean => run.access === Access.Write && run.arguments.includes("rebase") && !run.arguments.includes("--abort");
+    const hook = path.join(repository.gitFolder, "hooks", "pre-merge-commit");
+    await mkdir(path.dirname(hook), { recursive: true });
+    await writeFile(hook, "#!/bin/sh\nexit 1\n");
+    await chmod(hook, 0o755);
     runner.onAnswered = async run => {
-      if (!isFailing(run))
+      if (whose === "its own" || !isOperation(run, "merge"))
         return;
-      await mkdir(folder);
-      await writeFile(path.join(folder, "head-name"), `${name}\n`);
-      await writeFile(path.join(folder, "orig-head"), `${start}\n`);
-      await writeFile(path.join(folder, "onto"), `${onto}\n`);
+      await gitAsync("merge", "--abort");
+      await gitAsync("merge", "--quiet", "--no-commit", topic);
     };
-    runner.answer = run => isFailing(run)
-      ? new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from("fatal: it failed\n"), false) : null;
 
-    const failure = await runAsync(new RebaseWriter(runner, hooks, onto, [new RebaseStep(start, RebaseAction.Pick, null)], false));
+    const failure = await runAsync(new PickWriter(runner, hooks, GitNames.mergeMethod, topic));
 
-    assert.ok(failure instanceof GitFailedException);
-    assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await readdir(repository.gitFolder).then(t => t.includes("rebase-merge"))], [1, start, false]);
+    assert.ok(whose === "its own" ? failure instanceof GitFailedException : failure instanceof OperationLeftException, String(failure));
+    assert.deepEqual([startedWrites(), await gitAsync("rev-parse", "HEAD"), await areLeftAsync({ "MERGE_HEAD": topic })], whose === "its own" ? [2, start, false] : [1, start, true]);
   });
 
   test("ends the cherry-pick it started itself, which one that changes nothing left, and only while the branch is at the commit it was", async () => {

@@ -46,6 +46,7 @@ import { PathFingerprints } from "./path-fingerprints.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import { RefIdReader } from "./ref-id.reader.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
+import { StashParentsReader } from "./stash-parents.reader.ts";
 import { StatusReader } from "./status.reader.ts";
 import { WorktreesReader } from "./worktrees.reader.ts";
 import { WriteGuard } from "./write-guard.ts";
@@ -64,6 +65,7 @@ export class UndoWriter implements IGitWrite {
   private readonly worktrees: WorktreesReader;
   private readonly statuses: StatusReader;
   private readonly refs: RefIdReader;
+  private readonly stashParents: StashParentsReader;
   private readonly settings: BranchSettingsReader;
   private readonly id: string;
   private readonly beginWriting: () => void;
@@ -82,6 +84,7 @@ export class UndoWriter implements IGitWrite {
     this.worktrees = new WorktreesReader(runner);
     this.statuses = new StatusReader(runner, databases);
     this.refs = new RefIdReader(runner);
+    this.stashParents = new StashParentsReader(runner);
     this.settings = new BranchSettingsReader(runner);
     this.id = id;
     this.beginWriting = beginWriting;
@@ -163,7 +166,10 @@ export class UndoWriter implements IGitWrite {
     else if (entry.undo === UndoMode.Mixed || entry.undo === UndoMode.Keep)
       await this.runGitAsync(folders, [...Resources.resetArguments, Resources.resetOptionOf(entry.undo), UndoWriter.resetTargetOf(head)], signal, "", requireIndexAsync);
     else if (entry.undo === UndoMode.Switch)
-      await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal, "", requireIndexAsync);
+      await this.runGitAsync(folders, UndoWriter.switchBackOf(entry, now), signal, "", async () => {
+        await requireIndexAsync();
+        await this.requireReturnBranchAsync(folders, entry, now, signal);
+      });
     if (rest.length > 0)
       try {
         await this.runGitAsync(folders, Resources.updateRefsArguments, signal, rest.map(t => UndoWriter.commandOf(t)).join(""),
@@ -173,6 +179,17 @@ export class UndoWriter implements IGitWrite {
       }
     this.journal.remove(folders.commonGitFolder, entry.id);
     await this.removeSettingsAsync(folders, settings, signal);
+  }
+
+  // The branch a switch left is where it was then, or where the write itself put it, so going back to it shows the files that were there.
+  private async requireReturnBranchAsync(folders: RepositoryFolders, entry: GitJournalEntry, now: RefSnapshot, signal?: AbortSignal): Promise<void> {
+    if (Object.isNull(entry.branch))
+      return;
+    const ref = Resources.formatBranchRef(entry.branch);
+    const moved = entry.moves.find(t => t.name === ref);
+    const expected = Object.isUndefined(moved) ? UndoWriter.headBeforeOf(entry, now) : moved.after;
+    if ((await this.refs.readAsync(folders.top, ref, signal))?.id !== (expected ?? undefined))
+      throw new UndoMovedException();
   }
 
   private unsettledOf(entry: GitJournalEntry, deleted: readonly GitRefMove[], now: RefSnapshot): string[] {
@@ -330,8 +347,7 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async isUntrackedInTheWayAsync(folders: RepositoryFolders, id: string, signal?: AbortSignal): Promise<boolean> {
-    const parent = new GitArguments(Resources.formatStashUntrackedParentArguments(id));
-    if ((await this.runner.runAsync(ProgramRun.readGit(parent, folders.top, UndoWriter.READ_LIMITS, signal))).exit.code !== 0)
+    if (!await this.stashParents.hasUntrackedAsync(folders.top, id, signal))
       return false;
     const values = Resources.formatStashUntrackedArguments(id);
     const tree = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.LIST_LIMITS, signal));
@@ -426,10 +442,16 @@ export class UndoWriter implements IGitWrite {
   private static switchBackOf(entry: GitJournalEntry, now: RefSnapshot): readonly string[] {
     if (!Object.isNull(entry.branch))
       return [...Resources.switchBackArguments, Resources.endOfOptions, entry.branch];
-    const detached = entry.moves.find(t => t.name === Resources.headRevision)?.before ?? now.head;
+    const detached = UndoWriter.headBeforeOf(entry, now);
     if (Object.isNull(detached))
       throw new UndoNotPossibleException();
     return [...Resources.switchBackArguments, Resources.detachOption, Resources.endOfOptions, detached];
+  }
+
+  // The commit that was checked out before the write: HEAD's now when the write left it there.
+  private static headBeforeOf(entry: GitJournalEntry, now: RefSnapshot): string | null {
+    const moved = entry.moves.find(t => t.name === Resources.headRevision);
+    return Object.isUndefined(moved) ? now.head : moved.before;
   }
 
   private static renameBackOf(entry: GitJournalEntry): RenameBack | null {

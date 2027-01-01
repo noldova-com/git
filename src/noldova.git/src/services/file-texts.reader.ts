@@ -136,7 +136,8 @@ export class FileTextsReader {
 
   private async hasHeadAsync(top: string, signal?: AbortSignal): Promise<boolean> {
     const result = await this.runner.runAsync(ProgramRun.readGit(FileTextsReader.HEAD_CHECK, top, FileTextsReader.LIST_LIMITS, signal));
-    return result.exit.code === 0;
+    // Any answer but that there is none leaves it there, so what couldn't be read never passes for an empty file.
+    return result.exit.code !== Resources.noCommitExitCode;
   }
 
   private async textAsync(top: string, entry: TreeEntry | null, signal?: AbortSignal): Promise<string | null> {

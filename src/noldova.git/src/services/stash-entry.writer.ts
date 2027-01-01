@@ -29,11 +29,12 @@ import type { AppDatabases } from "./app-databases.ts";
 import type { CheckpointStore } from "./checkpoint-store.ts";
 import { PathFingerprints } from "./path-fingerprints.ts";
 import type { ProgramRunner } from "./program-runner.ts";
+import { RefIdReader } from "./ref-id.reader.ts";
+import { StashParentsReader } from "./stash-parents.reader.ts";
 import { StoredNamesReader } from "./stored-names.reader.ts";
 
 export class StashEntryWriter implements IGitWrite {
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
-  private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly LIST_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
   private static readonly IDS: GitArguments = new GitArguments(Resources.stashIdsArguments);
   private static readonly UNMERGED: GitArguments = new GitArguments(Resources.unmergedArguments);
@@ -41,6 +42,8 @@ export class StashEntryWriter implements IGitWrite {
   private readonly databases: AppDatabases;
   private readonly checkpoints: CheckpointStore;
   private readonly names: StoredNamesReader;
+  private readonly parents: StashParentsReader;
+  private readonly refs: RefIdReader;
   private readonly id: string;
   private restorable: boolean = true;
 
@@ -53,6 +56,8 @@ export class StashEntryWriter implements IGitWrite {
     this.databases = databases;
     this.checkpoints = checkpoints;
     this.names = new StoredNamesReader(runner);
+    this.parents = new StashParentsReader(runner);
+    this.refs = new RefIdReader(runner);
     this.method = method;
     this.id = id;
   }
@@ -88,13 +93,14 @@ export class StashEntryWriter implements IGitWrite {
     }
     await this.indexAsync(folders, signal);
     const paths = await this.pathsAsync(folders, signal);
-    const stored = paths.length === 0 || !this.checkpoints.isAvailable ? [] : await this.names.readAsync(folders.top, paths, new Set(), signal);
+    const stored = paths.length === 0 ? [] : await this.names.readAsync(folders.top, paths, new Set(), signal);
     // Read before the checkpoint and compared right before git starts, so the checkpoint holds what the files held then.
     const held = await PathFingerprints.readAsync(folders.top, stored, this.databases, signal);
-    const checkpoint = stored.length === 0 ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, stored, CapturedChange.StashApply, signal);
+    const checkpoint = stored.length === 0 || !this.checkpoints.isAvailable ? null : await this.checkpoints.captureAsync(folders.top, Resources.stashApplyLabel, stored, CapturedChange.StashApply, signal);
     this.restorable = !Object.isNull(checkpoint);
     this.checkpoint = Object.isNull(checkpoint) ? null : new WriteCheckpoint(checkpoint, stored);
     const applied = await this.writeAsync(folders, [...Resources.stashApplyArguments, this.id], signal, async () => {
+      await this.indexAsync(folders, signal);
       if ((await PathFingerprints.changedAsync(folders.top, held, this.databases, signal)).length > 0)
         throw new StatusMovedException();
     });
@@ -105,7 +111,17 @@ export class StashEntryWriter implements IGitWrite {
     if (applied.exit.code !== 0)
       return;
     if (this.method === GitNames.stashPopMethod)
+      await this.dropAppliedAsync(folders, signal);
+  }
+
+  // One that is gone once its changes are in the files was dropped by another program, which is what was left to do.
+  private async dropAppliedAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
+    try {
       await this.dropAsync(folders, signal);
+    } catch (error) {
+      if (!(error instanceof StashGoneException))
+        throw error;
+    }
   }
 
   // Git drops a stash by its place in the list, which another worktree's stash shifts, so the place is compared last and read again once it is another one's.
@@ -132,7 +148,10 @@ export class StashEntryWriter implements IGitWrite {
 
   private async indexAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<number> {
     const result = await this.readAsync(folders, StashEntryWriter.IDS, StashEntryWriter.LIST_LIMITS, signal);
-    const index = result.exit.code === 0 && !result.isTruncated ? result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).indexOf(this.id) : -1;
+    // Git fails for the list of no stash at all too, which only the ref's being gone tells.
+    if ((result.exit.code !== 0 || result.isTruncated) && !Object.isNull(await this.refs.readAsync(folders.top, Resources.stashRef, signal)))
+      throw StashEntryWriter.failureOf(Resources.stashIdsArguments, result);
+    const index = result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).indexOf(this.id);
     if (index < 0)
       throw new StashGoneException();
     return index;
@@ -140,8 +159,7 @@ export class StashEntryWriter implements IGitWrite {
 
   private async pathsAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
     const changed = await this.namesAsync(folders, Resources.formatStashPathsArguments(this.id), signal);
-    const untracked = await this.readAsync(folders, new GitArguments(Resources.formatStashUntrackedParentArguments(this.id)), StashEntryWriter.READ_LIMITS, signal);
-    const added = untracked.exit.code === 0 ? await this.namesAsync(folders, Resources.formatStashUntrackedArguments(this.id), signal) : [];
+    const added = await this.parents.hasUntrackedAsync(folders.top, this.id, signal) ? await this.namesAsync(folders, Resources.formatStashUntrackedArguments(this.id), signal) : [];
     return [...new Set([...changed, ...added])];
   }
 

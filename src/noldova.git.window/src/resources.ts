@@ -1073,6 +1073,9 @@ export class Resources {
   public static readonly tagNameLabel: string = "New tag name";
   public static readonly switchLabel: string = "Switch to branch";
 
+  public static formatRemoteBranch(remote: string, branch: string): string {
+    return `${remote}/${branch}`;
+  }
   public static formatSwitchToBranch(name: string): string {
     return `${Resources.switchLabel} ${name}`;
   }

@@ -287,7 +287,11 @@ export class Resources {
   public static readonly pushedField: string = "pushed";
   public static readonly updateRefsField: string = "updateRefs";
   public static readonly allRemotesField: string = "allRemotes";
-  public static readonly fromRemoteField: string = "fromRemote";
+  public static readonly remoteBranchField: string = "remoteBranch";
+  public static readonly remoteIdsField: string = "remoteIds";
+  public static readonly objectField: string = "object";
+  public static readonly remoteIdsExpected: string = "one commit for each of remoteBranches, or none";
+  public static readonly remoteBranchExpected: string = "a remote's branch of the name";
   public static readonly includeUntrackedField: string = "includeUntracked";
   public static readonly urlField: string = "url";
   public static readonly progressField: string = "progress";

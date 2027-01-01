@@ -87,8 +87,8 @@ export class WriteRunner {
             await requireBaseAsync(comparison === WriteComparison.Index);
           else if (comparison !== WriteComparison.Repository) {
             await readAsync();
-            // What was seen holds no operation, unlike a fingerprint.
-            if (!Object.isNull(seen) && await OperationMark.readAsync(folders.gitFolder) !== operation)
+            // A status names an operation's kind and commit only, and what was seen names none.
+            if (await OperationMark.readAsync(folders.gitFolder) !== operation)
               throw new StatusMovedException();
           }
         };

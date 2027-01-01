@@ -44,7 +44,7 @@ class AbortRunner extends ProgramRunner {
 }
 
 describe("StartedOperation", () => {
-  const output = { text: "fatal: it failed\n", source: UntrustedSource.Repository };
+  const output = { text: "Not committing merge; use 'git commit' to complete the merge.\n", source: UntrustedSource.Repository };
   let gitFolder: string;
   let mergeHead: string;
 
@@ -60,8 +60,9 @@ describe("StartedOperation", () => {
   const removeAsync = async (): Promise<void> => await rm(mergeHead);
   const endAsync = async (onAbort: () => Promise<unknown>, isOwn: boolean = true, signal?: AbortSignal): Promise<readonly [unknown, readonly string[]]> => {
     const runner = new AbortRunner(onAbort);
-    const operation = new StartedOperation(runner, new RepositoryFolders(gitFolder, gitFolder, gitFolder), "merge", new ProgramLimits(1024, 1000), () => Promise.resolve(isOwn));
-    const failure = await operation.endAsync(output, signal).then(() => null, (error: unknown) => error);
+    const operation = new StartedOperation(runner, new RepositoryFolders(gitFolder, gitFolder, gitFolder), "merge", new ProgramLimits(1024, 1000), Resources.mergeStart,
+      () => Promise.resolve(isOwn));
+    const failure = await operation.endAsync(output, Number.MAX_SAFE_INTEGER, signal).then(() => null, (error: unknown) => error);
     return [failure instanceof OperationLeftException ? failure.message : failure, runner.started];
   };
 

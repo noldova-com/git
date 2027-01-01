@@ -675,7 +675,10 @@ describe("GitRepositoryComponent", () => {
     it("switches to a pull request's source branch from its menu, on the status the panel read, and offers no switch to the current branch's own", async () => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
-      new GitHeldRequests(context, [], { ...answers, "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.switchBranch": null });
+      new GitHeldRequests(context, [], {
+        ...answers, "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.switchBranch": null,
+        "git.branches": GitFixtures.branches("main", ["main"], ["origin/main", "origin/feature/graph"]).toJson()
+      });
       onTestFinished(GitPullRequests.provide(context, {
         claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
         listFor: () => signal(GitPullRequestList.ready([
@@ -697,7 +700,7 @@ describe("GitRepositoryComponent", () => {
       await choose(rows[0] ?? element, "Switch to branch");
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
-      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint, fromRemote: true }]]);
+      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/feature/graph" }]]);
     });
 
     it.each([[true, "action"], [false, "action"], [true, "double-click"], [false, "double-click"]])(
@@ -720,7 +723,7 @@ describe("GitRepositoryComponent", () => {
         await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
         expect([named, requested(context, "git.switchBranch")])
-          .toEqual([["Switch to branch team/colleague", false], [{ folder: GitFixtures.folder, name: "team/colleague", basedOn: GitFixtures.status().fingerprint, fromRemote: true }]]);
+          .toEqual([["Switch to branch team/colleague", false], [{ folder: GitFixtures.folder, name: "team/colleague", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/team/colleague" }]]);
       });
 
     it("offers Switch to branch in a remote branch's menu, and neither in the menu nor at the row's end for the current branch's own", async () => {
@@ -736,7 +739,7 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
       expect([forCurrent, actionForCurrent, requested(context, "git.switchBranch")])
-        .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint, fromRemote: true }]]);
+        .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/next" }]]);
     });
 
     it("keeps the current branch and posts why as an error notification when Git refuses a remote branch's switch", async () => {

@@ -145,11 +145,13 @@ describe("WholeFileWriter", () => {
     }
   });
 
-  test.skipIf(process.platform === "win32")("refuses a write in place of a file whose mode changed since it was last looked at", async () => {
+  test("refuses a write in place of a file whose mode changed since it was last looked at", async () => {
     const writer = new WholeFileWriter(new FakeCopier(new MissingProgram(), false));
 
-    await assert.rejects(writer.writeAsync(folders, handle, target, await handle.stat({ bigint: true }), Buffer.from("old\n"), Buffer.from("changed\n"), () => chmod(target, 0o700)),
+    await assert.rejects(writer.writeAsync(folders, handle, target, await handle.stat({ bigint: true }), Buffer.from("old\n"), Buffer.from("changed\n"), () => chmod(target, 0o400)),
       t => t instanceof FileChangedException);
+    // A read-only file can't be removed on Windows.
+    await chmod(target, 0o600);
 
     assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
   });

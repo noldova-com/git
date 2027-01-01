@@ -82,8 +82,10 @@ export class ResetWriter implements IGitWrite {
       return this.id;
     const gitArguments = new GitArguments([...Resources.parentArguments, Resources.formatParentRevision(String(status.head))]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ResetWriter.READ_LIMITS, signal));
-    if (result.exit.code !== 0)
+    if (result.exit.code === Resources.refMissingExitCode)
       throw new UndoCommitRootException();
+    if (result.exit.code !== 0)
+      throw new GitFailedException(Resources.revParseCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
   }
 

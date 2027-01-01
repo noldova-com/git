@@ -16,7 +16,7 @@ import { GitBranchTrack } from "./git-branch-track.ts";
 
 export class GitBranches {
   private static readonly FIELDS: readonly string[] = [Resources.currentField, Resources.branchesField, Resources.remotesField, Resources.remoteBranchesField, Resources.tracksField,
-    Resources.tipsField];
+    Resources.tipsField, Resources.remoteIdsField];
 
   public readonly current: string | null;
   public readonly branches: readonly string[];
@@ -24,9 +24,10 @@ export class GitBranches {
   public readonly remoteBranches: readonly string[];
   public readonly tracks: readonly GitBranchTrack[];
   public readonly tips: readonly GitBranchTip[];
+  public readonly remoteIds: readonly string[];
 
   public constructor(current: string | null, branches: readonly string[], remotes: readonly string[], remoteBranches: readonly string[],
-    tracks: readonly GitBranchTrack[] = [], tips: readonly GitBranchTip[] = [], reader?: JsonReader) {
+    tracks: readonly GitBranchTrack[] = [], tips: readonly GitBranchTip[] = [], reader?: JsonReader, remoteIds: readonly string[] = []) {
     if (!Object.isNull(current))
       FieldCheck.requireText(current, Resources.currentField, reader);
     for (const [names, field] of [[branches, Resources.branchesField], [remotes, Resources.remotesField]] as const)
@@ -40,6 +41,9 @@ export class GitBranches {
       if (!branches.includes(tip.branch) || tips.findIndex(t => t.branch === tip.branch) !== index)
         FieldCheck.fail(Resources.tipsField, Resources.tippedBranchExpected, reader, index);
     });
+    if (remoteIds.length > 0 && remoteIds.length !== remoteBranches.length)
+      FieldCheck.fail(Resources.remoteIdsField, Resources.remoteIdsExpected, reader);
+    remoteIds.forEach((id, index) => FieldCheck.requireObjectId(id, Resources.remoteIdsField, reader, index));
 
     this.current = current;
     this.branches = branches;
@@ -47,6 +51,7 @@ export class GitBranches {
     this.remoteBranches = remoteBranches;
     this.tracks = tracks;
     this.tips = tips;
+    this.remoteIds = remoteIds;
   }
 
   public static fromJson(value: unknown, path?: string): GitBranches {
@@ -59,7 +64,8 @@ export class GitBranches {
       reader.readStringArray(Resources.remoteBranchesField),
       FieldCheck.readModels(reader, Resources.tracksField, GitBranchTrack.fromReader),
       FieldCheck.readModels(reader, Resources.tipsField, GitBranchTip.fromReader),
-      reader);
+      reader,
+      reader.hasField(Resources.remoteIdsField) ? reader.readStringArray(Resources.remoteIdsField) : []);
   }
 
   public toJson(): JsonObject {
@@ -69,7 +75,8 @@ export class GitBranches {
       [Resources.remotesField]: [...this.remotes],
       [Resources.remoteBranchesField]: [...this.remoteBranches],
       [Resources.tracksField]: this.tracks.map(t => t.toJson()),
-      [Resources.tipsField]: this.tips.map(t => t.toJson())
+      [Resources.tipsField]: this.tips.map(t => t.toJson()),
+      ...this.remoteIds.length === 0 ? {} : { [Resources.remoteIdsField]: [...this.remoteIds] }
     };
   }
 }

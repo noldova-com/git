@@ -546,13 +546,13 @@ export class GitViewStateService {
       true, undefined, target);
   }
 
-  public async switchBranchAsync(name: string): Promise<void> {
+  public async switchBranchAsync(name: string, remoteBranch: string | null = null): Promise<void> {
     const folder: string | null = this.folder();
     if (Object.isNull(folder))
       return;
     const listed: GitBranches | null = this.branches();
     await GitPendingSwitch.runAsync(folder, name, async () => {
-      await this.writeAsync(Resources.switchBranchTitle, (at, basedOn) => this.client.switchListedBranchAsync(at, name, basedOn, listed));
+      await this.writeAsync(Resources.switchBranchTitle, (at, basedOn) => this.client.switchListedBranchAsync(at, name, basedOn, listed, remoteBranch));
     });
   }
 

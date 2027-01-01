@@ -90,7 +90,8 @@ describe("BranchesReader", () => {
       remoteBranches: ["origin/main", "upstream/feature/login"],
       tracks: [{ branch: "Zeta", ahead: 0, behind: 1 }, { branch: "main", ahead: 1, behind: 0 }],
       tips: [{ branch: "Zeta", id: zeta, committedAt: await timeOf("Zeta") }, { branch: "feature/login", id: login, committedAt: await timeOf("feature/login") },
-        { branch: "main", id: main, committedAt: await timeOf("main") }]
+        { branch: "main", id: main, committedAt: await timeOf("main") }],
+      remoteIds: [zeta, main]
     });
   });
 

@@ -17,6 +17,7 @@ import { CapturedChange } from "./enums/captured-change.ts";
 import { TreeWatch } from "./enums/tree-watch.ts";
 import { GitVersion } from "./models/git-version.ts";
 import { OperationHead } from "./models/operation-head.ts";
+import { OperationStart } from "./models/operation-start.ts";
 
 export class Resources {
   public static readonly indexLocked: string = "Another process holds the repository's index.lock. Let it finish, then try again.";
@@ -290,7 +291,7 @@ export class Resources {
   public static readonly remotesArguments: readonly string[] = ["remote"];
   public static readonly allAddressesArguments: readonly string[] = ["remote", "--verbose"];
   public static readonly defaultRemoteArguments: readonly string[] = ["config", "--get", "checkout.defaultRemote"];
-  public static readonly remoteHeadsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00", "refs/remotes"];
+  public static readonly remoteHeadsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(objectname)%00", "refs/remotes"];
   public static readonly remoteTracksArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"];
   public static readonly remoteTrackPattern: RegExp = /^refs\/remotes\/([^\t]+)(?:\t(\d+) (\d+))?$/v;
   public static readonly headCommitCheckArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
@@ -431,6 +432,7 @@ export class Resources {
   public static readonly tagsRef: string = "refs/tags";
   public static readonly nameField: string = "name";
   public static readonly idField: string = "id";
+  public static readonly objectField: string = "object";
   public static formatRefCount(count: number): string {
     return `--count=${count}`;
   }
@@ -481,6 +483,7 @@ export class Resources {
   public static readonly lockedAttribute: string = "locked";
   public static readonly prunableAttribute: string = "prunable";
   public static readonly switchCommand: string = "switch";
+  public static readonly createOption: string = "--create";
   public static readonly overwrittenPathsPart: string = "the paths in the way";
   public static readonly overwrittenByCheckoutPattern: RegExp = /would be overwritten by checkout:\n((?:\t[^\n]*\n)+)/v;
   public static readonly checkedOutPattern: RegExp = /is already (?:used by worktree|checked out) at/v;
@@ -582,7 +585,7 @@ export class Resources {
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   // Git takes each path here as that one path, and refuses a file where the index keeps a folder, or the other way round, so no other path of the index changes.
   public static readonly stageArguments: readonly string[] = [Resources.updateIndexCommand, "--add", "--remove", "--verbose", "-z", "--stdin"];
-  public static readonly stageDeletedArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "--verbose", "-z", "--stdin"];
+  public static readonly stageBeyondLinkArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "--verbose", "-z", "--stdin"];
   // Paths one git run stages: a stage of more runs in batches, each counted for progress as it ends.
   public static readonly stageBatchPaths: number = 2_500;
   public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
@@ -685,8 +688,10 @@ export class Resources {
   public static formatStashBaseArguments(id: string): readonly string[] {
     return ["rev-parse", "--verify", "--quiet", `${id}^1`];
   }
-  public static formatStashUntrackedParentArguments(id: string): readonly string[] {
-    return ["rev-parse", "--verify", "--quiet", `${id}^3`];
+  public static readonly untrackedStashParents: number = 3;
+  public static readonly stashParentCounts: readonly number[] = [2, Resources.untrackedStashParents];
+  public static formatStashParentsArguments(id: string): readonly string[] {
+    return ["rev-list", "--parents", "--max-count=1", id];
   }
   public static formatStashUntrackedArguments(id: string): readonly string[] {
     return ["ls-tree", "-r", "--name-only", "-z", `${id}^3`];
@@ -743,7 +748,8 @@ export class Resources {
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
   public static readonly rebaseFolder: string = "rebase-merge";
   public static readonly rebaseFolders: readonly string[] = [Resources.rebaseFolder, "rebase-apply"];
-  public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, "sequencer"];
+  public static readonly sequencerFolder: string = "sequencer";
+  public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, Resources.sequencerFolder];
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
   public static readonly rebaseStartFile: string = "orig-head";
@@ -787,6 +793,11 @@ export class Resources {
   public static readonly pickCommitArguments: readonly string[] = ["log", "-1", "--no-color", "--no-show-signature", "--format=%P%x00%s"];
   public static readonly pickConflictPattern: RegExp = /^CONFLICT \(|^error: could not (?:apply|revert) /mu;
   public static readonly pickEmptyPattern: RegExp = /is now empty|nothing to commit|nothing added to commit/u;
+  // What git writes once it has begun each operation, and the file the operation begins with.
+  public static readonly mergeStart: OperationStart = new OperationStart(/^Not committing merge/mu, "MERGE_HEAD");
+  public static readonly cherryPickStart: OperationStart = new OperationStart(Resources.pickEmptyPattern, "CHERRY_PICK_HEAD");
+  public static readonly revertStart: OperationStart = new OperationStart(Resources.pickEmptyPattern, "REVERT_HEAD");
+  public static readonly rebaseStart: OperationStart = new OperationStart(/Rebasing \(\d+\/\d+\)/v, `${Resources.rebaseFolder}/${Resources.headNameFile}`);
   public static readonly shortIdLength: number = 7;
   public static readonly commitSubjectLabel: string = "Commit";
   public static readonly commitMessageBytes: number = 1024 * 1024;

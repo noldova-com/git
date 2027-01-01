@@ -14,29 +14,34 @@ import { GitSeenRepository } from "./git-seen-repository.ts";
 
 export class GitBranchParams {
   private static readonly FIELDS: readonly string[] = [Resources.folderField, Resources.nameField, Resources.basedOnField, Resources.commitField, Resources.seenField,
-    Resources.fromRemoteField];
+    Resources.remoteBranchField];
 
   public readonly folder: string;
   public readonly name: string;
   public readonly basedOn: string;
   public readonly commit: string | null;
   public readonly seen: GitSeenRepository | null;
-  public readonly fromRemote: boolean;
+  public readonly remoteBranch: string | null;
 
   public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit: string | null = null,
-    seen: GitSeenRepository | null = null, fromRemote: boolean = false) {
+    seen: GitSeenRepository | null = null, remoteBranch: string | null = null) {
     FieldCheck.requireFolder(folder, Resources.folderField, reader);
     FieldCheck.requireBranchName(name, Resources.nameField, reader);
     FieldCheck.requireText(basedOn, Resources.basedOnField, reader);
     if (!Object.isNull(commit))
       FieldCheck.requireObjectId(commit, Resources.commitField, reader);
+    if (!Object.isNull(remoteBranch)) {
+      FieldCheck.requireBranchName(remoteBranch, Resources.remoteBranchField, reader);
+      if (!remoteBranch.endsWith(`/${name}`))
+        FieldCheck.fail(Resources.remoteBranchField, Resources.remoteBranchExpected, reader);
+    }
 
     this.folder = folder;
     this.name = name;
     this.basedOn = basedOn;
     this.commit = commit;
     this.seen = seen;
-    this.fromRemote = fromRemote;
+    this.remoteBranch = remoteBranch;
   }
 
   public static isBranchName(name: string): boolean {
@@ -53,7 +58,7 @@ export class GitBranchParams {
       reader,
       reader.readOptionalString(Resources.commitField) ?? null,
       FieldCheck.readOptionalModel(reader, Resources.seenField, GitSeenRepository.fromReader),
-      reader.hasField(Resources.fromRemoteField) ? reader.readBoolean(Resources.fromRemoteField) : false);
+      reader.readOptionalString(Resources.remoteBranchField) ?? null);
   }
 
   public toJson(): JsonObject {
@@ -63,7 +68,7 @@ export class GitBranchParams {
       [Resources.basedOnField]: this.basedOn,
       ...Object.isNull(this.commit) ? {} : { [Resources.commitField]: this.commit },
       ...Object.isNull(this.seen) ? {} : { [Resources.seenField]: this.seen.toJson() },
-      ...this.fromRemote ? { [Resources.fromRemoteField]: true } : {}
+      ...Object.isNull(this.remoteBranch) ? {} : { [Resources.remoteBranchField]: this.remoteBranch }
     };
   }
 }

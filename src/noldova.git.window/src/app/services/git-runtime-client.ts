@@ -79,6 +79,7 @@ import {
   GitStatusEntriesParams,
   GitStatusParams,
   GitTagAtParams,
+  type GitTag,
   GitTagParams,
   GitUndoCancelParams,
   GitUndoParams,
@@ -320,11 +321,12 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit).toJson());
   }
 
-  // Switches to a branch of the list the person saw, held to its commit there, or for a remote's branch to there being no local one of the name.
-  public async switchListedBranchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null): Promise<void> {
-    const commit: string | null = GitRuntimeClient.tipOf(listed, name);
-    const fromRemote: boolean = !Object.isNull(listed) && !listed.branches.includes(name);
-    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit, null, fromRemote).toJson());
+  // Switches to a branch of the list the person saw, held to its commit there: the local one of the name, or else the remote's they chose, such as `origin/topic`.
+  public async switchListedBranchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null = null): Promise<void> {
+    const place: number = Object.isNull(listed) || Object.isNull(remoteBranch) || remoteBranch === name || listed.branches.includes(name) ? -1 : listed.remoteBranches.indexOf(remoteBranch);
+    const commit: string | null = place < 0 ? GitRuntimeClient.tipOf(listed, name) : listed?.remoteIds[place] ?? null;
+    await this.context.requestAsync(GitNames.switchBranchMethod,
+      new GitBranchParams(folder, name, basedOn, undefined, commit, null, place < 0 ? null : remoteBranch).toJson());
   }
 
   public static tipOf(listed: GitBranches | null, name: string): string | null {
@@ -381,8 +383,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.createTagMethod, new GitTagAtParams(folder, name, id, basedOn).toJson());
   }
 
-  public async deleteTagAsync(folder: string, name: string, basedOn: string, commit: string): Promise<void> {
-    await this.context.requestAsync(GitNames.deleteTagMethod, new GitTagParams(folder, name, basedOn, undefined, commit).toJson());
+  public async deleteTagAsync(folder: string, tag: GitTag, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.deleteTagMethod, new GitTagParams(folder, tag.name, basedOn, undefined, tag.id, tag.object).toJson());
   }
 
   public async applyStashAsync(folder: string, id: string, basedOn: string): Promise<void> {

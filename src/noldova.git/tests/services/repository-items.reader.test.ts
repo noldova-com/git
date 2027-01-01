@@ -75,7 +75,7 @@ describe("RepositoryItemsReader", () => {
 
     const items = await reader.readAsync(repository.folder);
 
-    assert.deepEqual(items.tags.map(t => [t.name, t.id]).toSorted(), [["v1", first], ["v2", second]]);
+    assert.deepEqual(items.tags.map(t => [t.name, t.id, t.object]).toSorted(), [["v1", first, first], ["v2", second, (await repository.runGitAsync(["rev-parse", "refs/tags/v2"])).trim()]]);
     assert.deepEqual(items.stashes.map(t => [t.index, t.message.endsWith("newer") || t.message.endsWith("older") ? t.message.slice(-5) : t.message, t.id]),
       [[0, "newer", stashes[0]], [1, "older", stashes[1]]]);
     assert.deepEqual([items.submodules.map(t => [t.path, t.id]), items.truncated], [[["vendor/lib", first]], false]);
@@ -93,6 +93,13 @@ describe("RepositoryItemsReader", () => {
     } finally {
       Object.defineProperty(Resources, "repositoryItemsLimit", { value: before, configurable: true, writable: true });
     }
+  });
+
+  test("fails when git can't tell whether there is a stash, rather than answering none", async () => {
+    const runner = new ScriptedRunnerFixture(supervisor.context);
+    [runner.failing, runner.failingCode] = ["refs/stash", 128];
+
+    await assert.rejects(new RepositoryItemsReader(runner).readAsync(repository.folder), t => t instanceof GitFailedException);
   });
 
   test("leaves out an entry the protocol refuses and says the list was cut, and counts a submodule list git cut", async () => {

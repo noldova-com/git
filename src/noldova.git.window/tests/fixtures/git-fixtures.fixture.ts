@@ -86,8 +86,13 @@ export class GitFixtures {
     return GitSeenRepository.of(GitFixtures.status()).toJson();
   }
 
+  public static remoteIdOf(index: number): string {
+    return index.toString(16).padStart(40, "0");
+  }
+
   public static branches(current: string | null, branches: readonly string[], remoteBranches: readonly string[] = [], tracks: readonly GitBranchTrack[] = []): GitBranches {
-    return new GitBranches(current, branches, remoteBranches.map(t => t.slice(0, t.indexOf("/"))).filter((t, i, all) => all.indexOf(t) === i), remoteBranches, tracks);
+    return new GitBranches(current, branches, remoteBranches.map(t => t.slice(0, t.indexOf("/"))).filter((t, i, all) => all.indexOf(t) === i), remoteBranches, tracks, [], undefined,
+      remoteBranches.map((_, index) => GitFixtures.remoteIdOf(index)));
   }
 
   public static diff(path: string, ...lines: readonly FixtureLine[]): GitDiff {

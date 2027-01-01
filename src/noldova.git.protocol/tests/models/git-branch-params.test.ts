@@ -57,14 +57,15 @@ describe("GitBranchParams", () => {
     assert.throws(() => GitBranchParams.fromJson({ folder: "/repo", name: "main", basedOn: "f1", commit: "abc" }), { name: "ProtocolFieldException", field: "$.commit" });
   });
 
-  it("says that the branch is a remote's only when it is, and refuses an answer that isn't yes or no", () => {
+  it("carries the remote's branch that was chosen only when there is one, and refuses one of another name or that git refuses", () => {
     const json = { folder: "/repo", name: "main", basedOn: "f1" };
-    const params = new GitBranchParams("/repo", "main", "f1", undefined, null, null, true);
+    const params = new GitBranchParams("/repo", "main", "f1", undefined, null, null, "origin/main");
 
-    assert.deepEqual([params.fromRemote, new GitBranchParams("/repo", "main", "f1").fromRemote], [true, false]);
-    assert.deepEqual(params.toJson(), { ...json, fromRemote: true });
+    assert.deepEqual([params.remoteBranch, new GitBranchParams("/repo", "main", "f1").remoteBranch], ["origin/main", null]);
+    assert.deepEqual(params.toJson(), { ...json, remoteBranch: "origin/main" });
     assert.deepEqual(GitBranchParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
-    assert.throws(() => GitBranchParams.fromJson({ ...json, fromRemote: "yes" }), { name: "JsonException", path: "$.fromRemote" });
+    for (const remoteBranch of ["main", "origin/other", "origin/the-main", "-origin/main"])
+      assert.throws(() => GitBranchParams.fromJson({ ...json, remoteBranch }), { name: "ProtocolFieldException", field: "$.remoteBranch" });
   });
 
   it("refuses a relative folder, an empty or missing fingerprint and an unknown field, naming its path", () => {

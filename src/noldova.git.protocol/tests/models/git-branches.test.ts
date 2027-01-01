@@ -75,4 +75,15 @@ describe("GitBranches", () => {
       { name: "ProtocolFieldException", field: "$.tips.0.id" });
     assert.throws(() => GitBranches.fromJson({ current: null, branches: [], remotes: [], remoteBranches: [], tracks: [] }), { name: "JsonException", path: "$.tips" });
   });
+
+  it("keeps the commit each remote's branch points at, reads them back, and refuses some of them only and a shortened one", () => {
+    const [main, next] = ["a".repeat(40), "b".repeat(40)];
+    const branches = new GitBranches("main", ["main"], ["origin"], ["origin/main", "origin/next"], [], [], undefined, [main, next]);
+    const json = branches.toJson();
+
+    assert.deepEqual([json["remoteIds"], new GitBranches("main", ["main"], [], []).remoteIds], [[main, next], []]);
+    assert.deepEqual(GitBranches.fromJson(JSON.parse(JSON.stringify(json))), branches);
+    assert.throws(() => GitBranches.fromJson({ ...json, remoteIds: [main] }), { name: "ProtocolFieldException", field: "$.remoteIds" });
+    assert.throws(() => GitBranches.fromJson({ ...json, remoteIds: [main, "abc"] }), { name: "ProtocolFieldException", field: "$.remoteIds.1" });
+  });
 });

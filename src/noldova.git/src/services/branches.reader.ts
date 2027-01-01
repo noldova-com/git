@@ -47,13 +47,16 @@ export class BranchesReader {
       throw BranchesReader.failure(Resources.symbolicRefCommand, current.errors);
     const heads: readonly BranchHead[] = BranchesReader.refsOf(headRefs, Resources.branchRefsPrefix).map(t => BranchHead.parse(t));
     const remoteNames: readonly string[] = BranchesReader.remotesOf(remotes);
+    const remoteBranches = BranchesReader.remoteHeadsOf(remoteHeads).filter(([name]) => BranchesReader.isRemoteBranch(name, remoteNames));
     return new GitBranches(current.exit.code === 0 ? BranchesReader.branchOf(current.output.toString(Resources.utf8Encoding).trim()) : null,
       heads.map(t => t.name),
       remoteNames,
-      BranchesReader.refsOf(remoteHeads, Resources.remoteRefsPrefix).filter(t => BranchesReader.isRemoteBranch(t, remoteNames)),
+      remoteBranches.map(([name]) => name),
       heads.map(t => new GitBranchTrack(t.name, BranchesReader.countOf(t.track, Resources.aheadPattern), BranchesReader.countOf(t.track, Resources.behindPattern)))
         .filter(t => t.ahead > 0 || t.behind > 0),
-      heads.map(t => new GitBranchTip(t.name, t.id, LogReader.dateOf(t.committedAt, t.seconds))));
+      heads.map(t => new GitBranchTip(t.name, t.id, LogReader.dateOf(t.committedAt, t.seconds))),
+      undefined,
+      remoteBranches.map(([, id]) => id));
   }
 
   public async readMergedAsync(top: string, signal?: AbortSignal): Promise<GitMergedBranches> {
@@ -61,7 +64,7 @@ export class BranchesReader {
       this.runAsync(BranchesReader.REMOTES, top, Resources.remoteCommand, signal),
       this.runAsync(BranchesReader.REMOTE_HEADS, top, Resources.forEachRefCommand, signal)
     ]);
-    const heads: ReadonlySet<string> = new Set(BranchesReader.refsOf(remoteHeads, Resources.remoteRefsPrefix));
+    const heads: ReadonlySet<string> = new Set(BranchesReader.remoteHeadsOf(remoteHeads).map(([name]) => name));
     const remote: string | undefined = remotes.split(Resources.linePattern)
       .find(t => GitBranchParams.isBranchName(t) && heads.has(`${t}${Resources.remoteHeadSuffix}`));
     if (Object.isUndefined(remote))
@@ -119,6 +122,14 @@ export class BranchesReader {
   private static refsOf(output: string, prefix: string): string[] {
     return output.split(Resources.recordSeparator).map(t => t.trim()).filter(t => t.startsWith(prefix)).map(t => t.slice(prefix.length))
       .filter(t => t.length > 0);
+  }
+
+  // Each remote's branch with its commit.
+  private static remoteHeadsOf(output: string): readonly (readonly [string, string])[] {
+    return BranchesReader.refsOf(output, Resources.remoteRefsPrefix).map(t => {
+      const [name = "", id = ""] = t.split(Resources.trackSeparator);
+      return [name, id] as const;
+    });
   }
 
   private static remoteTrackOf(record: string): readonly GitBranchTrack[] {

@@ -442,10 +442,11 @@ describe("RuntimePart", () => {
 
   it("registers git.repositoryItems, which answers the repository's tags, stashes and submodules", async () => {
     await repository.runGitAsync(["tag", "v1"]);
+    const head = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
 
     const answer = await callAsync(GitNames.repositoryItemsMethod, { folder: repository.folder });
 
-    assert.deepEqual(answer, { tags: [{ name: "v1", id: (await repository.runGitAsync(["rev-parse", "HEAD"])).trim() }], stashes: [], submodules: [], truncated: false });
+    assert.deepEqual(answer, { tags: [{ name: "v1", id: head, object: head }], stashes: [], submodules: [], truncated: false });
   });
 
   it("registers git.commitDetail, which answers a commit's body and committer", async () => {
