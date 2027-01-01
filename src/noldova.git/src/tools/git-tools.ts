@@ -27,6 +27,7 @@ import { PushWriter } from "../services/push.writer.ts";
 import type { RepositoryReader } from "../services/repository.reader.ts";
 import type { SessionBranches } from "../services/session-branches.ts";
 import { StageWriter } from "../services/stage.writer.ts";
+import { StatusFingerprint } from "../services/status-fingerprint.ts";
 import type { StatusReader } from "../services/status.reader.ts";
 import { UnstageWriter } from "../services/unstage.writer.ts";
 import type { WriteRunner } from "../services/write.runner.ts";
@@ -88,7 +89,8 @@ export class GitTools {
       GitTools.read(parts, GitNames.branchesTool, Resources.branchesToolTitle, Resources.branchesToolDescription, GitTools.NO_ARGUMENTS,
         async (folders, call) => ToolText.ofBranches(await parts.branchesReader.readAsync(folders.top, call.signal))),
       GitTools.write(parts, GitNames.stageTool, Resources.stageToolTitle, Resources.stageToolDescription, ToolRisk.Low, GitTools.pathsSchema(),
-        (top, basedOn, call) => new StageWriter(runner, hooks, filters, new GitPathsParams(top, GitTools.pathsOf(call), basedOn).paths)),
+        (top, basedOn, call) => new StageWriter(runner, hooks, filters, new GitPathsParams(top, GitTools.pathsOf(call), basedOn).paths, false, null, undefined, null,
+          StatusFingerprint.changedIn(basedOn))),
       GitTools.write(parts, GitNames.unstageTool, Resources.unstageToolTitle, Resources.unstageToolDescription, ToolRisk.Low, GitTools.pathsSchema(),
         (top, basedOn, call) => new UnstageWriter(runner, hooks, new GitPathsParams(top, GitTools.pathsOf(call), basedOn).paths)),
       GitTools.write(parts, GitNames.createBranchTool, Resources.createBranchToolTitle, Resources.createBranchToolDescription, ToolRisk.Low, GitTools.NAME,

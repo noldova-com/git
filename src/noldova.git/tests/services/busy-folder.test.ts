@@ -28,6 +28,7 @@ import type { ProgramRunner } from "../../src/services/program-runner.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StageWriter } from "../../src/services/stage.writer.ts";
+import { StatusFingerprint } from "../../src/services/status-fingerprint.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { UndoWriter } from "../../src/services/undo.writer.ts";
 import { UnstageWriter } from "../../src/services/unstage.writer.ts";
@@ -53,7 +54,8 @@ describe("A write while other files keep changing", () => {
   const cleanUps: CleanUps = new CleanUps();
 
   const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
-  const stage = (...paths: string[]): IGitWrite => new StageWriter(runner, hooks, new FilterOptionsReader(runner), paths);
+  const stage = (shown: GitStatus, ...paths: string[]): IGitWrite =>
+    new StageWriter(runner, hooks, new FilterOptionsReader(runner), paths, paths.length === 0, null, undefined, null, StatusFingerprint.changedIn(shown.fingerprint));
   const unstage = (...paths: string[]): IGitWrite => new UnstageWriter(runner, hooks, paths);
   const commit = (message: string): IGitWrite => new CommitWriter(runner, hooks, message);
   const runAsync = async (shown: GitStatus, write: IGitWrite): Promise<void> => await writes.runAsync(folders, shown.fingerprint, write, null);
@@ -121,7 +123,8 @@ describe("A write while other files keep changing", () => {
       new UndoWriter(runner, AppDatabases.none, new RefSnapshotReader(runner, desktop.context), journal, new CheckpointStore(() => null), journal.read(folders.commonGitFolder).entries.at(-1)?.id ?? ""));
 
     const saves = await whileSavingAsync(async () => {
-      await runAsync(await statuses.readAsync(folders), stage("a.txt", "b.txt"));
+      const shown = await statuses.readAsync(folders);
+      await runAsync(shown, stage(shown, "a.txt", "b.txt"));
       seen.push(await stagedAsync());
       await runAsync(await statuses.readAsync(folders), unstage("b.txt"));
       seen.push(await stagedAsync());
@@ -134,7 +137,7 @@ describe("A write while other files keep changing", () => {
     assert.deepEqual([await gitAsync("rev-parse", "HEAD"), await stagedAsync()], [start, "a.txt"]);
   });
 
-  test.each([["a stage", () => stage("a.txt")], ["an unstage", () => unstage("b.txt")], ["a commit", () => commit("Later")]] as const)(
+  test.each([["a stage", (t: GitStatus) => stage(t, "a.txt")], ["an unstage", (_: GitStatus) => unstage("b.txt")], ["a commit", (_: GitStatus) => commit("Later")]] as const)(
     "takes another file's save, and newer content of its own, for no reason to refuse %s", async (_, write) => {
       await gitAsync("add", "b.txt");
       const shown = await statuses.readAsync(folders);
@@ -142,25 +145,25 @@ describe("A write while other files keep changing", () => {
       await repository.writeAsync("new.txt", "new\n");
       await repository.writeAsync("a.txt", "newer\n");
 
-      await runAsync(shown, write());
+      await runAsync(shown, write(shown));
 
       assert.equal(journal.read(folders.commonGitFolder).entries.length, 1);
     });
 
-  test.each([["a stage", () => stage("a.txt"), true], ["an unstage", () => unstage("b.txt"), true], ["a commit", () => commit("Later"), false]] as const)(
+  test.each([["a stage", (t: GitStatus) => stage(t, "a.txt"), true], ["an unstage", (_: GitStatus) => unstage("b.txt"), true], ["a commit", (_: GitStatus) => commit("Later"), false]] as const)(
     "goes on with %s when another file is staged meanwhile, unless it takes that in", async (_, write, goesOn) => {
       await gitAsync("add", "b.txt");
       const shown = await statuses.readAsync(folders);
       await repository.writeAsync("busy.txt", "staged\n");
       await gitAsync("add", "busy.txt");
 
-      const running = runAsync(shown, write());
+      const running = runAsync(shown, write(shown));
 
       await (goesOn ? running : assert.rejects(running, StatusMovedException));
       assert.match(await stagedAsync(), /busy\.txt/v);
     });
 
-  test.each([[GitNames.stageMethod, () => stage("a.txt")], [GitNames.unstageMethod, () => unstage("b.txt")], [GitNames.commitMethod, () => commit("Later")]] as const)(
+  test.each([[GitNames.stageMethod, (t: GitStatus) => stage(t, "a.txt")], [GitNames.unstageMethod, (_: GitStatus) => unstage("b.txt")], [GitNames.commitMethod, (_: GitStatus) => commit("Later")]] as const)(
     "refuses %s once what it replaces or takes in, the branch or the commit moved", async (_, write) => {
       await gitAsync("add", "a.txt", "b.txt");
       await repository.writeAsync("a.txt", "second\n");
@@ -182,9 +185,37 @@ describe("A write while other files keep changing", () => {
         await moveAsync();
         const before = await gitAsync("ls-files", "--stage");
 
-        await assert.rejects(runAsync(shown, write()), StatusMovedException);
+        await assert.rejects(runAsync(shown, write(shown)), StatusMovedException);
 
         assert.equal(await gitAsync("ls-files", "--stage"), before);
       }
     });
+
+  test.each([["all the files", []], ["a folder", ["src"]]] as const)("stages %s as the list showed them, each as it is by then, and leaves out the ones that came later", async (_, paths) => {
+    for (const [file, text] of [["src/one.txt", "one\n"], ["src/two.txt", "two\n"], ["src/gone.txt", "gone\n"]] as const)
+      await repository.writeAsync(file, text);
+    const shown = await statuses.readAsync(folders);
+    await repository.writeAsync("src/one.txt", "newer\n");
+    await repository.writeAsync("src/late.txt", "late\n");
+    await repository.writeAsync("busy.txt", "late\n");
+    await unlink(path.join(repository.folder, "src", "gone.txt"));
+    await gitAsync("add", "src/two.txt");
+
+    await runAsync(shown, stage(shown, ...paths));
+
+    assert.equal(await stagedAsync(), [...paths.length === 0 ? ["a.txt", "b.txt"] : [], "src/one.txt", "src/two.txt"].join("\n"));
+    assert.equal(await gitAsync("show", ":src/one.txt"), "newer");
+  });
+
+  test("refuses to stage all once the list that was shown is forgotten and another file changed, and not while nothing did", async () => {
+    const shown = await statuses.readAsync(folders);
+    const stageForgotten = (): IGitWrite => new StageWriter(runner, hooks, new FilterOptionsReader(runner), [], true);
+    await repository.writeAsync("busy.txt", "late\n");
+
+    await assert.rejects(runAsync(shown, stageForgotten()), StatusMovedException);
+    assert.equal(await stagedAsync(), "");
+
+    await runAsync(await statuses.readAsync(folders), stageForgotten());
+    assert.equal(await stagedAsync(), "a.txt\nb.txt\nbusy.txt");
+  });
 });

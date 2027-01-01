@@ -27,6 +27,7 @@ import { FilePresence } from "./file-presence.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { IndexVersionsReader } from "./index-versions.reader.ts";
+import type { KeptFiles } from "./kept-files.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { ShownFileCheck } from "./shown-file.check.ts";
@@ -51,6 +52,7 @@ export class StageWriter implements IGitWrite {
   private readonly onProgress: ((done: number, total: number) => void) | null;
   private readonly isCancelled: () => boolean;
   private readonly shown: ShownFileCheck | null;
+  private readonly listed: KeptFiles | null;
 
   public constructor(
     runner: ProgramRunner,
@@ -60,7 +62,8 @@ export class StageWriter implements IGitWrite {
     all: boolean = false,
     onProgress: ((done: number, total: number) => void) | null = null,
     isCancelled: () => boolean = () => false,
-    shown: ShownFileCheck | null = null) {
+    shown: ShownFileCheck | null = null,
+    listed: KeptFiles | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
@@ -69,6 +72,7 @@ export class StageWriter implements IGitWrite {
     this.onProgress = onProgress;
     this.isCancelled = isCancelled;
     this.shown = shown;
+    this.listed = listed;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to stage, or a part of the changes where a file and a folder replaced each other, before
@@ -79,6 +83,9 @@ export class StageWriter implements IGitWrite {
 
   // Each file's content may be newer than what was shown, as with `git add`; only the staged version it replaces has to be the one that was shown.
   public takesStaged(status: GitStatus): readonly string[] {
+    // Without the list that was shown, a file that came after it can't be told from the others.
+    if (Object.isNull(this.listed))
+      throw new StatusMovedException();
     return this.pathsOf(status).map(t => GitPath.keyOf(t.text, t.bytes));
   }
 
@@ -198,6 +205,6 @@ export class StageWriter implements IGitWrite {
   }
 
   private pathsOf(status: GitStatus): readonly GitPath[] {
-    return StatusPaths.toStage(status, this.paths, this.all);
+    return StatusPaths.toStage(status, this.paths, this.all, this.listed);
   }
 }

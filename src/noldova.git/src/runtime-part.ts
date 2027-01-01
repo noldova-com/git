@@ -125,6 +125,7 @@ import { RemoteReader } from "./services/remote.reader.ts";
 import { RepositoryStatuses } from "./services/repository-statuses.ts";
 import { SessionBranches } from "./services/session-branches.ts";
 import { StageWriter } from "./services/stage.writer.ts";
+import { StatusFingerprint } from "./services/status-fingerprint.ts";
 import { StatusReader } from "./services/status.reader.ts";
 import { UnstageWriter } from "./services/unstage.writer.ts";
 import { WatchTable } from "./services/watch-table.ts";
@@ -442,7 +443,8 @@ export class RuntimePart implements IRuntimePart {
         await stageCancels.runAsync(cancel, async () => {
           const folders = await repositories.readBoundAsync(params);
           await writes.runAsync(folders, params.basedOn,
-            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
+            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false),
+              StatusFingerprint.changedIn(params.basedOn)), null, request.signal, undefined,
             await boundToAsync(params, folders));
         });
         return null;

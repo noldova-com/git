@@ -14,6 +14,7 @@ import { FolderTakenException } from "../exceptions/folder-taken.exception.ts";
 import { NameSharedException } from "../exceptions/name-shared.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { Resources } from "../resources.ts";
+import type { KeptFiles } from "../services/kept-files.ts";
 import { GitPath } from "./git-path.ts";
 
 export class StatusPaths {
@@ -44,9 +45,10 @@ export class StatusPaths {
   }
 
   // The changed files of the worktree the paths name, each rename with the file it came from, refused when a file or a folder among them needs the place of one that
-  // stays in the index.
-  public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean): readonly GitPath[] {
-    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), StatusPaths.isChanged, StatusPaths.originalsIn(status, t => t.worktree));
+  // stays in the index. All of them, or those in a folder, are only the listed ones, when they are given, so a file that came after the list was shown stays out.
+  public static toStage(status: GitStatus, paths: readonly (string | GitPath)[], all: boolean, listed: KeptFiles | null = null): readonly GitPath[] {
+    const isListed = (entry: StatusEntry): boolean => StatusPaths.isChanged(entry) && listed?.has(GitPath.keyOf(entry.path, entry.pathBytes)) !== false;
+    const selected = StatusPaths.resolve(status, paths, all || StatusPaths.nameAll(paths), isListed, StatusPaths.originalsIn(status, t => t.worktree));
 
     return StatusPaths.alone(status, StatusPaths.withOriginals(status, selected, t => t.worktree), StatusPaths.deletedIn(status));
   }
