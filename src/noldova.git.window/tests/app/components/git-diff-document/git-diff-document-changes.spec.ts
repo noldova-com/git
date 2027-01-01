@@ -580,8 +580,14 @@ describe("GitDiffDocumentComponent, staging, unstaging, reverting and discarding
 
   it("names a file that isn't UTF-8 by its bytes, and by its text alone when two files are shown as it", async () => {
     const entryOf = (bytes: string): StatusEntry => new StatusEntry("src/a.ts", bytes, null, undefined, FileState.Unmodified, FileState.Modified, null, null, null, null);
-    const screen: GitDiffScreen = GitDiffScreen.render({ "git.fileTexts": changed.toJson(), "git.stage": null,
-      "git.status": () => GitFixtures.status(screen.requested("git.stage").length === 0 ? [entryOf("c3JjL2H/LnRz")] : [entryOf("c3JjL2H/LnRz"), entryOf("c3JjL2H+LnRz")]).toJson() });
+    const entries: StatusEntry[] = [entryOf("c3JjL2H/LnRz")];
+    const screen: GitDiffScreen = GitDiffScreen.render({
+      "git.fileTexts": changed.toJson(), "git.status": () => GitFixtures.status(entries).toJson(),
+      "git.stage": () => {
+        entries.push(entryOf("c3JjL2H+LnRz"));
+        return null;
+      }
+    });
     await screen.untilEditorAsync();
     await Wait.until(() => !Object.isNull(screen.state.status()));
     screen.find(".stage-file").click();
