@@ -438,7 +438,7 @@ describe("PullWriter", () => {
     const status = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
     await repository.runGitAsync(["remote", "remove", "origin"]);
 
-    await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof GitFailedException && error.output.source === UntrustedSource.Repository);
+    await assert.rejects(write.runAsync(folders, status, undefined, () => Promise.reject(new Error("never looked at here"))), (error: unknown) => error instanceof GitFailedException && error.output.source === UntrustedSource.Repository);
 
     assert.ok(!commands.some(t => t.startsWith("pull")));
   });

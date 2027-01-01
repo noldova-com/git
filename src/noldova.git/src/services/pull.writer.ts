@@ -62,7 +62,7 @@ export class PullWriter implements IGitWrite {
     ], ToolRisk.Medium, PullWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal: AbortSignal | undefined, look: () => Promise<void>): Promise<void> {
     const bound = Object.isNull(status.remote) ? {} : await new RemoteBinding(this.runner).fetchAsync(folders.top, status.remote.name, signal);
     const result = await this.runner.runAsync(ProgramRun.writeGit(PullWriter.PULL, folders.top, folders.gitFolder, folders.commonGitFolder, PullWriter.PULL_LIMITS, signal)
       .withVariables(bound).after(look));
