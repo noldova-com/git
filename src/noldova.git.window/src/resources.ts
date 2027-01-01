@@ -1405,7 +1405,7 @@ export class Resources {
   public static readonly switchMergeTitle: string = "Switch and merge?";
   public static readonly switchMergeLabel: string = "Switch and merge";
   public static readonly dropMovedMessage: string =
-    "Nothing was merged, since another branch or commit is out now than when you dropped the branch. Look at the history and try again.";
+    "Nothing was merged, because the repository changed after you dropped the branch. Look at the history and try again.";
   public static readonly recentActionNames: Readonly<Record<string, string>> = {
     "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard", "git.createBranch": "Create a branch", "git.switchBranch": "Switch branch",
     "git.commit": "Commit", "git.amend": "Amend the last commit", "git.push": "Push", "git.pull": "Pull", "git.cherryPick": "Cherry-pick", "git.revert": "Revert",
@@ -1528,11 +1528,11 @@ export class Resources {
   }
 
   public static formatSwitchMergeMoved(target: string): string {
-    return `Git switched to ${target}, but its last commit or the branch that is out changed meanwhile, so nothing was merged. Look at the history and try again.`;
+    return `Git switched to ${target} but merged nothing, because ${target} changed meanwhile. Look at the history and try again.`;
   }
 
   public static formatSwitchMergeFilesChanged(target: string): string {
-    return `Git switched to ${target}, but files changed meanwhile, so nothing was merged. Commit or stash your changes and try again.`;
+    return `Git switched to ${target} but merged nothing, because files changed meanwhile. Commit or stash your changes and try again.`;
   }
 
   public static formatSwitchMergeChanges(target: string): string {
