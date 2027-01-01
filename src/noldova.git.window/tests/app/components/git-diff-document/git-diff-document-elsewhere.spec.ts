@@ -12,7 +12,6 @@ import "@noldova/context.core";
 import { FailureCode, FileState, GitFileTexts, type JsonValue } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { GitDiffDocumentComponent } from "../../../../src/app/components/git-diff-document/git-diff-document.component.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewStateService } from "../../../../src/app/services/git-view-state.service.ts";
 import { Resources } from "../../../../src/resources.ts";
