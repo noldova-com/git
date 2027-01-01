@@ -423,7 +423,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.pushHooks, ["pre-push", Resources.referenceTransactionHook]);
     assert.deepEqual(Resources.pushUrlArguments, ["remote", "get-url", "--push", "--"]);
     assert.deepEqual(Resources.pushUrlsArguments, ["remote", "get-url", "--push", "--all", "--"]);
-    assert.deepEqual(Resources.remoteUrlArguments, ["remote", "get-url", "--"]);
+    assert.deepEqual(Resources.remoteUrlArguments, ["remote", "get-url", "--all", "--"]);
     assert.deepEqual(Resources.countCommitsArguments, ["rev-list", "--count", "HEAD"]);
     assert.deepEqual(Resources.pushOptions, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"]);
     assert.deepEqual(Resources.setConfigArguments, ["config", "--"]);
