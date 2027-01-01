@@ -15,6 +15,7 @@ import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
 import { StashGoneException } from "../exceptions/stash-gone.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import type { IWriteCheckpoint } from "../interfaces/i-write-checkpoint.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -98,9 +99,23 @@ export class StashEntryWriter implements IGitWrite {
       await this.dropAsync(folders, signal);
   }
 
+  // Git drops a stash by its place in the list, which another worktree's stash shifts, so the place is compared last and read again once it is another one's.
   private async dropAsync(folders: RepositoryFolders, signal?: AbortSignal): Promise<void> {
-    const entry = Resources.formatStashEntry(await this.indexAsync(folders, signal));
-    const dropped = await this.writeAsync(folders, [...Resources.stashDropArguments, entry], signal);
+    let place = await this.indexAsync(folders, signal);
+    let dropped: ProgramResult | null = null;
+    while (Object.isNull(dropped)) {
+      const named = place;
+      try {
+        dropped = await this.writeAsync(folders, [...Resources.stashDropArguments, Resources.formatStashEntry(named)], signal, async () => {
+          place = await this.indexAsync(folders, signal);
+          if (place !== named)
+            throw new StatusMovedException();
+        });
+      } catch (error) {
+        if (!(error instanceof StatusMovedException) || place === named)
+          throw error;
+      }
+    }
     if (dropped.exit.code !== 0)
       throw StashEntryWriter.failureOf(Resources.stashDropArguments, dropped);
     this.dropped = this.undo === UndoMode.None ? null : this.id;
@@ -137,8 +152,10 @@ export class StashEntryWriter implements IGitWrite {
     return await this.runner.runAsync(ProgramRun.readGit(gitArguments, folders.top, limits, signal));
   }
 
-  private async writeAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
-    return await this.runner.runAsync(ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, StashEntryWriter.LIMITS, signal));
+  private async writeAsync(folders: RepositoryFolders, values: readonly string[], signal?: AbortSignal,
+    compare: () => Promise<void> = () => Promise.resolve()): Promise<ProgramResult> {
+    return await this.runner.runAsync(
+      ProgramRun.writeGit(new GitArguments(values), folders.top, folders.gitFolder, folders.commonGitFolder, StashEntryWriter.LIMITS, signal).comparing(compare));
   }
 
   private static failureOf(values: readonly string[], result: ProgramResult): GitFailedException {

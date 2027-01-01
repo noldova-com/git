@@ -20,6 +20,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vite
 import { Access } from "../../src/enums/access.ts";
 import { WriteComparison } from "../../src/enums/write-comparison.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
+import { DiscardChangedException } from "../../src/exceptions/discard-changed.exception.ts";
 import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { RepositoryMovedException } from "../../src/exceptions/repository-moved.exception.ts";
 import { UpstreamNotSetException } from "../../src/exceptions/upstream-not-set.exception.ts";
@@ -484,6 +485,39 @@ describe("A write held to what the person saw", () => {
     // The quick comparison tells another repository from a later commit, and the status holds both.
     const isNamed = isDiscard || write?.comparison === WriteComparison.Index || write?.comparison === WriteComparison.Head;
     assert.deepEqual(outcomes, changes.map(t => [t, isNamed && t === "repository" ? FailureCode.Refused : FailureCode.Stale, 1, []]));
+  });
+
+  test.each([["tracked", ["a.txt", "c.txt"]], ["new", ["new.txt", "other.txt"]]] as const)("leaves a %s file that changes right before git starts, and discards the other one", async (_, [changed, other]) => {
+    await repository.writeAsync("c.txt", "c\n");
+    await gitAsync("add", "c.txt");
+    await gitAsync("commit", "--quiet", "-m", "Add c");
+    for (const file of [changed, other])
+      await repository.writeAsync(file, "first\n");
+    runner.onWrite = count => count === 1 ? repository.writeAsync(changed, "second, later\n") : Promise.resolve();
+    const write = new DiscardWriter(runner, [changed, other], checkpoints, new StepLog(() => 0, () => undefined));
+
+    const failure = await runOnAsync(write);
+
+    assert.ok(failure instanceof DiscardChangedException);
+    assert.equal(await readFile(path.join(repository.folder, changed), "utf8"), "second, later\n");
+    assert.deepEqual([startedWrites().length, (await gitAsync("status", "--porcelain=v1", "--", other)), write.checkpoint?.paths.length ?? 1], [1, "", 1]);
+  });
+
+  test.each(["drop", "pop"])("takes the stash that was chosen with a %s, though another one shifts its place right before git starts", async kind => {
+    await repository.writeAsync("a.txt", edited);
+    await gitAsync("stash", "push", "--quiet");
+    const chosen = await gitAsync("rev-parse", "refs/stash");
+    const later = await gitAsync("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-p", "HEAD", "-m", "Later");
+    const last = kind === "drop" ? 1 : 2;
+    runner.onWrite = async count => {
+      if (count === last)
+        await gitAsync("stash", "store", "--message", "Later", later);
+    };
+
+    const failure = await runOnAsync(new StashEntryWriter(runner, AppDatabases.none, checkpoints, kind === "drop" ? GitNames.stashDropMethod : GitNames.stashPopMethod, chosen));
+
+    assert.equal(failure, null);
+    assert.equal(await gitAsync("log", "--walk-reflogs", "--format=%H", "refs/stash", "--"), later);
   });
 
   test("starts no second command of a discard once another repository is in the folder, and says that it stopped partway", async () => {

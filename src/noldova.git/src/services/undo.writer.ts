@@ -265,15 +265,19 @@ export class UndoWriter implements IGitWrite {
   }
 
   private async popAsync(folders: RepositoryFolders, status: GitStatus, id: string, signal?: AbortSignal): Promise<void> {
-    const values = Resources.formatStashCheckArguments(id);
-    const read = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
-    const [stash, head, base] = read.output.toString(Resources.utf8Encoding).split(Resources.lineEnd);
-    if (read.exit.code !== 0 || stash !== id || head !== base)
-      throw new UndoMovedException();
+    // Git pops the newest stash, which another worktree's stash replaces, so it is compared last too.
+    const requireNewestAsync = async (): Promise<void> => {
+      const values = Resources.formatStashCheckArguments(id);
+      const read = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
+      const [stash, head, base] = read.output.toString(Resources.utf8Encoding).split(Resources.lineEnd);
+      if (read.exit.code !== 0 || stash !== id || head !== base)
+        throw new UndoMovedException();
+    };
+    await requireNewestAsync();
     if (status.entries.length > 0 || await this.isUntrackedInTheWayAsync(folders, id, signal))
       throw new UndoMovedException(Resources.undoStashInTheWay);
     this.beginWriting();
-    await this.runGitAsync(folders, Resources.stashPopArguments, signal);
+    await this.runGitAsync(folders, Resources.stashPopArguments, signal, "", requireNewestAsync);
   }
 
   private async isUntrackedInTheWayAsync(folders: RepositoryFolders, id: string, signal?: AbortSignal): Promise<boolean> {
