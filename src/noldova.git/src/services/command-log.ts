@@ -80,7 +80,7 @@ export class CommandLog {
 
   private add(commonGitFolder: string | null, command: LoggedCommand): void {
     const list = this.commands.get(commonGitFolder) ?? [];
-    // In a full log, what fails again in the same way, as a read may at every refresh, takes the place of its earlier time and pushes out nothing else.
+    // In a full log, a failure added with its output, as a read's may be at every refresh, replaces the oldest one of the same line and output. Otherwise the oldest command goes.
     if (list.length === Resources.commandLogLimit)
       list.splice(Math.max(0, list.findIndex(t => !Object.isNull(t.output) && t.output === command.output && t.command.line === command.command.line)), 1);
     list.push(command);
