@@ -17,6 +17,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { KitIcon } from "../../../../../noldova.git.window/tests/fixtures/kit-icon.fixture.ts";
+import { AzureDevOpsAccountList } from "../../../../src/app/services/azure-devops-account-list.ts";
 import { TimeFormatsFixture } from "../../../fixtures/time-formats.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
@@ -302,8 +303,8 @@ describe("AzureDevOpsWorkItemDetailComponent", () => {
 
     page.answerMine();
     page.requests.answer(AzureDevOpsNames.readWorkItemsMethod, chip);
-    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso"),
-      new HostAccountEntry(2, mona, "dev.azure.com/fabrikam")]).toJson());
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([new HostAccountEntry(1, mona, "dev.azure.com/contoso"),
+      new HostAccountEntry(2, mona, "dev.azure.com/fabrikam")]));
 
     await Wait.until(() => expect(chipReads()).toBe(before + 1));
     await Wait.until(() => expect(page.texts(".history .chip.ref")).toEqual(["bug_report AB#7699", "workspace_premium #7402"]));

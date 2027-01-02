@@ -438,10 +438,11 @@ describe("GitHubPullRequests", () => {
     await host.readAsync(remote, GitPullRequestsState.SignedOut);
     const reads = (): number => host.reads.length;
     const counts: number[] = [];
+    GitHubAccountList.show(host.context, listOf([1, kim]));
 
     for (const list of [listOf([1, kim]), listOf([1, HostSignIn.signedOut()]), listOf([1, kim], [2, waiting]), listOf([1, kim], [2, waiting]), listOf([1, kim], [2, kim]),
       listOf([1, kim], [2, kim]), listOf([1, kim], [2, HostSignIn.signedOut()]), listOf([1, kim])]) {
-      host.context.raiseEvent(GitHubNames.accountsChangedEvent, list.toJson());
+      GitHubAccountList.change(host.context, list);
       await Promise.allSettled(host.requests.answered);
       counts.push(reads());
     }
@@ -449,6 +450,20 @@ describe("GitHubPullRequests", () => {
 
     expect(counts).toEqual([1, 1, 1, 1, 2, 2, 3, 4]);
     expect(host.context.activeCallsOf("onEvent")).toEqual([]);
+  });
+
+  it("reads the lists again when the first change it hears of is an added account signing out, with both known before or no list known", async () => {
+    const entryOf = (id: number): HostAccountEntry => new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(`account-${id}`, null, null, ["repo"])));
+    for (const before of [new HostAccountList([entryOf(1), entryOf(2)]), null]) {
+      const host = new Host();
+      GitHubAccountList.show(host.context, before);
+      host.requests.answer(GitHubNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson(), HostPullRequestList.signedOut().toJson());
+      await host.readAsync(remote, GitPullRequestsState.SignedOut);
+      GitHubAccountList.change(host.context, new HostAccountList([entryOf(1)]));
+      await Promise.allSettled(host.requests.answered);
+
+      expect(host.reads.length).toBe(2);
+    }
   });
 
   it("keeps the account each review request was listed for on its row", async () => {

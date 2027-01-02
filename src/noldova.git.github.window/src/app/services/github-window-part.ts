@@ -87,6 +87,7 @@ export class GitHubWindowPart implements IWindowPart {
       signIn: GitHubEnterpriseComponent, features: [GitHostFeature.PullRequests, GitHostFeature.BuildsOnCommits, GitHostFeature.CloneList] });
     this.unfollow = AccountEvents.follow(context, list => {
       this.changes++;
+      GitHubAccountList.change(context, list);
       this.showList(context, list);
     });
     void this.readCardsAsync(context);

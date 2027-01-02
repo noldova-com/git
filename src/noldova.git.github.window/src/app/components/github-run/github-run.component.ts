@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
+import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
   type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
@@ -72,6 +72,10 @@ export class GitHubRunComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
 
   public constructor() {
+    inject(DestroyRef).onDestroy(GitHubAccountList.follow(this.context, (before, now) => {
+      if (GitHubAccountList.hasLost(before, now, this.reference()?.place))
+        this.retry();
+    }));
     effect(() => {
       const link: RunJobLink | null = this.link();
       if (Object.isNull(link) || RunDocument.instanceOf(link.run) !== this.instance())

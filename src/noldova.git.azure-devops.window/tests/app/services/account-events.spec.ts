@@ -12,6 +12,7 @@ import { HostAccount, HostAccountEntry, HostAccountList, HostSignIn } from "@nol
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccountEvents } from "../../../src/app/services/account-events.ts";
+import { AzureDevOpsAccountList } from "../../../src/app/services/azure-devops-account-list.ts";
 
 describe("AccountEvents", () => {
   afterEach(() => {
@@ -30,6 +31,28 @@ describe("AccountEvents", () => {
     context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([]).toJson());
 
     expect([shown.map(t => t.toJson()), context.activeCallsOf("onEvent")]).toEqual([[list.toJson()], []]);
+  });
+
+  it("tells of another account's first change after following, with both signed in before or no list known, and not of the first account's or a waiting one", () => {
+    const octocat: HostSignIn = HostSignIn.signedIn(new HostAccount("octocat", null, null, []));
+    const first = new HostAccountEntry(1, octocat);
+    const second = new HostAccountEntry(2, octocat);
+    const waiting = new HostAccountEntry(2, HostSignIn.waitingInBrowser("https://login.microsoftonline.com/example"));
+    const counts: number[] = [];
+
+    for (const [before, now] of [[[first, second], [first]], [null, [first]], [[first], [first, second]], [[first], [first, waiting]], [[first], []],
+      [[first, second], [new HostAccountEntry(1, HostSignIn.signedOut()), second]]] as const) {
+      const context = new FakeWindowPartContext();
+      let count: number = 0;
+      AzureDevOpsAccountList.show(context, Object.isNull(before) ? null : new HostAccountList(before));
+      const stop = AccountEvents.followOthers(context, () => void count++);
+      AzureDevOpsAccountList.change(context, new HostAccountList(now));
+      stop();
+      AzureDevOpsAccountList.change(context, new HostAccountList([first, second, new HostAccountEntry(3, octocat)]));
+      counts.push(count);
+    }
+
+    expect(counts).toEqual([1, 1, 1, 0, 0, 0]);
   });
 
   it("logs an event it can't read as an account list and passes nothing on", () => {
