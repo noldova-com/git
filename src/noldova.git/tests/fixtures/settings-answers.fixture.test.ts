@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
@@ -72,6 +72,16 @@ describe("SettingsAnswers", () => {
     counts.push(await askedTwiceAsync(readOf("config", "--get", "user.name")));
 
     assert.deepEqual(counts, [2, 2, 2, 2, 2]);
+  });
+
+  test("asks git each time once a settings file that wasn't there is there and can't be read", async () => {
+    const run = readOf("config", "--get", "user.name");
+    const counts = [await askedTwiceAsync(run)];
+
+    await mkdir(path.join(repository.gitFolder, "config.worktree"));
+    counts.push(await askedTwiceAsync(run));
+
+    assert.deepEqual(counts, [1, 2]);
   });
 
   test("keeps no answer that git gave while the settings changed", async () => {

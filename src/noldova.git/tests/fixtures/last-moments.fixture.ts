@@ -153,6 +153,7 @@ export class LastMoments {
     let remote: string;
     let started: string[][];
     const cleanUps: CleanUps = new CleanUps();
+    const lastCleanUps: CleanUps = new CleanUps();
 
     const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
     const fileOf = (name: string): string => path.join(repository.folder, name);
@@ -173,7 +174,9 @@ export class LastMoments {
 
     beforeAll(async () => {
       repository = await RepositoryFixture.createAsync();
+      lastCleanUps.add(() => repository.disposeAsync());
       storage = await DesktopStorage.createAsync();
+      lastCleanUps.add(() => storage.disposeAsync());
       remote = path.join(repository.root, "remote.git");
       await repository.writeAsync("c.txt", "c\n");
       await gitAsync("add", "c.txt");
@@ -182,11 +185,12 @@ export class LastMoments {
       await gitAsync("remote", "add", "origin", remote);
       await gitAsync("fetch", "--quiet", "origin");
       saved = await SavedRepository.createAsync(repository);
+      lastCleanUps.add(() => saved.disposeAsync());
       settings = new SettingsAnswers(repository);
     });
 
     afterAll(async () => {
-      await Promise.all([storage.disposeAsync(), saved.disposeAsync()]);
+      await lastCleanUps.runAsync();
     });
 
     beforeEach(async () => {

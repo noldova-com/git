@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -14,6 +13,7 @@ import "@noldova/context.core";
 import { Access } from "../../src/enums/access.ts";
 import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
+import { OptionalFile } from "./optional-file.fixture.ts";
 import type { RepositoryFixture } from "./repository.fixture.ts";
 
 // Git's own answers to reads that depend on its settings alone, each given again while every file the settings come from holds the same bytes.
@@ -40,14 +40,14 @@ export class SettingsAnswers {
     return answer;
   }
 
-  // Null for a run that reads more than the settings, or settings that name further files.
+  // Null for a run that reads more than the settings, and for settings that name further files or can't be read.
   private async keyOfAsync(run: ProgramRun): Promise<string | null> {
     if (run.access !== Access.Read || run.workingFolder !== this.repository.folder || !SettingsAnswers.READS.test(run.arguments.join(" ")))
       return null;
     const { gitFolder, home, configuration } = this.repository;
     const files = [path.join(gitFolder, "config"), path.join(gitFolder, "config.worktree"), path.join(home, ".gitconfig"), path.join(configuration, "git", "config")];
-    const [own = null, ...others] = await Promise.all(files.map(t => readFile(t, "latin1").catch(() => null)));
-    const settings = [own, ...others];
-    return Object.isNull(own) || settings.some(t => SettingsAnswers.INCLUDE.test(t ?? "")) ? null : JSON.stringify([run.arguments, run.variables, settings]);
+    const reads = await Promise.allSettled(files.map(t => OptionalFile.readAsync(t, "latin1")));
+    const settings = reads.flatMap(t => t.status === "fulfilled" ? [t.value] : []);
+    return settings.length < files.length || Object.isNull(settings[0]) || settings.some(t => SettingsAnswers.INCLUDE.test(t ?? "")) ? null : JSON.stringify([run.arguments, run.variables, settings]);
   }
 }

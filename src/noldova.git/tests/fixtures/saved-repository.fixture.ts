@@ -25,9 +25,15 @@ export class SavedRepository {
 
   public static async createAsync(repository: RepositoryFixture): Promise<SavedRepository> {
     await SavedRepository.removeSampleHooksAsync(repository.root);
-    const saved = new SavedRepository(repository, await mkdtemp(path.join(tmpdir(), SavedRepository.PREFIX)));
-    await cp(repository.root, saved.copy, { recursive: true });
-    return saved;
+    const copy = await mkdtemp(path.join(tmpdir(), SavedRepository.PREFIX));
+    try {
+      await cp(repository.root, copy, { recursive: true });
+      return new SavedRepository(repository, copy);
+    }
+    catch (error) {
+      await Promise.allSettled([rm(copy, { recursive: true, force: true })]);
+      throw error;
+    }
   }
 
   public async restoreAsync(): Promise<void> {
@@ -35,8 +41,9 @@ export class SavedRepository {
     await cp(this.copy, this.repository.root, { recursive: true });
   }
 
+  // Takes the copy away. The repository stays its creator's to dispose.
   public async disposeAsync(): Promise<void> {
-    await Promise.all([this.repository.disposeAsync(), rm(this.copy, { recursive: true, force: true })]);
+    await rm(this.copy, { recursive: true, force: true });
   }
 
   // Git runs none of them, and they are most of the files a new repository has.
