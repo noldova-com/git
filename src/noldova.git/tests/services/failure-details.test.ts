@@ -152,7 +152,7 @@ describe("The details of a failed write", () => {
     [GitNames.pushMethod, null, "error: failed to push some refs\n"], [GitNames.pushMethod, null, ""],
     [GitNames.forcePushMethod, "1".repeat(40), "error: failed to push some refs\n"], [GitNames.forcePushMethod, "1".repeat(40), ""]
   ])("keep why the remote refused a ref for %s (lease %s), whatever git prints as its errors: %j", async (method, expected, errors) => {
-    runner.failing = "push --";
+    runner.failing = "push --porcelain";
     runner.failingOutput = "To https://person:made-up@host/r\n=\tHEAD:refs/heads/same\t[up to date]\n!\tHEAD:refs/heads/feature\t[remote rejected] (protected branch)\nDone\n";
     runner.failingErrors = errors;
 

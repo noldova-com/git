@@ -684,7 +684,7 @@ export class LastMoments {
         changes: upstream
       },
       ...[2, 3].map((at): ILastMoment => ({
-        name: `the ${at === 2 ? "remote" : "branch there"} set as the upstream after a push`, method: GitNames.pushMethod, at, code: FailureCode.Unavailable, text: Resources.upstreamNotSet,
+        name: `the ${at === 2 ? "remote" : "branch there"} set as the upstream after a push`, method: GitNames.pushMethod, at, code: FailureCode.Unavailable, text: Resources.formatUpstreamNotSet(Resources.statusMoved),
         prepareAsync: async () => {
           await gitAsync("switch", "--quiet", "--create", "topic");
           await gitAsync("update-ref", "HEAD", await commitAsync("Topic"));

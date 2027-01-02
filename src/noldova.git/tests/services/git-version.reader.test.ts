@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 
-import { FailureCode, GitCode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitCode } from "@noldova/git.protocol";
 
 import { GitTooOldException } from "../../src/exceptions/git-too-old.exception.ts";
 import { GitVersion } from "../../src/models/git-version.ts";
@@ -19,6 +19,7 @@ import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { ScriptedFailureFixture } from "../fixtures/scripted-failure.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("GitVersionReader", () => {
@@ -115,14 +116,13 @@ describe("GitVersionReader", () => {
     runner.starting = command => commands.push(command);
     runner.failing = "version";
 
-    await assert.rejects(reader.requireAsync(repository.folder), {
+    await assert.rejects(reader.requireAsync(repository.folder), ScriptedFailureFixture.is({
       name: "GitFailedException",
       code: FailureCode.Unavailable,
       gitCode: null,
       command: "version",
-      message: "git version failed; its output comes with the failure as untrusted text.",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      message: "git version failed; its output comes with the failure as untrusted text."
+    }));
     runner.failing = null;
     await reader.requireAsync(repository.folder);
     await reader.requireAsync(repository.folder);
