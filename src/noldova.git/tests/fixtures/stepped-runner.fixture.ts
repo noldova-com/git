@@ -22,7 +22,7 @@ export class SteppedRunner extends ProgramRunner {
   public onAnswered: ((run: ProgramRun) => Promise<unknown>) | null = null;
   public answer: ((run: ProgramRun) => ProgramResult | null) | null = null;
   public given: readonly string[][] = [];
-  public settings: SettingsAnswers | null = null;
+  public knownSettings: SettingsAnswers | null = null;
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
     if (run.access === Access.Write) {
@@ -34,7 +34,7 @@ export class SteppedRunner extends ProgramRunner {
     if (!Object.isNull(answer) && run.access === Access.Write)
       await WriteGuard.requireAsync(run.compare, run.isPreparing);
     const askAsync = (): Promise<ProgramResult> => super.runAsync(run);
-    const result = answer ?? await (this.settings?.answerAsync(run, askAsync) ?? askAsync());
+    const result = answer ?? await (this.knownSettings?.answerAsync(run, askAsync) ?? askAsync());
     await this.onAnswered?.(run);
     return result;
   }

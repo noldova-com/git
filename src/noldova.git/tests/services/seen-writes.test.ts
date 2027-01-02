@@ -150,7 +150,7 @@ describe("A write held to what the person saw", () => {
       started.push([...request.arguments]);
       return await desktop.context.startProcessAsync(request);
     } });
-    runner.settings = settings;
+    runner.knownSettings = settings;
     statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new PreparingSnapshots(runner, desktop.context);
     reader = new RepositoryReader(runner, new GitVersionReader(runner));

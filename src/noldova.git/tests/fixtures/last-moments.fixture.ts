@@ -200,7 +200,7 @@ export class LastMoments {
         started.push([...request.arguments]);
         return await desktop.context.startProcessAsync(request);
       } });
-      runner.settings = settings;
+      runner.knownSettings = settings;
       statuses = new StatusReader(runner, AppDatabases.none);
       reader = new RepositoryReader(runner, new GitVersionReader(runner));
       folders = await reader.readAsync(repository.folder);
