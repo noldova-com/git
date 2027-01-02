@@ -12,35 +12,41 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 
+import { CleanUps } from "./clean-ups.fixture.ts";
 import { RepositoryFixture } from "./repository.fixture.ts";
 import { SavedRepository } from "./saved-repository.fixture.ts";
 
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("SavedRepository", () => {
+  const cleanUps: CleanUps = new CleanUps();
   let repository: RepositoryFixture;
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync();
+    cleanUps.add(() => repository.disposeAsync());
     vi.mocked(mkdtemp).mockClear();
   });
 
   afterEach(async () => {
-    await repository.disposeAsync();
+    await cleanUps.runAsync();
   });
 
   test("puts the repository back as it was saved, and takes only its own copy away", async () => {
     const saved = await SavedRepository.createAsync(repository);
-    const before = await readdir(repository.root, { recursive: true });
-    await repository.writeAsync("new.txt", "new\n");
-    await rm(path.join(repository.folder, "a.txt"));
+    const copy = vi.mocked(cp).mock.lastCall?.[1] ?? "";
+    try {
+      const before = await readdir(repository.root, { recursive: true });
+      await repository.writeAsync("new.txt", "new\n");
+      await rm(path.join(repository.folder, "a.txt"));
 
-    await saved.restoreAsync();
-    const after = await readdir(repository.root, { recursive: true });
-    const copy = vi.mocked(cp).mock.lastCall?.[0] ?? "";
-    await saved.disposeAsync();
+      await saved.restoreAsync();
 
-    assert.deepEqual(after.sort(), before.sort());
+      assert.deepEqual((await readdir(repository.root, { recursive: true })).sort(), before.sort());
+    }
+    finally {
+      await saved.disposeAsync();
+    }
     await assert.rejects(stat(copy), { code: "ENOENT" });
     await stat(repository.folder);
   });

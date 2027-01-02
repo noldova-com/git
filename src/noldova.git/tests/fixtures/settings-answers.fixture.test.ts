@@ -17,10 +17,12 @@ import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
+import { CleanUps } from "./clean-ups.fixture.ts";
 import { RepositoryFixture } from "./repository.fixture.ts";
 import { SettingsAnswers } from "./settings-answers.fixture.ts";
 
 describe("SettingsAnswers", () => {
+  const cleanUps: CleanUps = new CleanUps();
   let repository: RepositoryFixture;
   let answers: SettingsAnswers;
   let asked: number;
@@ -28,12 +30,13 @@ describe("SettingsAnswers", () => {
 
   beforeEach(async () => {
     repository = await RepositoryFixture.createAsync();
+    cleanUps.add(() => repository.disposeAsync());
     answers = new SettingsAnswers(repository);
     asked = 0;
   });
 
   afterEach(async () => {
-    await repository.disposeAsync();
+    await cleanUps.runAsync();
   });
 
   const readOf = (...gitArguments: string[]): ProgramRun => ProgramRun.readGit(new GitArguments(gitArguments), repository.folder, limits);
