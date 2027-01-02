@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, HostCommitComments, type HostItem, HostPullRequestList, type HostPullRequestRow, type HostReviewRequest,
-  type HostAccountList, HostReviewRequestList, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
+  type HostAccountList, HostReviewRequestList, type HostSignIn, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestsState, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
 
@@ -131,10 +131,10 @@ export class GitHubPullRequests implements IGitPullRequests {
   }
 
   private readAgainFor(before: HostAccountList | null, now: HostAccountList): void {
-    const states: ReadonlyMap<number, SignInState> = GitHubPullRequests.statesOf(now);
-    const known: ReadonlyMap<number, SignInState> | null = Object.isNull(before) ? null : GitHubPullRequests.statesOf(before);
-    if (Object.isNull(known) || [...new Set([...states.keys(), ...known.keys()])]
-      .some(t => t !== Resources.firstAccount && states.get(t) !== known.get(t) && states.get(t) !== SignInState.Waiting))
+    const signIns: ReadonlyMap<number, HostSignIn> = GitHubPullRequests.signInsOf(now);
+    const known: ReadonlyMap<number, HostSignIn> | null = Object.isNull(before) ? null : GitHubPullRequests.signInsOf(before);
+    if (Object.isNull(known) || [...new Set([...signIns.keys(), ...known.keys()])]
+      .some(t => t !== Resources.firstAccount && GitHubPullRequests.isMoved(known.get(t), signIns.get(t))))
       this.readAll();
   }
 
@@ -236,8 +236,13 @@ export class GitHubPullRequests implements IGitPullRequests {
     }
   }
 
-  private static statesOf(list: HostAccountList): ReadonlyMap<number, SignInState> {
-    return new Map(list.accounts.map(t => [t.id, t.signIn.state]));
+  private static signInsOf(list: HostAccountList): ReadonlyMap<number, HostSignIn> {
+    return new Map(list.accounts.map(t => [t.id, t.signIn]));
+  }
+
+  // An account whose login the server renamed is still signed in, but what was read before was read with the old one.
+  private static isMoved(before: HostSignIn | undefined, now: HostSignIn | undefined): boolean {
+    return now?.state !== SignInState.Waiting && (before?.state !== now?.state || before?.account?.login !== now?.account?.login);
   }
 
   private static isLimited(list: GitPullRequestList | null): boolean {
