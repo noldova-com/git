@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.97
+
+- When git fails, a notification or a view now says in one sentence what didn't work, such as "The push failed." **Show details** beside it opens the command log at that command, with git's own message. It is left out when git printed nothing to show (#1160).
+- The command log unfolds git's message under a failed command and shows a failed clone too. It keeps up to 16,000 characters for each, in memory only. Names, passwords and tokens in addresses and known forms of tokens are taken out first, but a message can still hold something sensitive that a hook or a server printed. No agent tool reads it (#1160).
+- Merge, Switch, New branch, Pull, Push and Force push now act only on what was shown when they were chosen: the repository, its branch and commit and, for a remote, its branch there and its address. Every write looks at what it relies on once more right before git starts. When that changed or can't be read, it doesn't start and says what changed (#1133).
+- Pull, Push all and New branch in several repositories skip one that changed since its row was shown and name it with the reason; the others go on. The question of Push all names every address each push goes to (#1133).
+- A merge, rebase, cherry-pick or revert that fails is no longer aborted by the module. It stays as git left it, to continue or abort (#1133).
+- An action whose undo puts branches back, such as a switch or a commit, offers no undo when another local branch changed while it ran, and neither does a stash that isn't surely the one it made. An undo of a switch goes back to a branch only while that branch is at the same commit as before the switch (#1133).
+- Stage, Unstage and Commit go on when another file in the folder was saved after the list was shown, where they were refused before. Stage all and a folder's Stage take only the files the list showed, and every counted file when the list was cut. When Stage or Unstage is refused because the repository changed, a notification says so (#1157).
+- Every window now shows the account in use once another one is picked for a repository. When one of several accounts signs out, a run, a pull request, work items and the pull request lists read with it leave at once and are read again with the accounts that are left (#1165, #1167).
+- When GitHub or Azure DevOps doesn't answer a change, the message now says that it may have gone through and to refresh before trying again. Pull's tooltip and the permission requests speak of hooks that may run (#1148).
+- `@noldova/git.protocol` has the new `GitSeenRepository`, which says what was shown when an action was chosen. It is the optional `seen` in `GitPickParams`, `GitPullParams`, `GitPushParams` and `GitBranchParams`. Also new and optional are `commit` and `remoteBranch` in `GitBranchParams`, `commit` in `GitBranchRenameParams`, `commit` and `object` in `GitTagParams`, `object` in `GitTag`, `remoteTips` in `GitBranches`, `destination` in `GitForcePushParams`, `repository` in `GitStatus`, `location` in `GitRemote` and `places` in `GitPushDestination`. Each comes last in its constructor, and a call without them works as before (#1133).
+- `@noldova/git.protocol` also has the new `GitCommandOutput`, `GitCommandOutputParams`, `GitNames.commandOutputMethod` and `GitFailure.readFailedMessage`, and the optional `commandId` in `GitFailure` and `hasOutput` in `GitCommand`, last in their constructors (#1160).
+- The modules need Noldova Desktop 0.0.102 or newer, below 0.1.0 (#1159). `@noldova/git` uses `@noldova/checkpoints.protocol` 0.0.34 (#1168), and the window parts use `@noldova/ui.components.angular` 0.0.147 (#1150).
+
 ## 0.0.96
 
 - Stage and Unstage in a diff, for one change or for all changes in the file, now finish in the diff's own repository, also when the view shows another one by then. Before, they did nothing then, and a warning said so. Typed text is saved first. When a save or a stage fails after the view left, a notification names the repository (#1132).
