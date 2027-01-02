@@ -216,6 +216,46 @@ describe("GitHubRunComponent", () => {
       ["Greet by name"]]);
   });
 
+  it("drops an ended run once one of two accounts signs out, and says that it isn't available when the other isn't shown it", async () => {
+    const page: RunPage = new RunPage();
+    page.signIn("monalisa", "hubot");
+    await page.openAsync(RunSamples.changeable(RunSamples.failedRun()));
+    const shown: unknown[] = [page.texts(".title"), page.element.querySelectorAll("button.change").length];
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    page.signIn("hubot");
+    await expect.poll(() => page.texts(".title")).toEqual([]);
+    const during: number = page.element.querySelectorAll("button.change, .job, .step").length;
+    release(null);
+    await page.settleAsync();
+
+    expect([shown, during]).toEqual([[["Greet by name"], 1], 0]);
+    expect([page.texts(".title"), page.texts(".notice-text"), page.requests.methods.length]).toEqual([[],
+      ["GitHub doesn't show this run to hubot. It may be deleted, or private."], 2]);
+  });
+
+  it("drops the answer of a read that one of two accounts signed out during, whichever comes first", async () => {
+    const page: RunPage = new RunPage();
+    page.signIn("monalisa", "hubot");
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    page.create();
+    await page.requests.askedAsync(1);
+    page.requests.answer(GitHubNames.readRunDetailMethod, null);
+    page.signIn("hubot");
+    await page.requests.askedAsync(2);
+    release(RunSamples.failedRun().toJson());
+    await page.settleAsync();
+
+    expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
+  });
+
+  it("keeps the run it shows when another account signs in, and reads nothing again", async () => {
+    const page: RunPage = await new RunPage().openAsync(RunSamples.failedRun());
+    page.signIn("monalisa", "hubot");
+    await page.settleAsync();
+
+    expect([page.texts(".title"), page.requests.methods.length]).toEqual([["Greet by name"], 1]);
+  });
+
   it("asks a signed-out person to sign in, and reads the run once they have", async () => {
     const page: RunPage = new RunPage();
     page.signIn();

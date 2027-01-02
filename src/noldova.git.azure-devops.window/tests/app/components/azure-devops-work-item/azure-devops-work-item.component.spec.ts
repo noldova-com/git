@@ -322,6 +322,24 @@ describe("AzureDevOpsWorkItemComponent", () => {
       "Work item 7402"]);
   });
 
+  it("hides the work item the view kept while another kind of document is in front once one of several accounts signs out", async () => {
+    const octocat = HostSignIn.signedIn(new HostAccount("octocat@fabrikam.test", null, null, []));
+    const page = new Page().answerMine();
+    await page.openAsync();
+    await Wait.until(() => page.find(".detail"));
+    page.answerMine();
+    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, octocat)]).toJson());
+    await page.settleAsync();
+    page.active.set(false);
+    await page.settleAsync();
+    const kept = page.find(".detail").getAttribute("aria-label");
+    page.answerMine();
+    page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, new HostAccountList([new HostAccountEntry(1, octocat)]).toJson());
+    await page.settleAsync();
+
+    expect([kept, page.texts(".empty-view")]).toEqual(["Work item 7402", ["Select a work item to see it here."]]);
+  });
+
   it("keeps the work items through a sign-in that waits, clears them and the view's work item once the person signs out, saying so with Sign in, and reads them anew once they sign in",
     async () => {
       const page = new Page().answerMine();

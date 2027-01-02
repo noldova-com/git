@@ -7,6 +7,7 @@
  */
 
 import { computed, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { SignInState } from "@noldova/git.hosting.protocol";
 import { GitDetailView } from "@noldova/git.window";
@@ -25,6 +26,12 @@ export class SignedInDetailView<T> extends GitDetailView<T> {
       const shown: T | null = this.shown();
       return shown === this.withheld() ? null : shown;
     });
+  }
+
+  // Hides a choice whose account signed out, also while the view keeps it for a page that isn't in front.
+  public withhold(choice: T | null): void {
+    if (!Object.isNull(choice))
+      this.withheld.set(choice);
   }
 
   public override listen(): () => void {

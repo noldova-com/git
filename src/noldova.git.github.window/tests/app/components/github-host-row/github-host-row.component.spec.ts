@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
+import { ApplicationRef, ChangeDetectorRef, createComponent, EnvironmentInjector, Injector, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -22,6 +22,7 @@ import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
+import { AccountEvents } from "../../../../src/app/services/account-events.ts";
 import { ChangedRuns } from "../../../../src/app/services/changed-runs.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
@@ -53,6 +54,20 @@ const folder: FolderQuery = new FolderQuery("/work/example-repository", "origin"
 
 function accountsOf(...signIns: HostSignIn[]): HostAccountList {
   return new HostAccountList(signIns.map((t, i) => new HostAccountEntry(i + 1, t)));
+}
+
+// The row in a second window: the same view under that window's own context.
+function openBeside(page: Page): { readonly element: HTMLElement; readonly close: () => void } {
+  const element: HTMLElement = document.body.appendChild(document.createElement("div"));
+  const row = createComponent(GitHubHostRowComponent, { hostElement: element, environmentInjector: TestBed.inject(EnvironmentInjector), elementInjector: Injector.create({
+    providers: [{ provide: WindowPartTokens.context, useValue: page.context }, { provide: WindowPartTokens.shown, useValue: page.shown }] }) });
+  for (const [name, value] of Object.entries({ folder: "/work/example-repository", branch: "feature/readme", head: HEAD, remote }))
+    row.setInput(name, value);
+  TestBed.inject(ApplicationRef).attachView(row.hostView);
+  return { element, close: () => {
+    row.destroy();
+    element.remove();
+  } };
 }
 
 function menuRows(): string[][] {
@@ -931,6 +946,36 @@ describe("GitHubHostRowComponent", () => {
     expect(page.requests.payloads.filter((_, i) => page.requests.methods[i] !== GitHubNames.readBranchPullRequestMethod))
       .toEqual([null, folder.toJson(), repository.toJson(), new AccountPick("github.com", "example-owner/example-repository", 1).toJson()]);
     expect(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod)).toHaveLength(2);
+  });
+
+  it("shows the account picked in one window in another window too, and reads the pull request there again", async () => {
+    const page = new Page();
+    const other = new Page();
+    for (const { context, requests } of [page, other]) {
+      AccountEvents.follow(context, t => GitHubAccountList.show(context, t));
+      GitHubAccountList.show(context, accountsOf(signedIn, lee));
+      requests.always(GitHubNames.readBranchPullRequestMethod, answer.toJson());
+      requests.always(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(1).toJson());
+    }
+    page.requests.answer(GitHubNames.pickAccountMethod, new RepositoryAccount(2).toJson());
+    other.requests.answer(GitHubNames.readSignInMethod, signedIn.toJson());
+    await page.openAsync(signedIn);
+    const beside = openBeside(other);
+    const shownBeside = (): string => wordsOf(beside.element);
+    const readsBeside = (): number => other.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+    await page.untilAsync(() => shownBeside().includes("Account: example-user"));
+    const before = readsBeside();
+
+    await page.clickAsync("Switch account");
+    await page.untilAsync(() => menuRows().length === 2);
+    for (const { requests } of [page, other])
+      requests.always(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
+    document.querySelectorAll<HTMLElement>("button[nol-menu-item]")[1]?.click();
+    for (const { context } of [page, other])
+      context.raiseEvent(GitHubNames.accountsChangedEvent, accountsOf(signedIn, lee).toJson());
+    await page.untilAsync(() => shownBeside().includes("Account: lee") && page.text.includes("Account: lee"));
+    await expect.poll(readsBeside).toBe(before + 1);
+    beside.close();
   });
 
   it("offers a GitHub Enterprise remote only the accounts on its server, and github.com's remote none of them", async () => {

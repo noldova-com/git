@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowException, WindowPartTokens } from "@nol
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { type HostAccountList, type HostWorkItemDetail, HostWorkItemList, SignInState, WorkItemScope, WorkItemsQuery } from "@noldova/git.hosting.protocol";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
-import { type GitDetailView, GitFolder } from "@noldova/git.window";
+import { GitFolder } from "@noldova/git.window";
 import { ButtonComponent, ButtonVariant, MenuComponent, MenuItemComponent, MenuTriggerDirective, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { AzureDevOpsWorkItemTableComponent } from "../azure-devops-work-item-table/azure-devops-work-item-table.component.ts";
@@ -28,6 +28,7 @@ import { AccountEvents } from "../../services/account-events.ts";
 import { AccountSettings } from "../../services/account-settings.ts";
 import { AzureDevOpsAccountList } from "../../services/azure-devops-account-list.ts";
 import { SignInEvents } from "../../services/sign-in-events.ts";
+import type { SignedInDetailView } from "../../services/signed-in-detail-view.ts";
 import { WorkItemSelection } from "../../services/work-item-selection.ts";
 import { WorkItemsPages } from "../../services/work-items-pages.ts";
 
@@ -41,7 +42,7 @@ export class AzureDevOpsWorkItemComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly attempt: WritableSignal<number> = signal<number>(0);
-  private readonly selection: GitDetailView<WorkItemChoice> = WorkItemSelection.of(this.context);
+  private readonly selection: SignedInDetailView<WorkItemChoice> = WorkItemSelection.of(this.context);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly wait: SignInWait = SignInWait.now();
@@ -89,7 +90,10 @@ export class AzureDevOpsWorkItemComponent {
       this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
-    inject(DestroyRef).onDestroy(AccountEvents.followOthers(this.context, () => this.retry()));
+    inject(DestroyRef).onDestroy(AccountEvents.followOthers(this.context, () => {
+      this.selection.withhold(this.choice());
+      this.retry();
+    }));
     effect(onCleanup => {
       this.attempt();
       const instance: string = this.instance();

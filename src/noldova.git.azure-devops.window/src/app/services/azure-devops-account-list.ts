@@ -30,8 +30,12 @@ export class AzureDevOpsAccountList {
   }
 
   public static isSignedInTo(list: HostAccountList, organization: string): boolean {
+    return AzureDevOpsAccountList.loginsIn(list, organization).length > 0;
+  }
+
+  public static loginsIn(list: HostAccountList, organization: string): readonly (string | undefined)[] {
     const place: string = Resources.formatPlace(organization);
-    return list.accounts.some(t => t.signIn.state === SignInState.SignedIn && t.place === place);
+    return list.accounts.filter(t => t.signIn.state === SignInState.SignedIn && t.place === place).map(t => t.signIn.account?.login);
   }
 
   public static async readLoginAsync(context: IWindowPartContext, list: HostAccountList, organization: string): Promise<string | null> {
