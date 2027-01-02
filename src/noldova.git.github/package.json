@@ -1,6 +1,6 @@
 {
   "name": "@noldova/git.github",
-  "version": "0.0.96",
+  "version": "0.0.97",
   "description": "The GitHub module for apps on Noldova Desktop: the sign-in to GitHub, its issues, pull requests and checks, and agent tools that use GitHub through permission requests.",
   "type": "module",
   "license": "MIT",
@@ -29,10 +29,10 @@
     "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@noldova/git.github.protocol": "0.0.96",
-    "@noldova/git.protocol": "0.0.96",
-    "@noldova/git.github.window": "0.0.96",
-    "@noldova/git.hosting.protocol": "0.0.96"
+    "@noldova/git.github.protocol": "0.0.97",
+    "@noldova/git.protocol": "0.0.97",
+    "@noldova/git.github.window": "0.0.97",
+    "@noldova/git.hosting.protocol": "0.0.97"
   },
   "peerDependencies": {
     "@noldova/desktop.protocol": ">=0.0.102 <0.1.0",
