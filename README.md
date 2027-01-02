@@ -148,7 +148,7 @@ The time is the file's whole time as its timing job measures it, its median of 3
 | `src/noldova.git.window/tests/app/components/git-commit-card/git-commit-card.component.spec.ts` | 2.0 s | 33 specs render the commit card in a browser and commit, amend and push through it, and measure its fields, buttons and heading in both modes. |
 | `src/noldova.git/tests/services/clone.writer.test.ts` | 1.0 s | 21 tests clone real repositories over local HTTP servers and from folders, and stop, fail and clean up real clones. |
 | `src/noldova.git/tests/tools/git-write-tool.test.ts` | 7.0 s | 11 tests run a write tool through Noldova Desktop's tool registry and real git, some of them several times, and read the status or the index after it. |
-| `src/noldova.git/tests/services/conflict.reader.test.ts` | 8.5 s | 26 tests read the stages, git's merge and the file on disk of real conflicts of every kind. |
+| `src/noldova.git/tests/services/conflict.reader.test.ts` | 8.5 s | 29 tests read the stages, git's merge and the file on disk of real conflicts of every kind. |
 | `src/noldova.git.window/tests/app/components/git-workspace/git-workspace-look.spec.ts` | 8.0 s | 27 look tests draw the workspace in light, dark and forced colours and measure its panes. |
 | `src/noldova.git/tests/services/fetch.writer.test.ts` | 7.6 s | 7 tests fetch from real remotes, one or all, and refuse a status that has moved. |
 | `src/noldova.git.window/tests/app/components/git-commit-document/git-commit-document-look.spec.ts` | 7.6 s | 6 look tests draw a commit's document in light, dark and forced colours and measure it. |

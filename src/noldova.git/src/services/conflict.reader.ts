@@ -28,6 +28,7 @@ import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
 import { BlobReader } from "./blob.reader.ts";
 import { FilePresence } from "./file-presence.ts";
+import type { GitVersionReader } from "./git-version.reader.ts";
 import { OperationReader } from "./operation.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -45,14 +46,17 @@ export class ConflictReader {
   private static readonly MERGE_LIMITS: ProgramLimits = new ProgramLimits(Resources.mergedTextBytes, Resources.gitReadMilliseconds);
   private static readonly HEAD: GitArguments = new GitArguments(Resources.headCommitAndNameArguments);
   private static readonly BRANCH: GitArguments = new GitArguments(Resources.shortBranchArguments);
+  private static readonly ALGORITHM: GitArguments = new GitArguments(Resources.mergeAlgorithmArguments);
 
   private readonly runner: ProgramRunner;
   private readonly databases: AppDatabases;
+  private readonly versions: GitVersionReader;
   private readonly blobs: BlobReader;
 
-  public constructor(runner: ProgramRunner, databases: AppDatabases) {
+  public constructor(runner: ProgramRunner, databases: AppDatabases, versions: GitVersionReader) {
     this.runner = runner;
     this.databases = databases;
+    this.versions = versions;
     this.blobs = new BlobReader(runner, ConflictReader.BLOB_LIMITS);
   }
 
@@ -117,10 +121,10 @@ export class ConflictReader {
       const baseFile = path.join(folder, Resources.baseFileName);
       const oursFile = path.join(folder, Resources.oursFileName);
       const theirsFile = path.join(folder, Resources.theirsFileName);
-      await Promise.all([writeFile(baseFile, base ?? "", Resources.utf8Encoding), writeFile(oursFile, ours, Resources.utf8Encoding),
+      const [algorithm] = await Promise.all([this.algorithmAsync(top, signal), writeFile(baseFile, base ?? "", Resources.utf8Encoding), writeFile(oursFile, ours, Resources.utf8Encoding),
         writeFile(theirsFile, theirs, Resources.utf8Encoding)]);
-      const gitArguments = new GitArguments([...Resources.mergeFileArguments, Resources.labelOption, labels.ours, Resources.labelOption, Resources.conflictBaseLabel,
-        Resources.labelOption, labels.theirs], [], [oursFile, baseFile, theirsFile]);
+      const gitArguments = new GitArguments([...Resources.mergeFileArguments, ...algorithm, Resources.labelOption, labels.ours, Resources.labelOption,
+        Resources.conflictBaseLabel, Resources.labelOption, labels.theirs], [], [oursFile, baseFile, theirsFile]);
       const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ConflictReader.MERGE_LIMITS, signal));
       if (Object.isNull(result.exit.code) || result.exit.code >= Resources.gitFatalExitCode || result.isTruncated)
         throw new GitFailedException(Resources.mergeFileCommand, result.errorText);
@@ -128,6 +132,17 @@ export class ConflictReader {
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
+  }
+
+  // The option that compares lines as git's own merge does, so that a file nobody changed is the merge made again. An older git has no such option.
+  private async algorithmAsync(top: string, signal?: AbortSignal): Promise<readonly string[]> {
+    if (!await this.versions.atLeastAsync(top, Resources.mergeAlgorithmVersion))
+      return [];
+    if (!await this.versions.atLeastAsync(top, Resources.mergeAlgorithmSettingVersion))
+      return [Resources.formatMergeAlgorithm(Resources.mergeAlgorithm)];
+    const result = await this.runner.runAsync(ProgramRun.readGit(ConflictReader.ALGORITHM, top, ConflictReader.LIST_LIMITS, signal));
+    const name = result.output.toString(Resources.utf8Encoding).trim();
+    return [Resources.formatMergeAlgorithm(result.exit.code === 0 && Resources.mergeAlgorithmPattern.test(name) ? name : Resources.mergeAlgorithm)];
   }
 
   private async labelsAsync(folders: RepositoryFolders, operation: GitOperation | null, signal?: AbortSignal): Promise<ConflictLabels> {

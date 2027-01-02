@@ -224,7 +224,7 @@ export class RuntimePart implements IRuntimePart {
     const signings = new CommitSigningReader(runner);
     const hooks = new HooksReader(runner, databases);
     const pushDestinations = new PushDestinationReader(runner);
-    const conflicts = new ConflictReader(runner, databases);
+    const conflicts = new ConflictReader(runner, databases, versions);
     const fileTexts = new FileTextsReader(runner, databases);
     const markerChecks = new MarkerCheckReader(runner);
     const home = HomeFolder.ofSystem();
