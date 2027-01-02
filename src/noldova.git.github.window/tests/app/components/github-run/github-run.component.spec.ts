@@ -216,6 +216,76 @@ describe("GitHubRunComponent", () => {
       ["Greet by name"]]);
   });
 
+  it("drops an ended run once one of two accounts signs out, and says that it isn't available when the other isn't shown it", async () => {
+    const page: RunPage = new RunPage();
+    page.signIn("monalisa", "hubot");
+    await page.openAsync(RunSamples.changeable(RunSamples.failedRun()));
+    const shown: unknown[] = [page.texts(".title"), page.element.querySelectorAll("button.change").length];
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    page.signIn("hubot");
+    await expect.poll(() => page.texts(".title")).toEqual([]);
+    const during: number = page.element.querySelectorAll("button.change, .job, .step").length;
+    release(null);
+    await page.settleAsync();
+
+    expect([shown, during]).toEqual([[["Greet by name"], 1], 0]);
+    expect([page.texts(".title"), page.texts(".notice-text"), page.requests.methods.length]).toEqual([[],
+      ["GitHub doesn't show this run to hubot. It may be deleted, or private."], 2]);
+  });
+
+  it("drops the answer of a read that one of two accounts signed out during, whichever comes first", async () => {
+    const page: RunPage = new RunPage();
+    page.signIn("monalisa", "hubot");
+    const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+    page.create();
+    await page.requests.askedAsync(1);
+    page.requests.answer(GitHubNames.readRunDetailMethod, null);
+    page.signIn("hubot");
+    await page.requests.askedAsync(2);
+    release(RunSamples.failedRun().toJson());
+    await page.settleAsync();
+
+    expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
+  });
+
+  it("reads a run again when the first account list it hears of comes after the read began, before or after the answer, and not a run already shown for the list read at the start", async () => {
+    for (const isLate of [false, true]) {
+      const page: RunPage = new RunPage();
+      GitHubAccountList.show(page.context, null);
+      const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+      page.create();
+      await page.requests.askedAsync(1);
+      if (!isLate) {
+        release(RunSamples.failedRun().toJson());
+        await expect.poll(() => page.texts(".title")).toEqual(["Greet by name"]);
+      }
+      page.requests.answer(GitHubNames.readRunDetailMethod, null);
+      page.signIn("hubot");
+      await page.requests.askedAsync(2);
+      release(RunSamples.failedRun().toJson());
+      await page.settleAsync();
+
+      expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
+      TestBed.resetTestingModule();
+    }
+
+    const started: RunPage = new RunPage();
+    GitHubAccountList.show(started.context, null);
+    await started.openAsync(RunSamples.failedRun());
+    GitHubAccountList.show(started.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])))]));
+    await started.settleAsync();
+
+    expect([started.texts(".title"), started.requests.methods.length]).toEqual([["Greet by name"], 1]);
+  });
+
+  it("keeps the run it shows when another account signs in, and reads nothing again", async () => {
+    const page: RunPage = await new RunPage().openAsync(RunSamples.failedRun());
+    page.signIn("monalisa", "hubot");
+    await page.settleAsync();
+
+    expect([page.texts(".title"), page.requests.methods.length]).toEqual([["Greet by name"], 1]);
+  });
+
   it("asks a signed-out person to sign in, and reads the run once they have", async () => {
     const page: RunPage = new RunPage();
     page.signIn();

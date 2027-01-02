@@ -125,6 +125,7 @@ import { RemoteReader } from "./services/remote.reader.ts";
 import { RepositoryStatuses } from "./services/repository-statuses.ts";
 import { SessionBranches } from "./services/session-branches.ts";
 import { StageWriter } from "./services/stage.writer.ts";
+import { StatusFingerprint } from "./services/status-fingerprint.ts";
 import { StatusReader } from "./services/status.reader.ts";
 import { UnstageWriter } from "./services/unstage.writer.ts";
 import { WatchTable } from "./services/watch-table.ts";
@@ -442,7 +443,8 @@ export class RuntimePart implements IRuntimePart {
         await stageCancels.runAsync(cancel, async () => {
           const folders = await repositories.readBoundAsync(params);
           await writes.runAsync(folders, params.basedOn,
-            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
+            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false),
+              StatusFingerprint.listedIn(params.basedOn)), null, request.signal, undefined,
             await boundToAsync(params, folders));
         });
         return null;
@@ -455,7 +457,8 @@ export class RuntimePart implements IRuntimePart {
         return null;
       })
     });
-    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true)));
+    registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true),
+      StatusFingerprint.listedIn(t.basedOn)));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, GitPath.namedBy(t), checkpoints, steps, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));
     registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name, t.commit, t.remoteBranch));

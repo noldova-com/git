@@ -20,7 +20,7 @@ export class PullRequestSelection {
     if (!Object.isUndefined(known))
       return known;
     const view = new SignedInDetailView<PullRequestChoice>(context, Resources.pullRequestView, Resources.pullRequestViewInstance,
-      t => Resources.formatPullRequestViewTitle(t.pullRequest.item.reference.number));
+      t => Resources.formatPullRequestViewTitle(t.pullRequest.item.reference.number), t => t.pullRequest.item.reference.owner);
     PullRequestSelection.windows.set(context, view);
     return view;
   }

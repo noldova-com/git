@@ -55,6 +55,11 @@ export class ResetWriter implements IGitWrite {
       throw new UndoCommitPushedException();
   }
 
+  // One that only moves the branch leaves what is staged as it is, and one that unstages replaces it. One that changes the files depends on all of them.
+  public takesStaged(): readonly string[] | null | undefined {
+    return this.mode === ResetMode.Keep ? undefined : this.mode === ResetMode.Soft ? [] : null;
+  }
+
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const target = await this.targetAsync(folders.top, status, signal);
     const subject = await this.readAsync(new GitArguments([...Resources.subjectArguments, Resources.endOfOptions, target]), folders.top, signal);

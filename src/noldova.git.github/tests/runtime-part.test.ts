@@ -222,7 +222,9 @@ describe("RuntimePart", () => {
     github.answer(FakeGitHub.json(grant));
     const listed = await Calls.callAsync(context, "git-github.readAccounts");
     const second = await Calls.callAsync(context, "git-github.readSignIn", { account: 2 });
+    const toldBefore = context.events.get("git-github.accountsChanged")?.length ?? 0;
     const picked = await Calls.callAsync(context, "git-github.pickAccount", { ...repository, account: 2 });
+    const toldOfPick = context.events.get("git-github.accountsChanged")?.slice(toldBefore);
     const read = await Calls.callAsync(context, "git-github.readRepositoryAccount", repository);
     const added = await Calls.callAsync(context, "git-github.addAccount");
     const cancelled = await Calls.callAsync(context, "git-github.cancelSignIn", { account: 3 });
@@ -234,6 +236,7 @@ describe("RuntimePart", () => {
 
     assert.deepEqual([HostAccountList.fromJson(listed).accounts.map(t => t.id), second, picked, read],
       [[1, 2], HostSignIn.signedIn(hubot).toJson(), { account: 2 }, { account: 2 }]);
+    assert.deepEqual(toldOfPick, [listed]);
     assert.deepEqual([HostAccountEntry.fromJson(added).id, cancelled, signedOut, failures.map(t => t?.[0])],
       [3, HostSignIn.signedOut().toJson(), HostSignIn.signedOut().toJson(), [FailureCode.NotFound, FailureCode.InvalidParams, FailureCode.InvalidParams]]);
     assert.deepEqual(events.at(-1), { accounts: [{ id: 1, signIn: HostSignIn.signedIn(new HostAccount("octocat", null, null, ["repo"])).toJson() }] });

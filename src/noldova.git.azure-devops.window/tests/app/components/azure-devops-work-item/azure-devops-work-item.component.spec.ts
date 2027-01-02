@@ -7,6 +7,7 @@
  */
 
 import { signal } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccount, HostAccountEntry, HostAccountList, HostSignIn } from "@noldova/git.hosting.protocol";
@@ -23,6 +24,10 @@ import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 import { azureStatus, detailOf, epicItem, githubStatus, INSTANCE, listOf, mine, mineQuery, noMessages, Page, urlOf } from "../../../fixtures/work-items-page.fixture.ts";
 
 describe("AzureDevOpsWorkItemComponent", () => {
+  function entryOf(id: number, login: string, place: string = "dev.azure.com/fabrikam"): HostAccountEntry {
+    return new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(`${login}@fabrikam.test`, null, null, [])), place);
+  }
+
   it("reads the signed-in person's open work items in the instance's project and lists them as a hierarchy, each with its state, sprint and links",
     async () => {
       const page = await new Page().answerMine().openAsync();
@@ -322,6 +327,43 @@ describe("AzureDevOpsWorkItemComponent", () => {
       "Work item 7402"]);
   });
 
+  it("hides the work item the view kept while another kind of document is in front once one of two accounts signed in before the page opened signs out", async () => {
+    const page = new Page().answerMine();
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([entryOf(1, "lee"), entryOf(2, "kim")]));
+    await page.openAsync();
+    page.active.set(false);
+    await page.settleAsync();
+    const kept = page.find(".detail").getAttribute("aria-label");
+    page.answerMine();
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([entryOf(1, "lee")]));
+    await page.settleAsync();
+
+    expect([kept, page.texts(".empty-view")]).toEqual(["Work item 7402", ["Select a work item to see it here."]]);
+  });
+
+  it("drops the work items and a late answer once one of two accounts signed in before the page opened signs out, also when no list was known", async () => {
+    for (const [isLate, isKnown] of [[false, true], [true, true], [false, false], [true, false]] as const) {
+      const page = new Page();
+      if (isKnown)
+        AzureDevOpsAccountList.show(page.context, new HostAccountList([entryOf(1, "lee"), entryOf(2, "kim")]));
+      const release = page.requests.hold(AzureDevOpsNames.readWorkItemsMethod);
+      page.open();
+      await page.requests.askedAsync(1);
+      if (!isLate) {
+        release(listOf(mine));
+        await Wait.until(() => page.find(".item"));
+      }
+      page.answerMine([]);
+      AzureDevOpsAccountList.change(page.context, new HostAccountList([entryOf(1, "lee")]));
+      await page.requests.askedAsync(2);
+      release(listOf(mine));
+      await page.settleAsync();
+
+      expect([page.texts(".item"), page.requests.methods]).toEqual([[], [AzureDevOpsNames.readWorkItemsMethod, AzureDevOpsNames.readWorkItemsMethod]]);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it("keeps the work items through a sign-in that waits, clears them and the view's work item once the person signs out, saying so with Sign in, and reads them anew once they sign in",
     async () => {
       const page = new Page().answerMine();
@@ -379,17 +421,19 @@ describe("AzureDevOpsWorkItemComponent", () => {
 
   it("reads the work items again when an added account signs in or out, but not when only the first account's entry changes", async () => {
     const page = new Page().answerMine();
+    const kim = entryOf(3, "kim");
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([entryOf(1, "octocat", "dev.azure.com/contoso"), kim]));
     await page.openAsync();
     await Wait.until(() => page.find(".detail"));
     const octocat = HostSignIn.signedIn(new HostAccount("octocat", null, null, []));
     const reads = (): number => page.requests.payloads.filter(t => JSON.stringify(t) === JSON.stringify(mineQuery().toJson())).length;
     const counts: number[] = [];
 
-    for (const list of [new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]),
-      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, octocat)]),
-      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, HostSignIn.signedOut())])]) {
+    for (const list of [new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut()), kim]),
+      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, octocat), kim]),
+      new HostAccountList([new HostAccountEntry(1, octocat), new HostAccountEntry(2, HostSignIn.signedOut()), kim])]) {
       page.answerMine();
-      page.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, list.toJson());
+      AzureDevOpsAccountList.change(page.context, list);
       await page.settleAsync();
       counts.push(reads());
     }

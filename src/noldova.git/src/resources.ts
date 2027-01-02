@@ -865,6 +865,12 @@ export class Resources {
   // update-index ends with 1 when a file differs from the index, as any changed one does, and has refreshed the others.
   public static readonly refreshIndexExitCodes: readonly (number | null)[] = [0, 1];
   public static readonly fetchHeadFile: string = "FETCH_HEAD";
+  public static readonly fingerprintSeparator: string = ".";
+  // How many different sets of staged or changed files stay known, which a save of a file already changed adds none to, how many files they may have in all, and how many
+  // of the newest sets stay whatever their size: the two of the status shown, and of the two read after it.
+  public static readonly keptFileSets: number = 64;
+  public static readonly keptFilesInAll: number = 200_000;
+  public static readonly keptFileSetsAlways: number = 6;
   public static readonly missingFingerprint: string = "\0missing";
   public static readonly statusHeader: string = "#";
   public static readonly oidHeader: string = "branch.oid";

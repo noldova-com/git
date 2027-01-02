@@ -616,10 +616,12 @@ describe("GitViewStateService", () => {
   const refused: Error = GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The hook refused.");
   const stale: Error = GitFixtures.failure(FailureCode.Stale);
   const moved: Error = GitFixtures.failure(FailureCode.Stale, null, "The repository changed.");
+  const stageMovedNote: string = "The repository changed since this list was shown, so nothing was staged. Check the list and try again.";
+  const unstageMovedNote: string = "The repository changed since this list was shown, so nothing was unstaged. Check the list and try again.";
   const movedNote: string = "The changes moved since the view showed them, so nothing was committed. Check them and commit again.";
   const runs: readonly (readonly [string, (state: GitViewStateService) => Promise<unknown>, string, JsonValue | Error, string, readonly unknown[]])[] = [
     ["a Stage all that ends", t => t.stageAllAsync(), "git.stage", null, "Fix one", []],
-    ["a Stage all that the runtime refuses as stale", t => t.stageAllAsync(), "git.stage", moved, "Fix one", [GitFixtures.failedNotice("Stage: project", "The repository changed.")]],
+    ["a Stage all that the runtime refuses as stale", t => t.stageAllAsync(), "git.stage", moved, "Fix one", [GitFixtures.warnedNotice("Stage: project", stageMovedNote)]],
     ["a Push that the runtime refuses as stale", t => t.pushAsync(), "git.push", moved, "Fix one", [GitFixtures.failedNotice("Push: project", "The repository changed.")]],
     ["a Discard that the runtime refuses as stale", t => t.discardAsync(["a.ts"]), "git.discard", moved, "Fix one", [GitFixtures.failedNotice("Discard: project", "The repository changed.")]],
     ["a Stage all that fails", t => t.stageAllAsync(), "git.stage", refused, "Fix one", [GitFixtures.failedNotice("Stage: project", "The hook refused.")]],
@@ -628,6 +630,31 @@ describe("GitViewStateService", () => {
     ["a Commit whose changes moved", t => t.commitAsync("Fix one"), "git.commit", stale, "Fix one", [GitFixtures.warnedNotice("Commit: project", movedNote)]],
     ["a Push that fails", t => t.pushAsync(), "git.push", refused, "Fix one", [GitFixtures.failedNotice("Push: project", "The hook refused.")]]
   ];
+
+  const listMoves: readonly (readonly [string, (state: GitViewStateService) => Promise<boolean>, string, string, string])[] = [
+    ["a Stage", t => t.stageAsync(["a.ts"]), "git.stage", "Stage", stageMovedNote],
+    ["a Stage all", t => t.stageAllAsync(), "git.stage", "Stage", stageMovedNote],
+    ["an Unstage", t => t.unstageAsync(["b.ts"]), "git.unstage", "Unstage", unstageMovedNote],
+    ["an Unstage all", t => t.unstageAllAsync(), "git.unstage", "Unstage", unstageMovedNote]
+  ];
+
+  it.each(listMoves)("says that nothing was done when the runtime refuses %s as stale, and tells one that stopped partway or failed as the runtime does", async (_name, run, method, action, note) => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let answer: Error = moved;
+    const entries: readonly StatusEntry[] = [
+      GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified), GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)
+    ];
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": GitFixtures.status(entries).toJson(), [method]: () => answer });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const isDone: boolean = await run(state);
+    answer = GitFixtures.failure(FailureCode.Refused, null, "2 of 3 files were staged, then it stopped.");
+    await run(state);
+
+    expect([isDone, state.staged(), state.busy()]).toEqual([false, 1, false]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.warnedNotice(action, note)], [GitFixtures.failedNotice(action, "2 of 3 files were staged, then it stopped.")]]);
+  });
 
   it.each(runs)("keeps %s in the repository it began in when another one is shown meanwhile, whose lists and message stay its own", async (_name, run, method, answer, draft, notices) => {
     onTestFinished(() => localStorage.removeItem("git.commitDrafts"));
