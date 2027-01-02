@@ -85,6 +85,7 @@ const ACTIONS: Readonly<Record<string, readonly (typeof CHANGES)[number][]>> = {
   "switch": ["commit", "branch", "repository", "branch to switch to", "file"],
   "pull": ["commit", "branch", "repository", "upstream", "fetch address"],
   "push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"],
+  "push from its button": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"],
   "force push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "file"]
 };
 const MOMENTS = ["between the look and the click", "while it waits for another write", "while it is prepared"] as const;
@@ -241,6 +242,9 @@ describe("A write held to what the person saw", () => {
       case "push":
         await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
         return async t => [new PushWriter(runner, hooks, branches, null, await markAsync()), GitSeenRepository.withRemoteOf(t)];
+      case "push from its button":
+        await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
+        return async t => [new PushWriter(runner, hooks, branches), GitSeenRepository.withRemoteOf(t)];
       default: {
         await gitAsync("push", "--quiet", "origin", `${await commitAsync("Elsewhere")}:refs/heads/main`);
         await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
