@@ -48,11 +48,8 @@ export class CommandLog {
     }
   }
 
-  // Logs a failure that no logged command stands for, and answers its id. A read that fails again in the same way, as at every refresh, keeps the entry of its first time.
+  // Logs a failed run that isn't in the log yet, and answers its id.
   public addFailed(commonGitFolder: string | null, line: string, run: CommandRun, output: string): string {
-    const earlier = run.isRead ? this.commands.get(commonGitFolder)?.find(t => t.command.line === line && t.output === output) : undefined;
-    if (!Object.isUndefined(earlier))
-      return earlier.command.id;
     const command = this.newCommand(run.startedAt, line, run.exitCode, run.milliseconds, true);
     this.add(commonGitFolder, new LoggedCommand(command, output));
     return command.id;
@@ -83,8 +80,10 @@ export class CommandLog {
 
   private add(commonGitFolder: string | null, command: LoggedCommand): void {
     const list = this.commands.get(commonGitFolder) ?? [];
+    // In a full log, what fails again in the same way, as a read may at every refresh, takes the place of its earlier time and pushes out nothing else.
+    if (list.length === Resources.commandLogLimit)
+      list.splice(Math.max(0, list.findIndex(t => !Object.isNull(t.output) && t.output === command.output && t.command.line === command.command.line)), 1);
     list.push(command);
-    list.splice(0, Math.max(0, list.length - Resources.commandLogLimit));
     this.commands.set(commonGitFolder, list);
   }
 }

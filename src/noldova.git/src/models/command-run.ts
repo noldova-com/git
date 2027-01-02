@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-// What a failure is told with: the command whose output can be read, if any, and whether git failed at a read, so nothing the person asked for was tried.
+
 import { Access } from "../enums/access.ts";
 import type { ProgramRun } from "./program-run.ts";
 
@@ -26,7 +26,7 @@ export class CommandRun {
   }
 
   public get isRead(): boolean {
-    return this.run.access === Access.Read;
+    return this.run.access !== Access.Write;
   }
 
   public loggedAs(id: string): CommandRun {

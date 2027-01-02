@@ -63,7 +63,7 @@ describe("FailureRecorder", () => {
     assert.ok(!JSON.stringify([first.toJson(), commands.read(folder).toJson(), commands.readOutput(first.commandId)?.toJson()]).includes("made-up"));
   });
 
-  test("logs a read only once it failed, by its command alone, and the same failure again under its one entry", async () => {
+  test("logs a read only once it failed, by its command alone, and each failed run under its own entry", async () => {
     const { commands, failures } = setUp();
     const readAsync = async (text: string): Promise<GitFailure> => await failureOfAsync(failures.answerAsync(GitNames.graphMethod, () => failures.recordAsync(folder, async () => {
       throw new GitFailedException("log", textOf(read("--literal-pathspecs", "log", "--grep=made-up"), text));
@@ -71,10 +71,9 @@ describe("FailureRecorder", () => {
 
     const ids = [(await readAsync("fatal: one")).commandId, (await readAsync("fatal: one")).commandId, (await readAsync("fatal: two")).commandId];
 
-    assert.equal(ids[0], ids[1]);
-    assert.notEqual(ids[0], ids[2]);
+    assert.equal(new Set(ids).size, 3);
     assert.deepEqual(commands.read(folder).commands.map(t => [t.id, t.line, t.exitCode, t.milliseconds, t.hasOutput]),
-      [[ids[1], "git log", 128, 7, true], [ids[2], "git log", 128, 7, true]]);
+      [[ids[0], "git log", 128, 7, true], [ids[1], "git log", 128, 7, true], [ids[2], "git log", 128, 7, true]]);
     assert.equal((await readAsync("fatal: one")).message, "Git couldn't read the repository.");
   });
 

@@ -64,17 +64,35 @@ describe("CommandLog", () => {
     assert.deepEqual(log.readOutput(ids[200] ?? "")?.command.exitCode, null);
   });
 
-  test("keeps an id for the one run it was given to, also when a later read fails in the same way", () => {
+  test("gives each failed run an id of its own, also when a later read fails in the same way", () => {
     const log = new CommandLog(undefined, "r");
     const failAt = (at: number, milliseconds: number, exitCode: number, output: string = "fatal: no"): string =>
       log.addFailed("/work/a/.git", "git log", new CommandRun(ProgramRun.readGit(new GitArguments(["log"]), "/work/a", limits), new Date(at), milliseconds, exitCode), output);
 
     const ids = [failAt(5_000, 7, 128), failAt(9_000, 3, 1), failAt(9_000, 3, 1, "fatal: other")];
 
-    assert.deepEqual(ids, ["r-1", "r-1", "r-2"]);
+    assert.deepEqual(ids, ["r-1", "r-2", "r-3"]);
     assert.deepEqual(log.read("/work/a/.git").commands.map(t => [t.id, t.at, t.milliseconds, t.exitCode]),
-      [["r-1", "1970-01-01T00:00:05Z", 7, 128], ["r-2", "1970-01-01T00:00:09Z", 3, 1]]);
-    assert.deepEqual(log.readOutput("r-1")?.command, log.read("/work/a/.git").commands[0]);
+      [["r-1", "1970-01-01T00:00:05Z", 7, 128], ["r-2", "1970-01-01T00:00:09Z", 3, 1], ["r-3", "1970-01-01T00:00:09Z", 3, 1]]);
+    assert.deepEqual(ids.map(t => log.readOutput(t)?.command), log.read("/work/a/.git").commands);
+    assert.deepEqual(ids.map(t => log.readOutput(t)?.output), ["fatal: no", "fatal: no", "fatal: other"]);
+  });
+
+  test("lets a read that fails again in the same way take its earlier time's place in a full log, and pushes out the oldest command for any other", () => {
+    const log = new CommandLog(undefined, "r");
+    const failLog = (output: string): string =>
+      log.addFailed("/work/a/.git", "git log", new CommandRun(ProgramRun.readGit(new GitArguments(["log"]), "/work/a", limits), new Date(0), 0, 128), output);
+    const idsIn = (): readonly string[] => log.read("/work/a/.git").commands.map(t => t.id);
+    for (let index = 1; index < 200; index++)
+      log.start("/work/a/.git", ["add", `${index}.txt`])(0);
+    failLog("fatal: no");
+
+    failLog("fatal: no");
+    const repeated = idsIn();
+    failLog("fatal: other");
+
+    assert.deepEqual([repeated.length, repeated[0], repeated.slice(-2)], [200, "r-1", ["r-199", "r-201"]]);
+    assert.deepEqual([idsIn().length, idsIn()[0], idsIn().slice(-2)], [200, "r-2", ["r-201", "r-202"]]);
   });
 
   test("takes a clock that moves back as no time", () => {

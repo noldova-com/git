@@ -1204,11 +1204,14 @@ describe("RuntimePart", () => {
       const texts = { folder: partial, path: "a.txt", staged: true };
       const staged = { folder: partial, scope: { kind: DiffScopeKind.Staged }, path: "a.txt" };
       const remote = (await repository.runGitAsync(["-C", partial, "remote", "get-url", "origin"])).trim();
-      const says = (message: string) => (error: unknown): boolean => error instanceof MethodFailureException && error.failure.message === message;
       await assert.rejects(callAsync(GitNames.fileTextsMethod, texts), MethodFailureException);
       await repository.runGitAsync(["-C", partial, "config", "core.sshCommand", "echo 'Something else went wrong at /srv/secret.' >&2; exit 255; :"]);
       await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", "git@example.invalid:team/repo.git"]);
-      await assert.rejects(writeAsync(GitNames.loadDiffMethod, staged), says("Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again."));
+      const failed = await failureOfAsync(writeAsync(GitNames.loadDiffMethod, staged));
+      assert.equal(failed.message, "Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again.");
+      const printed = await outputAsync(failed);
+      assert.equal(printed?.command.line, "git diff");
+      assert.match(printed.output, /^Something else went wrong at \/srv\/secret\.$/mv);
       await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", remote]);
       assert.equal(await writeAsync(GitNames.loadDiffMethod, staged), null);
       const read = GitFileTexts.fromJson(await callAsync(GitNames.fileTextsMethod, texts));
@@ -1683,14 +1686,17 @@ describe("RuntimePart", () => {
         t instanceof MethodFailureException && t.failure.code === DesktopCode.Unauthorized);
     });
 
-    it("logs a read that fails, once however often it fails, and answers what git printed", async () => {
+    it("logs each read that fails under an id of its own, and answers what git printed for each", async () => {
       const readAsync = async (): Promise<GitFailure> => await failureOfAsync(callAsync(GitNames.commitDetailMethod, { folder: repository.folder, id: "1".repeat(40) }));
       const [first, second] = [await readAsync(), await readAsync()];
       const log = GitCommandLog.fromJson(await callAsync(GitNames.commandLogMethod, { folder: repository.folder }));
 
-      assert.deepEqual([first.message, second.commandId, log.commands.map(t => [t.id, t.line, t.hasOutput])],
-        ["Git couldn't read the repository.", first.commandId, [[first.commandId, "git log", true]]]);
-      assert.match((await outputAsync(first))?.output ?? "", /^fatal: bad object/v);
+      assert.deepEqual([first.message, log.commands.map(t => [t.id, t.line, t.hasOutput])],
+        ["Git couldn't read the repository.", [[first.commandId, "git log", true], [second.commandId, "git log", true]]]);
+      assert.notEqual(first.commandId, second.commandId);
+      const printed = [await outputAsync(first), await outputAsync(second)];
+      assert.deepEqual(printed.map(t => t?.command.id), [first.commandId, second.commandId]);
+      assert.ok(printed.every(t => t?.output.startsWith("fatal: bad object")));
     });
 
     it("answers what git printed for a failed clone, whose folder is gone", async () => {

@@ -489,6 +489,25 @@ describe("GitCommandLogComponent", () => {
       expect([gap, unfolded(element)]).toEqual([0, []]);
     });
 
+    it("says nothing of a row that left the log before its details turn out to be gone, and keeps another's message open", async () => {
+      let log: GitCommandLog = new GitCommandLog([failed, other]);
+      const [{ fixture, element }, held, context] = mountHeld(() => log);
+      await until(() => element.querySelectorAll(".expand").length === 2);
+      element.querySelector<HTMLButtonElement>("[data-command=c9] .expand")?.click();
+      const answer = await held.nextAsync("git.commandOutput");
+      log = new GitCommandLog([other]);
+      context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+      await until(() => element.querySelectorAll(".command").length === 1);
+      element.querySelector<HTMLButtonElement>("[data-command=c8] .expand")?.click();
+      await held.answerAsync("git.commandOutput", new GitCommandOutput(other, "fatal: other").toJson());
+      await until(() => unfolded(element).length === 1);
+      answer(null);
+      await Wait.drainedAsync();
+      await fixture.whenStable();
+
+      expect([unfolded(element), textOf(element, ".output-text"), element.querySelector(".note")]).toEqual([["c8"], "fatal: other", null]);
+    });
+
     it("reports a details read that fails", async () => {
       askFor(GitFixtures.folder);
       const { element, handled } = mount(answers(withFailed, new Error("output broke")));

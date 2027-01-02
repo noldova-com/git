@@ -105,9 +105,12 @@ export class GitCommandLogComponent {
       return;
     }
     const details: GitCommandOutput | null | undefined = await this.readOutputAsync(command.id);
+    // The row may have left the list meanwhile, and its answer with it.
+    if (Object.isUndefined(details) || !this.commands().some(t => t.id === command.id))
+      return;
     if (Object.isNull(details))
       this.detailsGone.set(true);
-    else if (!Object.isUndefined(details) && this.commands().some(t => t.id === command.id))
+    else
       this.unfold(details);
   }
 

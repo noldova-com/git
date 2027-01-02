@@ -25,9 +25,10 @@ describe("CommandRun", () => {
     assert.deepEqual([run, logged].map(t => [t.run, t.startedAt.getTime(), t.milliseconds, t.exitCode, t.id]), [[run.run, 5, 7, 128, null], [run.run, 5, 7, 128, "r-1"]]);
   });
 
-  test("is a read only when git could change nothing", () => {
+  test("is a read also when it may load what a partial clone left out, and not when it writes", () => {
     const readOf = (run: ProgramRun): boolean => new CommandRun(run, new Date(0), 0, 0).isRead;
 
-    assert.deepEqual([readOf(ProgramRun.readGit(new GitArguments(["log"]), "/work", limits)), readOf(ProgramRun.loadGit(new GitArguments(["fetch"]), "/work", limits))], [true, false]);
+    assert.deepEqual([readOf(ProgramRun.readGit(new GitArguments(["log"]), "/work", limits)), readOf(ProgramRun.loadGit(new GitArguments(["diff"]), "/work", limits)),
+      readOf(ProgramRun.newGit(new GitArguments(["clone"]), "/work", limits, null))], [true, true, false]);
   });
 });
