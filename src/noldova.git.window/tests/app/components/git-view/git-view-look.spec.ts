@@ -7,7 +7,7 @@
  */
 
 import {
-  ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitCommitSigning, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, LineCounts, LineKind, OperationKind, RemoteTransport,
+  ConflictKind, FailureCode, FileState, GitBranches, GitCode, GitCommitSigning, GitFailure, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, LineCounts, LineKind, OperationKind, RemoteTransport,
   ScanEnd, SigningFormat, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { ApplicationRef, computed } from "@angular/core";
@@ -27,6 +27,8 @@ import { GitViewPhase } from "../../../../src/app/enums/git-view-phase.ts";
 import { GitRunningUndo } from "../../../../src/app/models/git-running-undo.ts";
 import { GitFolder } from "../../../../src/app/services/git-folder.ts";
 import { GitViewOptions } from "../../../../src/app/services/git-view-options.ts";
+import { GitShownFailure } from "../../../../src/app/services/git-shown-failure.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { GitFileRows } from "../../../fixtures/git-file-rows.fixture.ts";
 import { FixtureLine, GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
@@ -352,7 +354,7 @@ describe("GitViewComponent in the kit's look", () => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
     view.element.style.width = "25rem";
-    view.state.failure.set("The index is locked.");
+    view.state.failure.set(new GitShownFailure("The index is locked."));
     await view.fixture.whenStable();
 
     const banner: HTMLElement = view.find("[role=alert]");
@@ -361,6 +363,33 @@ describe("GitViewComponent in the kit's look", () => {
     expect([view.texts("[role=alert] .banner-action"), rem(box(banner).right - banner.clientLeft - dismiss.right), rem(dismiss.left - text.right)]).toEqual([["Dismiss"], 0.625, 0.5]);
 
     await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failure-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("starts Show details at the heading's edge where the failure says no more than the heading, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.Unavailable, null, GitFailure.readFailedMessage, null, "c1") },
+      ".empty");
+    view.element.style.width = "25rem";
+    await view.fixture.whenStable();
+
+    const [heading, details]: readonly DOMRect[] = [".heading", ".show-details"].map(t => box(view.find(t)));
+    expect([rem((details?.left ?? 0) - (heading?.left ?? 1)), rem((details?.top ?? 0) - (heading?.bottom ?? 0))]).toEqual([0, 0.5]);
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failed-heading-${mode}.png` });
+  });
+
+  it.each(AppearanceFixture.modes)("puts Show details between a failure's text and Dismiss, a gap apart and level with it, in %s mode", async mode => {
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": status.toJson() });
+    view.element.style.width = "25rem";
+    view.state.failure.set(new GitShownFailure("Git couldn't read the repository.", GitFixtures.folder, "c1"));
+    await view.fixture.whenStable();
+
+    const [text, details, dismiss]: readonly DOMRect[] = [".banner-text", ".show-details", ".banner-action"].map(t => box(view.find(`[role=alert] ${t}`)));
+    expect([rem((details?.left ?? 0) - (text?.right ?? 0)), rem((dismiss?.left ?? 0) - (details?.right ?? 0))]).toEqual([0.5, 0.5]);
+    expect(rem((details?.top ?? 0) + (details?.height ?? 0) / 2)).toBe(rem((dismiss?.top ?? 1) + (dismiss?.height ?? 0) / 2));
+
+    await page.screenshot({ element: view.element, path: `${screenshots}/git-view-failure-details-${mode}.png` });
   });
 
   it.each(AppearanceFixture.modes)("lays the operation's actions in a row under its text, from the text's start, Resolve conflicts first and Abort last, a gap apart and the same height, in %s mode", async mode => {
@@ -481,7 +510,8 @@ describe("GitViewComponent in the kit's look", () => {
     ["not-repository", GitFixtures.failure(FailureCode.NotRepository), "Not a Git repository"],
     ["folder-unreadable", GitFixtures.failure(FailureCode.Unavailable, GitCode.FolderUnreadable), "Can't read this folder"],
     ["git-missing", GitFixtures.failure(FailureCode.Unavailable, GitCode.GitMissing), "Git isn't installed"],
-    ["too-old", GitFixtures.failure(FailureCode.Unavailable, GitCode.GitTooOld, "Git is too old.", "2.34.1"), "Git 2.34.1 is too old"]
+    ["too-old", GitFixtures.failure(FailureCode.Unavailable, GitCode.GitTooOld, "Git is too old.", "2.34.1"), "Git 2.34.1 is too old"],
+    ["failed", GitFixtures.failure(FailureCode.Git, null, "The repository's configuration can't be read.", null, "c1"), Resources.failedHeading]
   ] as const;
 
   it.each(emptyStates.flatMap(([name, failure, heading]) => AppearanceFixture.modes.map(mode => [name, mode, failure, heading] as const)))("draws the %s state's icon, heading and text on one edge in %s mode", async (name, mode, failure, heading) => {

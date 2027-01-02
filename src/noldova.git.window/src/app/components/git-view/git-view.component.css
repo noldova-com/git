@@ -95,6 +95,10 @@
   flex: none;
 }
 
+.details-at-edge {
+  margin-inline-start: 0;
+}
+
 .banner-icon.spin {
   animation: spin 1s steps(20, end) infinite;
 

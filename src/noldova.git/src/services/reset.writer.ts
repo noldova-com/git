@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, ResetMode, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, ResetMode, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -78,7 +78,7 @@ export class ResetWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.resetArguments, Resources.resetOptionOf(this.undo), target]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, ResetWriter.LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.resetCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.resetCommand, result.errorText);
   }
 
   // Without a commit it goes to the parent of the one the status was read on, never of whatever is checked out now.
@@ -90,14 +90,14 @@ export class ResetWriter implements IGitWrite {
     if (result.exit.code === Resources.refMissingExitCode)
       throw new UndoCommitRootException();
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.revParseCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.revParseCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
   }
 
   private async readAsync(gitArguments: GitArguments, top: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ResetWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
   }
 }

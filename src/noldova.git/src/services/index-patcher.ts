@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { FileChange, UntrustedSource } from "@noldova/git.protocol";
+import { FileChange } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
@@ -43,7 +43,7 @@ export class IndexPatcher {
     const read = ProgramRun.readGit(new GitArguments([...filters, ...options], [], paths), top, IndexPatcher.READ_LIMITS, signal);
     const result = await this.runner.runAsync(read);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.diffCommand, result.errorText);
     const files = DiffParser.parse(result.output, result.isTruncated).files;
     const file = files[0];
     if (files.length !== 1 || Object.isUndefined(file) || !IndexPatcher.CHANGES.includes(file.change) || file.binary || file.truncated || !Object.isNull(file.submodule)
@@ -59,7 +59,7 @@ export class IndexPatcher {
     const run = ProgramRun.writeGit(options, folders.top, folders.gitFolder, folders.commonGitFolder, IndexPatcher.WRITE_LIMITS, signal);
     const result = await this.runner.runAsync(run.withInput(this.patchOf(hunk)));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.applyCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.applyCommand, result.errorText);
   }
 
   private patchOf(hunk: Buffer): Buffer {

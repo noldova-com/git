@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { GitMessageReference, GitMessageReferences, UntrustedSource } from "@noldova/git.protocol";
+import { GitMessageReference, GitMessageReferences } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
@@ -34,7 +35,7 @@ export class MessageReferenceReader {
       const head = await this.runner.runAsync(ProgramRun.readGit(MessageReferenceReader.HEAD, top, MessageReferenceReader.LIMITS, signal));
       if (head.exit.code === Resources.revisionMissingExitCode)
         return new GitMessageReferences([], false);
-      throw MessageReferenceReader.failed(listed.errors);
+      throw MessageReferenceReader.failed(listed);
     }
     if (listed.isTruncated)
       throw MessageReferenceReader.unreadable();
@@ -46,7 +47,7 @@ export class MessageReferenceReader {
       .withInput(Buffer.from(shown.map(t => t + Resources.lineEnd).join(""), Resources.utf8Encoding));
     const matched = await this.runner.runAsync(run);
     if (matched.exit.code !== 0)
-      throw MessageReferenceReader.failed(matched.errors);
+      throw MessageReferenceReader.failed(matched);
     if (matched.isTruncated)
       throw MessageReferenceReader.unreadable();
     return new GitMessageReferences(MessageReferenceReader.parse(matched.output.toString(Resources.utf8Encoding)), ids.length > limit);
@@ -73,8 +74,8 @@ export class MessageReferenceReader {
     return references;
   }
 
-  private static failed(errors: Buffer): GitFailedException {
-    return new GitFailedException(Resources.logCommand, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failed(result: ProgramResult): GitFailedException {
+    return new GitFailedException(Resources.logCommand, result.errorText);
   }
 
   private static unreadable(): UnreadableOutputException {

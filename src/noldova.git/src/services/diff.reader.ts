@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { DiffFile, type DiffScope, DiffScopeKind, DiffTotals, FileChange, GitDiff, UntrustedSource } from "@noldova/git.protocol";
+import { DiffFile, type DiffScope, DiffScopeKind, DiffTotals, FileChange, GitDiff } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
@@ -127,7 +127,7 @@ export class DiffReader {
   }
 
   private static failure(command: string, result: ProgramResult): GitFailureException {
-    const output = { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
+    const output = result.errorText;
     const unsafe = Resources.unsafeRepositoryPattern.exec(output.text)?.groups?.[Resources.folderGroup];
     if (!Object.isUndefined(unsafe))
       return new UnsafeRepositoryException(LogReader.toLine(unsafe), output);

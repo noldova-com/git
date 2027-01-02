@@ -13,10 +13,11 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import type { GitConflictDetail } from "../../models/git-conflict-detail.ts";
 import { Resources } from "../../../resources.ts";
 import { GitConflictDetails } from "../../services/git-conflict-details.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-conflict-detail",
-  imports: [CodeTextComponent],
+  imports: [CodeTextComponent, GitShowDetailsComponent],
   templateUrl: "./git-conflict-detail.component.html",
   styleUrl: "./git-conflict-detail.component.css"
 })

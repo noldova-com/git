@@ -15,7 +15,7 @@ import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ConflictKind, FailureCode, FileState, GitCode, GitJournal, GitJournalEntry, GitOperation, GitRemote, GitRepositoryScan, type GitStatus, OperationKind, RemoteTransport, ScanEnd, StatusUpstream,
-  GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
+  GitFailure, GitPathsParams, GitUndoParams, type StatusEntry, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -85,6 +85,7 @@ describe("GitViewComponent", () => {
 
     expect([...element.querySelectorAll(".empty-icon, .heading, .text")].map(t => (t.textContent ?? "").trim()))
       .toEqual(["error", "The app's folder couldn't be read", "No chat is shown."]);
+    expect(element.querySelectorAll(".show-details").length).toBe(0);
     expect([element.querySelectorAll(".actions").length, context.callsOf("requestAsync")]).toEqual([0, []]);
   });
 
@@ -418,6 +419,14 @@ describe("GitViewComponent", () => {
       ".empty");
 
     expect(view.texts(".heading, .text")).toEqual(["Git couldn't read this folder", "The folder is owned by another user."]);
+    expect(view.all(".show-details").length).toBe(0);
+  });
+
+  it("leaves out a failure's sentence that only repeats the heading, and keeps its Show details", async () => {
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.failure(FailureCode.Unavailable, null, GitFailure.readFailedMessage, null, "c1") },
+      ".empty");
+
+    expect(view.texts(".heading, .text, .show-details")).toEqual(["Git couldn't read this folder", "Show details"]);
   });
 
   it("shows the branch, the remote, the merge in progress, the file groups and the commit card, in that order", async () => {
@@ -756,7 +765,7 @@ describe("GitViewComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.watch": () => watchFails ? GitFixtures.lost("no watch") : null });
 
     await view.waitForAsync("[role=status]");
-    const notice: readonly string[] = view.texts("[role=status] > *");
+    const notice: readonly string[] = view.texts("[role=status] > :not(nol-git-show-details)");
     const reads: number = view.uncountedReads();
     watchFails = false;
     const follows = vi.spyOn(view.state, "followAgainAsync");
@@ -1028,7 +1037,7 @@ describe("GitViewComponent", () => {
     const view: GitViewFixture = await GitViewFixture.renderAsync({
       ...GitFixtures.watching,
       "git.status": GitFixtures.status([GitFixtures.entry("b.ts", FileState.Modified, FileState.Unmodified)]).toJson(),
-      "git.branches": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.")
+      "git.branches": GitFixtures.failure(FailureCode.Git, GitCode.IndexLocked, "The index is locked.", null, "c1")
     });
     await view.state.loadBranchesAsync();
     await view.waitForAsync("[role=alert]");
@@ -1040,7 +1049,7 @@ describe("GitViewComponent", () => {
     dismiss.focus();
     await view.clickAsync("[role=alert] .banner-action");
 
-    expect([alert, view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([["error", "The index is locked.", "Dismiss"], 0, true]);
+    expect([alert, view.all("[role=alert]").length, !Object.isUndefined(next) && document.activeElement === next]).toEqual([["error", "The index is locked.", "Show details", "Dismiss"], 0, true]);
   });
 
   it.each([

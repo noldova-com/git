@@ -23,6 +23,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { ExpectedFailureFixture } from "../fixtures/expected-failure.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
@@ -160,12 +161,11 @@ describe("BranchesReader", () => {
 
     const runner = new ScriptedRunnerFixture(supervisor.context);
     runner.failing = "remote";
-    await assert.rejects(readerOn(runner).readAsync(repository.folder), {
+    await assert.rejects(readerOn(runner).readAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
       code: FailureCode.Unavailable,
-      message: "git remote failed; its output comes with the failure as untrusted text.",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      message: "git remote failed; its output comes with the failure as untrusted text."
+    }));
   });
 
   test("refuses a list of branches, remote branches or merged branches git cut at the read's size limit", async () => {
@@ -193,13 +193,12 @@ describe("BranchesReader", () => {
     const failing = readerOn(runner);
     runner.failing = "symbolic-ref";
     runner.failingCode = 128;
-    await assert.rejects(failing.readAsync(repository.folder), {
+    await assert.rejects(failing.readAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
       code: FailureCode.Unavailable,
       command: "symbolic-ref",
-      message: "git symbolic-ref failed; its output comes with the failure as untrusted text.",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      message: "git symbolic-ref failed; its output comes with the failure as untrusted text."
+    }));
   });
 
   test("reads the local branches merged into the first remote whose HEAD names a branch, and that branch", async () => {
@@ -231,11 +230,10 @@ describe("BranchesReader", () => {
     const runner = new ScriptedRunnerFixture(supervisor.context);
     runner.failing = "symbolic-ref";
     runner.failingCode = 128;
-    await assert.rejects(readerOn(runner).readMergedAsync(repository.folder), {
+    await assert.rejects(readerOn(runner).readMergedAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
-      command: "symbolic-ref",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      command: "symbolic-ref"
+    }));
   });
 
   test("reads how far each remote branch is ahead of and behind HEAD, skipping each remote's HEAD, the branches level with it and a ref that names no commit, on a git from 2.41", async () => {
@@ -297,16 +295,14 @@ describe("BranchesReader", () => {
     const failing = readerOnGit("2.41.0", runner);
     runner.failing = "rev-parse";
     runner.failingCode = 128;
-    await assert.rejects(failing.readRemoteTracksAsync(repository.folder), {
+    await assert.rejects(failing.readRemoteTracksAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
-      command: "rev-parse",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      command: "rev-parse"
+    }));
     runner.failing = "ahead-behind";
-    await assert.rejects(failing.readRemoteTracksAsync(repository.folder), {
+    await assert.rejects(failing.readRemoteTracksAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
-      command: "for-each-ref",
-      output: { text: "scripted failure\n", source: UntrustedSource.Repository }
-    });
+      command: "for-each-ref"
+    }));
   });
 });

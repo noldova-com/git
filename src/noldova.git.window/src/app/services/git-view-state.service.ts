@@ -40,6 +40,7 @@ import { GitFolderWatch } from "./git-folder-watch.ts";
 import { GitNewBranch } from "./git-new-branch.ts";
 import { GitPendingSwitch } from "./git-pending-switch.ts";
 import { GitRuntimeClient } from "./git-runtime-client.ts";
+import { GitShownFailure } from "./git-shown-failure.ts";
 import { GitSigningRead } from "../models/git-signing-read.ts";
 
 // The read whose status a counted read is for: the folder, and the read's number, which a later read moves on.
@@ -91,12 +92,12 @@ export class GitViewStateService {
   public readonly isCounted: Signal<boolean> = computed(() => !Object.isNull(this.status()) && this.counted() === this.status());
   public readonly branches: WritableSignal<GitBranches | null> = signal(null);
   public readonly pullHooks: WritableSignal<readonly string[] | null> = signal(null);
-  public readonly failure: WritableSignal<string | null> = signal(null);
-  public readonly watchFailure: WritableSignal<string | null> = signal(null);
+  public readonly failure: WritableSignal<GitShownFailure | null> = signal(null);
+  public readonly watchFailure: WritableSignal<GitShownFailure | null> = signal(null);
   // Whether git took too long to read the status since the shown one, which may be old by now.
   public readonly isStatusOld: WritableSignal<boolean> = signal(false);
   public readonly readFolder: WritableSignal<string> = signal("");
-  public readonly readFailure: WritableSignal<string> = signal("");
+  public readonly readFailure: WritableSignal<GitShownFailure | null> = signal(null);
   public readonly gitVersion: WritableSignal<string | null> = signal(null);
   public readonly busy: WritableSignal<boolean> = signal(false);
   // The action the running write was started by, named when the person tries another while it runs.
@@ -203,7 +204,7 @@ export class GitViewStateService {
   }
 
   public static messageOf(error: unknown): string {
-    return GitRuntimeClient.failureOf(error)?.message ?? (error instanceof Error ? error.message : String(error));
+    return GitShownFailure.messageOf(error);
   }
 
   // The repository shown and its status, which an action takes as the person asks for it; null until the shown repository's own status is read.
@@ -231,15 +232,16 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      await this.notices.failAsync(Resources.formatRepositoryAction(action, folder), GitViewStateService.messageOf(error));
+      const failed: GitShownFailure = GitShownFailure.of(error, folder);
+      await this.notices.failAsync(Resources.formatRepositoryAction(action, folder), failed.message, failed.actions);
       return null;
     }
   }
 
   // Says why the action failed in the repository, which its title names, once the view shows another one and nothing shown says it.
-  public async failElsewhereAsync(folder: string, action: string, message: string): Promise<void> {
+  public async failElsewhereAsync(folder: string, action: string, failed: GitShownFailure): Promise<void> {
     if (this.folder() !== folder)
-      await this.notices.failAsync(this.titleOf(action, folder), message);
+      await this.notices.failAsync(this.titleOf(action, folder), failed.message, failed.actions);
   }
 
   // Says that nothing was discarded, since the path can be shown for more than one file.
@@ -292,7 +294,7 @@ export class GitViewStateService {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       if (isCurrent())
-        this.failure.set(GitViewStateService.messageOf(error));
+        this.failure.set(GitShownFailure.of(error, folder));
     }
   }
 
@@ -666,7 +668,7 @@ export class GitViewStateService {
       if (!GitRuntimeClient.isFailure(error))
         this.errors.handleError(error);
       else if (amendment === this.amendments)
-        await this.notices.warnAsync(Resources.amendCommitLabel, GitViewStateService.messageOf(error));
+        await this.notices.warnAsync(Resources.amendCommitLabel, GitViewStateService.messageOf(error), GitShownFailure.of(error, folder).actions);
     }
   }
 
@@ -850,7 +852,7 @@ export class GitViewStateService {
         return;
       this.context.log(Resources.formatWatchFailed(String(error)));
       if (opened === this.opened)
-        this.watchFailure.set(Resources.formatWatchFailed(GitViewStateService.messageOf(error)));
+        this.watchFailure.set(GitShownFailure.of(error, folder, Resources.formatWatchFailed(GitViewStateService.messageOf(error))));
     }
   }
 
@@ -1020,8 +1022,10 @@ export class GitViewStateService {
     catch (error) {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
-      if (!GitRuntimeClient.isCancelled(error) && ((saysStale ?? target.folder !== this.folder()) || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale))
-        await this.notices.failAsync(this.titleOf(action, target.folder), GitViewStateService.messageOf(error), actionsOf(error));
+      if (!GitRuntimeClient.isCancelled(error) && ((saysStale ?? target.folder !== this.folder()) || GitRuntimeClient.failureOf(error)?.code !== FailureCode.Stale)) {
+        const failed: GitShownFailure = GitShownFailure.of(error, target.folder);
+        await this.notices.failAsync(this.titleOf(action, target.folder), failed.message, [...actionsOf(error), ...failed.actions]);
+      }
       return false;
     }
   }
@@ -1075,14 +1079,15 @@ export class GitViewStateService {
   private showNoFolder(): void {
     const failure: string | null = this.folderFailure();
     this.show(!Object.isNull(failure) ? GitViewPhase.FolderFailed : GitFolder.isLooking() ? GitViewPhase.Loading : GitViewPhase.NoFolder, null);
-    this.readFailure.set(failure ?? "");
+    this.readFailure.set(Object.isNull(failure) ? null : new GitShownFailure(failure));
   }
 
   private showFailure(error: unknown): void {
     const failure: GitFailure | null = GitRuntimeClient.failureOf(error);
     this.show(GitViewStateService.phaseOf(failure), null);
-    this.failure.set(GitViewStateService.messageOf(error));
-    this.readFailure.set(GitViewStateService.messageOf(error));
+    const shown: GitShownFailure = GitShownFailure.of(error, this.folder());
+    this.failure.set(shown);
+    this.readFailure.set(shown);
     this.gitVersion.set(failure?.gitVersion ?? null);
   }
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { GitWorktree, GitWorktrees, ProtocolException, UntrustedSource } from "@noldova/git.protocol";
+import { GitWorktree, GitWorktrees, ProtocolException } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
@@ -30,7 +30,7 @@ export class WorktreesReader {
   public async readAsync(top: string, signal?: AbortSignal): Promise<GitWorktrees> {
     const result = await this.runner.runAsync(ProgramRun.readGit(WorktreesReader.ARGUMENTS, top, WorktreesReader.LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.worktreeListCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.worktreeListCommand, result.errorText);
     if (result.isTruncated)
       throw new WorktreeListTruncatedException();
     try {

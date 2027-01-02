@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { GitShownFailure } from "../services/git-shown-failure.ts";
+
 export class GitBulkOutcome {
   public readonly repository: string;
-  public readonly reason: string;
+  public readonly reason: GitShownFailure;
 
-  public constructor(repository: string, reason: string) {
+  public constructor(repository: string, reason: GitShownFailure) {
     this.repository = repository;
     this.reason = reason;
   }

@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -68,7 +68,7 @@ export class PullWriter implements IGitWrite {
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);
-    const output = { text: errors, source: UntrustedSource.Repository };
+    const output = result.errorText;
     const files = Resources.overwrittenByMergePattern.exec(errors.replaceAll(Resources.crlf, Resources.lineEnd))?.groups?.[Resources.filesGroup];
     if (!Object.isUndefined(files)) {
       const paths = files.split(Resources.lineEnd).filter(t => t.length > 0).map(t => LogReader.toLine(t.slice(1)));

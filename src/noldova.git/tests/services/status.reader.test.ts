@@ -327,7 +327,7 @@ describe("StatusReader", () => {
 
     await assert.rejects(reader.readAsync(new RepositoryFolders(outside, path.join(outside, ".git"), path.join(outside, ".git"))), (error: unknown) => {
       assert.ok(error instanceof GitFailedException && !Object.isNull(error.output));
-      assert.deepEqual({ ...error }, { name: "GitFailedException", code: FailureCode.Unavailable, gitCode: null, command: "status", output: { text: error.output.text, source: UntrustedSource.Repository } });
+      assert.deepEqual([error.name, error.code, error.gitCode, error.command, error.output.source], ["GitFailedException", FailureCode.Unavailable, null, "status", UntrustedSource.Repository]);
       assert.equal(error.message, "git status failed; its output comes with the failure as untrusted text.");
       assert.match(error.output.text, /not a git repository/v);
       return true;

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
@@ -87,8 +87,8 @@ export class PickWriter implements IGitWrite {
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal));
     if (result.exit.code === 0)
       return;
-    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
-    const output = { text, source: UntrustedSource.Repository };
+    const text = result.printed;
+    const output = result.toText(text);
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);
     const isEmpty = Resources.pickEmptyPattern.test(text);
@@ -110,7 +110,7 @@ export class PickWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.pickCommitArguments, Resources.endOfOptions, this.id]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PickWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     const [parents = "", subject = ""] = result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter);
     return new PickedCommit(parents.trim().split(Resources.space).length > 1, LogReader.toLine(subject.trimEnd()));
   }

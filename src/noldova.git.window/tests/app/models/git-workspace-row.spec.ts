@@ -21,13 +21,14 @@ import { GitPullRequestList } from "../../../src/app/models/git-pull-request-lis
 import { GitPullRequestRow } from "../../../src/app/models/git-pull-request-row.ts";
 import { GitRepositorySummary } from "../../../src/app/models/git-repository-summary.ts";
 import { GitWorkspaceRow } from "../../../src/app/models/git-workspace-row.ts";
+import { GitShownFailure } from "../../../src/app/services/git-shown-failure.ts";
 import { Resources } from "../../../src/resources.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitWorkspaceRow", () => {
   const folder: string = "/work/site";
   const modified = (path: string): StatusEntry => GitFixtures.entry(path, FileState.Modified, FileState.Unmodified);
-  const summaryOf = (status: GitStatus | null, isFetching: boolean = false, failure: string | null = null): GitRepositorySummary =>
+  const summaryOf = (status: GitStatus | null, isFetching: boolean = false, failure: GitShownFailure | null = null): GitRepositorySummary =>
     new GitRepositorySummary(folder, status, isFetching, failure);
   const texts = (summary: GitRepositorySummary | null): readonly string[] => {
     const row: GitWorkspaceRow = new GitWorkspaceRow(folder, signal(summary), signal(undefined), signal(false));
@@ -69,13 +70,13 @@ describe("GitWorkspaceRow", () => {
   });
 
   it("names the row by its folder, and carries a failure and whether there are conflicts", () => {
-    const failed: GitWorkspaceRow = new GitWorkspaceRow(folder, signal(summaryOf(null, false, "Not a repository.")), signal(undefined), signal(false));
+    const failed: GitWorkspaceRow = new GitWorkspaceRow(folder, signal(summaryOf(null, false, new GitShownFailure("Not a repository."))), signal(undefined), signal(false));
     const empty: GitWorkspaceRow = new GitWorkspaceRow(folder, signal(null), signal(undefined), signal(false));
     const conflicted: GitWorkspaceRow = new GitWorkspaceRow(folder, signal(summaryOf(GitFixtures.status([
       GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)
     ], null, { branch: "main" }))), signal(undefined), signal(false));
 
-    expect([failed.name, failed.failure(), failed.hasConflicts()]).toEqual(["site", "Not a repository.", false]);
+    expect([failed.name, failed.failure()?.message, failed.hasConflicts()]).toEqual(["site", "Not a repository.", false]);
     expect([empty.failure(), empty.hasConflicts(), conflicted.hasConflicts()]).toEqual([null, false, true]);
   });
 

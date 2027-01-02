@@ -27,6 +27,7 @@ import {
   GitCloneCancelParams,
   GitCloneParams,
   GitCloneProgress,
+  GitCommandOutputParams,
   GitFolderParams,
   GitForcePushParams,
   GitHooks,
@@ -106,7 +107,6 @@ import { KeyQueue } from "./services/key-queue.ts";
 import { GraphReader } from "./services/graph.reader.ts";
 import { IndexRefresher } from "./services/index-refresher.ts";
 import { LogReader } from "./services/log.reader.ts";
-import { MethodFailures } from "./services/method-failures.ts";
 import { ProgramRunner } from "./services/program-runner.ts";
 import { PickWriter } from "./services/pick.writer.ts";
 import { PredictionReader } from "./services/prediction.reader.ts";
@@ -146,6 +146,7 @@ import { CommandLog } from "./services/command-log.ts";
 import { ConflictReader } from "./services/conflict.reader.ts";
 import { FileCopier } from "./services/file-copier.ts";
 import { FileTextsReader } from "./services/file-texts.reader.ts";
+import { FailureRecorder } from "./services/failure-recorder.ts";
 import { FolderWatches } from "./services/folder-watches.ts";
 import { MarkerCheckReader } from "./services/marker-check.reader.ts";
 import { MessageReferenceReader } from "./services/message-reference.reader.ts";
@@ -202,6 +203,7 @@ export class RuntimePart implements IRuntimePart {
 
   private async startAsync(context: IRuntimePartContext): Promise<void> {
     const commands = new CommandLog();
+    const failures = new FailureRecorder(commands);
     const copier = new FileCopier(context, process.platform);
     const runner = new ProgramRunner(context, commands, Resources.gitPlatformOptions[process.platform]);
     const versions = new GitVersionReader(runner);
@@ -253,12 +255,12 @@ export class RuntimePart implements IRuntimePart {
       read: (folders: RepositoryFolders, params: T, signal: AbortSignal) => Promise<IJsonAnswer>,
       laneOf: (top: string, params: T) => string = top => `${top}\u0000${name}`): void =>
       context.registerMethod(name, {
-        handleAsync: request => RuntimePart.answerAsync(async () => {
+        handleAsync: request => failures.answerAsync(name, async () => {
           const params = parse(request.payload);
           const folders = await repositories.readBoundAsync(params);
           const lane = laneOf(folders.top, params);
           return (await sharedReads.runAsync(lane, `${name}\u0000${JSON.stringify(request.payload)}`, request.signal,
-            signal => read(folders, params, signal))).toJson();
+            signal => failures.recordAsync(folders.commonGitFolder, () => read(folders, params, signal)))).toJson();
         })
       });
     const readStatusAsync = (folders: RepositoryFolders, signal: AbortSignal): Promise<GitStatus> => monitor.readAsync(folders.top, async () => {
@@ -308,13 +310,13 @@ export class RuntimePart implements IRuntimePart {
       (folders, params, signal) => pushDestinations.readAsync(folders.top, params.remote, signal));
     const gravatars = new GravatarReader((url, init) => fetch(url, init), context.log);
     context.registerMethod(GitNames.avatarMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.avatarMethod, async () => {
         const params = GitAvatarParams.fromJson(request.payload);
         return new GitAvatar(context.settings.read(Resources.gravatarSetting) === false ? null : await gravatars.readAsync(params.email, request.signal)).toJson();
       })
     });
     context.registerMethod(GitNames.scanRepositoriesMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => (await scans.readAsync(GitFolderParams.fromJson(request.payload).folder, request.signal)).toJson())
+      handleAsync: request => failures.answerAsync(GitNames.scanRepositoriesMethod, async () => (await scans.readAsync(GitFolderParams.fromJson(request.payload).folder, request.signal)).toJson())
     });
     register(GitNames.conflictMethod, t => GitConflictParams.fromJson(t), (folders, params, signal) => conflicts.readAsync(folders, params.path, signal));
     register(GitNames.fileTextsMethod, t => GitFileTextsParams.fromJson(t), (folders, params, signal) =>
@@ -323,7 +325,7 @@ export class RuntimePart implements IRuntimePart {
     context.publishService(GitNames.repositoriesService, new RepositoryStatuses(repositories, statuses, new RemoteReader(runner),
       new PushedMessagesReader(runner), this.reads));
     context.registerMethod(GitNames.watchMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.watchMethod, async () => {
         const params = GitFolderParams.fromJson(request.payload);
         const watch = watches.begin(request.connection, request.window, params.folder);
         let folders: RepositoryFolders;
@@ -350,7 +352,7 @@ export class RuntimePart implements IRuntimePart {
       })
     });
     context.registerMethod(GitNames.unwatchMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.unwatchMethod, async () => {
         const params = GitFolderParams.fromJson(request.payload);
         const top = watches.remove(request.connection, request.window, params.folder);
         if (!Object.isNull(top))
@@ -360,7 +362,7 @@ export class RuntimePart implements IRuntimePart {
       })
     });
     context.registerMethod(GitNames.visibleMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.visibleMethod, async () => {
         watches.setVisible(request.connection, request.window, GitVisibleParams.fromJson(request.payload).visible);
         showWatched();
         return null;
@@ -389,8 +391,14 @@ export class RuntimePart implements IRuntimePart {
         throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
       return window;
     };
+    context.registerMethod(GitNames.commandOutputMethod, {
+      handleAsync: request => failures.answerAsync(GitNames.commandOutputMethod, async () => {
+        windowOf(request.client, request.window);
+        return commands.readOutput(GitCommandOutputParams.fromJson(request.payload).id)?.toJson() ?? null;
+      })
+    });
     context.registerMethod(GitNames.loadDiffMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.loadDiffMethod, async () => {
         windowOf(request.client, request.window);
         const params = GitDiffParams.fromJson(request.payload);
         const { top } = await repositories.readAsync(params.folder);
@@ -408,20 +416,21 @@ export class RuntimePart implements IRuntimePart {
       parse: (payload: unknown) => T,
       write: (params: T) => IGitWrite): void =>
       context.registerMethod(name, {
-        handleAsync: request => RuntimePart.answerAsync(async () => {
+        handleAsync: request => failures.answerAsync(name, async () => {
           if (request.client !== ShellClients.mainProcess || Object.isNull(request.window))
             throw new MethodFailureException(new Failure(DesktopCode.Unauthorized, Resources.mainProcessOnly));
           const params = parse(request.payload);
           const action = write(params);
           let answer: JsonValue = null;
           const folders = await repositories.readBoundAsync(params);
-          await writes.runAsync(folders, params.basedOn, action, null, request.signal, (after, status, entry) => {
+          const bound = await boundToAsync(params, folders);
+          await failures.recordAsync(folders.commonGitFolder, () => writes.runAsync(folders, params.basedOn, action, null, request.signal, (after, status, entry) => {
             if (action instanceof DiscardWriter)
               answer = entry.toJson();
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
               answer = after.head;
-          }, await boundToAsync(params, folders), params.seen ?? null);
+          }, bound, params.seen ?? null));
           return answer;
         })
       });
@@ -432,7 +441,7 @@ export class RuntimePart implements IRuntimePart {
     const stageProgress = context.declareEvent(GitNames.stageProgressEvent);
     const stageCancels = new StageCancels();
     context.registerMethod(GitNames.stageMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.stageMethod, async () => {
         const window = windowOf(request.client, request.window);
         const params = GitPathsParams.fromJson(request.payload);
         const progress = params.progress;
@@ -442,16 +451,16 @@ export class RuntimePart implements IRuntimePart {
         const cancel = new StageCancel(keyOf(request.connection, progress));
         await stageCancels.runAsync(cancel, async () => {
           const folders = await repositories.readBoundAsync(params);
-          await writes.runAsync(folders, params.basedOn,
+          const bound = await boundToAsync(params, folders);
+          await failures.recordAsync(folders.commonGitFolder, () => writes.runAsync(folders, params.basedOn,
             new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false),
-              StatusFingerprint.listedIn(params.basedOn)), null, request.signal, undefined,
-            await boundToAsync(params, folders));
+              StatusFingerprint.listedIn(params.basedOn)), null, request.signal, undefined, bound));
         });
         return null;
       })
     });
     context.registerMethod(GitNames.cancelStageMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.cancelStageMethod, async () => {
         windowOf(request.client, request.window);
         stageCancels.cancel(keyOf(request.connection, GitStageCancelParams.fromJson(request.payload).progress));
         return null;
@@ -488,7 +497,7 @@ export class RuntimePart implements IRuntimePart {
     const undoProgress = context.declareEvent(GitNames.undoProgressEvent);
     const undoCancels = new UndoCancels();
     context.registerMethod(GitNames.undoMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.undoMethod, async () => {
         const window = windowOf(request.client, request.window);
         const params = GitUndoParams.fromJson(request.payload);
         const progress = params.progress;
@@ -498,14 +507,16 @@ export class RuntimePart implements IRuntimePart {
         });
         await undoCancels.runAsync(cancel, async () => {
           const folders = await repositories.readAsync(params.folder);
-          await writes.runAsync(folders, params.basedOn, new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
-            AbortSignal.any([request.signal, cancel.signal]), undefined, await boundToAsync(params, folders));
+          const bound = await boundToAsync(params, folders);
+          await failures.recordAsync(folders.commonGitFolder, () => writes.runAsync(folders, params.basedOn,
+            new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
+            AbortSignal.any([request.signal, cancel.signal]), undefined, bound));
         });
         return null;
       })
     });
     context.registerMethod(GitNames.cancelUndoMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.cancelUndoMethod, async () => {
         windowOf(request.client, request.window);
         undoCancels.cancel(keyOf(request.connection, GitUndoCancelParams.fromJson(request.payload).progress));
         return null;
@@ -537,7 +548,7 @@ export class RuntimePart implements IRuntimePart {
     const registerNew = <T>(name: string, parse: (payload: unknown) => T, progressOf: (params: T) => string | null,
       write: (params: T, connection: number, window: number) => INewRepositoryWrite): void =>
       context.registerMethod(name, {
-        handleAsync: request => RuntimePart.answerAsync(async () => {
+        handleAsync: request => failures.answerAsync(name, async () => {
           const window = windowOf(request.client, request.window);
           const params = parse(request.payload);
           const entry = new CloneCancel(keyOf(request.connection, progressOf(params)));
@@ -556,7 +567,7 @@ export class RuntimePart implements IRuntimePart {
     }));
     registerNew(GitNames.initMethod, t => GitFolderParams.fromJson(t), () => null, t => new InitWriter(runner, repositories, t.folder));
     context.registerMethod(GitNames.cancelCloneMethod, {
-      handleAsync: request => RuntimePart.answerAsync(async () => {
+      handleAsync: request => failures.answerAsync(GitNames.cancelCloneMethod, async () => {
         windowOf(request.client, request.window);
         const key = keyOf(request.connection, GitCloneCancelParams.fromJson(request.payload).progress);
         for (const entry of running)
@@ -570,13 +581,5 @@ export class RuntimePart implements IRuntimePart {
     });
     this.tools = tools;
     tools.publish(context.tools);
-  }
-
-  private static async answerAsync(read: () => Promise<JsonValue>): Promise<JsonValue> {
-    try {
-      return await read();
-    } catch (error) {
-      throw MethodFailures.toMethodFailure(error);
-    }
   }
 }

@@ -54,14 +54,14 @@ LICENSE file in the root directory of this source tree.
   </div>
 } @else if (saveFailure(); as failure) {
   <div class="changed" role="alert">
-    <span class="changed-text save-failure">{{ failure }}</span>
+    <span class="changed-text save-failure">{{ failure.message }}<nol-git-show-details [failure]="failure" /></span>
     <button nol-button type="button" class="retry" [variant]="secondary" (click)="retry()">{{ resources.tryAgainLabel }}</button>
   </div>
 }
 @if (missingContent(); as content) {
   <nol-git-content-missing class="content-missing" [content]="content" (loaded)="reload()" />
 } @else if (readFailure(); as failure) {
-  <p class="failure" role="alert">{{ failure }}</p>
+  <p class="failure" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
 } @else if (binary()) {
   <p class="quiet">{{ resources.binaryDiffNote }}</p>
 } @else if (view() || picture()) {

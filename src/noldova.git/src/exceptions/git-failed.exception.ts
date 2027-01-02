@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FailureCode, type GitCode } from "@noldova/git.protocol";
+import { FailureCode, type GitCode, GitFailure } from "@noldova/git.protocol";
 
 import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { Resources } from "../resources.ts";
@@ -23,5 +23,9 @@ export class GitFailedException extends GitFailureException {
 
     this.output = output;
     this.command = command;
+  }
+
+  public override get personMessage(): string {
+    return GitFailure.readFailedMessage;
   }
 }

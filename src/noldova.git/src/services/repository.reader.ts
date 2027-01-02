@@ -10,7 +10,6 @@ import { constants } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { FolderUnreadableException } from "../exceptions/folder-unreadable.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -50,7 +49,7 @@ export class RepositoryReader {
     const lines = result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd);
     const errors = result.errors.toString(Resources.utf8Encoding);
     if (result.exit.code !== 0 && Resources.unsafeRepositoryPattern.test(errors))
-      throw new UnsafeRepositoryException(folder, { text: errors, source: UntrustedSource.Repository });
+      throw new UnsafeRepositoryException(folder, result.errorText);
     if (result.exit.code !== 0 || lines.length !== Resources.repositoryLineCount)
       throw new NotARepositoryException(folder);
     const [top = "", gitFolder = "", commonGitFolder = ""] = lines;
@@ -79,7 +78,7 @@ export class RepositoryReader {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return false;
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(Resources.refStorageArguments), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(Resources.refStorageArguments), result.errorText);
     return result.output.toString(Resources.utf8Encoding).trim() === Resources.reftableStorage;
   }
 

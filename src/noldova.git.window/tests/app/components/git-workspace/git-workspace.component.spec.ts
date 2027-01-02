@@ -337,12 +337,12 @@ describe("GitWorkspaceComponent", () => {
     const workspace: GitWorkspace = fresh("/work/lost", "/work/merge");
     const conflicted: JsonValue = GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Unmodified, null, ConflictKind.BothModified)], null).toJson();
     const screen: Screen = Screen.render(workspace.id, {
-      "/work/lost": GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the index."), "/work/merge": conflicted
+      "/work/lost": GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the index.", null, "c1"), "/work/merge": conflicted
     });
 
     await screen.untilAsync(() => screen.has(".failure") && screen.texts(".changes")[1] !== "");
 
-    expect(screen.texts(".failure")).toEqual(["Git couldn't read the index."]);
+    expect(screen.texts(".failure")).toEqual(["Git couldn't read the index. Show details"]);
     expect(screen.has(".changes.conflicts")).toBe(true);
   });
 
@@ -413,7 +413,7 @@ describe("GitWorkspaceComponent", () => {
     const workspace: GitWorkspace = fresh("/work/a", "/work/b", "/work/c");
     const screen: Screen = Screen.render(workspace.id, {}, undefined, {
       "git.branches /work/b": new GitBranches("main", ["main", "feature/kit"], [], []).toJson(),
-      "git.createBranch /work/c": GitFixtures.failure(FailureCode.Git, null, "The hook refused it.")
+      "git.createBranch /work/c": GitFixtures.failure(FailureCode.Git, null, "The hook refused it.", null, "c1")
     });
     await screen.untilAsync(() => screen.folders("git.status").length >= 3);
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-bulk-branch-dialog");
@@ -470,7 +470,7 @@ describe("GitWorkspaceComponent", () => {
     expect([dialog(), [...screen.folders("git.branches")].sort(), screen.context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")
       .map(t => JsonReader.fromValue(t[1])).map(t => `${t.readString("folder")} ${t.readString("name")}`).sort()]).toEqual([null, ["/work/a", "/work/b", "/work/c"],
       ["/work/a feature/kit", "/work/c feature/kit"]]);
-    expect(screen.texts(".result p")).toEqual(["Created feature/kit in a.", "Skipped b: it already has a branch feature/kit.", "c failed: The hook refused it."]);
+    expect(screen.texts(".result p")).toEqual(["Created feature/kit in a.", "Skipped b: it already has a branch feature/kit.", "c failed: The hook refused it. Show details"]);
   });
 
   it("adds a chosen repository to the workspace, and nothing when the person cancels", async () => {

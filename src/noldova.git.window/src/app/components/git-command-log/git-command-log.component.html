@@ -7,21 +7,37 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <main class="panel" [attr.aria-label]="resources.commandLogLabel">
+  @if (detailsGone()) {
+    <p class="note muted" role="status">{{ resources.detailsGone }}</p>
+  }
   @if (readFailure(); as failure) {
     <p class="note failure" role="alert">{{ failure }}</p>
   } @else if (log() !== null && commands().length === 0) {
     <p class="note muted" role="note">{{ resources.commandLogEmpty }}</p>
-  } @else {
+  }
+  @if (commands().length > 0 && (readFailure() === null || asked() !== null)) {
     <ol #list class="commands">
       @for (command of commands(); track command.id) {
-        <li class="command">
+        @let output = outputs().get(command.id);
+        <li #row class="command" [attr.data-command]="command.id">
           <span class="time muted">{{ timeOf(command) }}</span>
           <span class="line mono" [title]="command.line">{{ command.line }}</span>
           <span class="exit" [class]="'exit ' + toneOf(command)" [title]="resources.formatCommandExit(command.exitCode)">
             <span class="exit-icon material-symbols-rounded" aria-hidden="true">{{ iconOf(command) }}</span>
             <span class="exit-text">{{ resources.formatCommandExit(command.exitCode) }}</span>
+            @if (command.hasOutput) {
+              @let label = output === undefined ? resources.showGitOutput : resources.hideGitOutput;
+              <button nol-icon-button type="button" class="expand" [icon]="output === undefined ? resources.expandIcon : resources.collapseIcon" [label]="label"
+                [nolTooltip]="label" [attr.aria-expanded]="output !== undefined" (click)="toggleAsync(command)"></button>
+            }
           </span>
           <span class="duration muted">{{ resources.formatCommandDuration(command.milliseconds) }}</span>
+          @if (output !== undefined) {
+            <div class="output">
+              <span class="muted">{{ resources.gitOutputLabel }}</span>
+              <div class="output-text mono">{{ output }}</div>
+            </div>
+          }
         </li>
       }
     </ol>

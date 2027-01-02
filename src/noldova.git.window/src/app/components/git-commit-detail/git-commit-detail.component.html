@@ -114,7 +114,7 @@ LICENSE file in the root directory of this source tree.
     </form>
   }
   @if (state.failure(); as refusal) {
-    <p class="note error" role="alert">{{ refusal }}</p>
+    <p class="note error" role="alert">{{ refusal.message }}<nol-git-show-details [failure]="refusal" /></p>
   }
   <nol-git-diff-files [folder]="folder()" [scope]="scope()" />
   @if (pullRequest(); as card) {

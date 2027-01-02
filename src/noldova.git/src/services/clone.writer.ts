@@ -12,7 +12,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import type { IModuleLog } from "@noldova/desktop.runtime";
-import { type ClonePhase, GitNames, UntrustedSource } from "@noldova/git.protocol";
+import { type ClonePhase, GitNames } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { FolderNotEmptyException } from "../exceptions/folder-not-empty.exception.ts";
@@ -23,13 +23,13 @@ import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { RepositoryNotFoundException } from "../exceptions/repository-not-found.exception.ts";
 import { UrlRefusedException } from "../exceptions/url-refused.exception.ts";
 import type { INewRepositoryWrite } from "../interfaces/i-new-repository-write.ts";
+import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { CloneAddress } from "../models/clone-address.ts";
 import { CloneProgress } from "../models/clone-progress.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { RemoteUrl } from "../models/remote-url.ts";
-import { UntrustedText } from "../models/untrusted-text.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -64,7 +64,7 @@ export class CloneWriter implements INewRepositoryWrite {
     try {
       const result = await this.runner.runAsync(ProgramRun.newGit(gitArguments, path.parse(this.folder).root, CloneWriter.LIMITS, t => progress.write(t), signal));
       if (result.exit.code !== 0)
-        CloneWriter.fail(progress.errors.length > 0 ? progress.errors : result.errors.toString(Resources.utf8Encoding), address);
+        CloneWriter.fail(progress.errors.length > 0 ? result.toText(progress.errors) : result.errorText, address);
     } catch (error) {
       if (!(error instanceof FolderNotEmptyException))
         await this.removeAsync(parents);
@@ -72,8 +72,8 @@ export class CloneWriter implements INewRepositoryWrite {
     }
   }
 
-  private static fail(errors: string, address: CloneAddress): never {
-    const output = new UntrustedText(errors, UntrustedSource.Repository);
+  private static fail(output: IUntrustedText, address: CloneAddress): never {
+    const errors = output.text;
     if (Resources.hostKeyFailedPattern.test(errors))
       throw new HostKeyUnknownException(output);
     if (Resources.keyRefusedPattern.test(errors))

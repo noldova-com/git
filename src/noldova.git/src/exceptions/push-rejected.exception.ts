@@ -22,4 +22,8 @@ export class PushRejectedException extends GitFailureException {
 
     this.output = output;
   }
+
+  public override get personMessage(): string {
+    return Resources.pushRejectedForPerson;
+  }
 }

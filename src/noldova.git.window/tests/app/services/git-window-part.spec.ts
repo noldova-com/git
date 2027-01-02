@@ -45,6 +45,8 @@ import { GitWorkspaces } from "../../../src/app/services/git-workspaces.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 import { Wait } from "../../fixtures/wait.fixture.ts";
 import { Resources } from "../../../src/resources.ts";
+import { GitCommandLogs } from "../../../src/app/services/git-command-logs.ts";
+import type { GitCommandAsk } from "../../../src/app/models/git-command-ask.ts";
 import menus from "../../../../noldova.git/menus.json" with { type: "json" };
 import manifest from "../../../../noldova.git/module.json" with { type: "json" };
 
@@ -596,6 +598,12 @@ describe("GitWindowPart", () => {
     expect(ran).toEqual(["git.openCommandLog", "Open the command log", "receipt_long", null, null]);
     expect(context.callsOf("openView").slice(2)).toEqual([["git.commands", "/home/kim/site", "Command log: site"], ["git.commands", "/work/app", "Command log: app"]]);
     expect(JSON.parse(localStorage.getItem("git.commandLogs") ?? "null")).toEqual(["C:\\Repos\\commitline\\", "/home/kim/site"]);
+
+    await command?.runAsync({ folder: "/work/docs", commandId: "c1" });
+    const ask: GitCommandAsk | null = GitCommandLogs.ask();
+    if (!Object.isNull(ask))
+      GitCommandLogs.take(ask);
+    expect([ask?.toJson(), context.callsOf("openView").at(-1)]).toEqual([{ folder: "/work/docs", commandId: "c1" }, ["git.commands", "/work/docs", "Command log: docs"]]);
   });
 
   it("registers the history, conflict, diff and rebase documents, loading their components with no padding, and commands that open the history and the conflicts for a folder, leaving the repositories opened lately to the history's first read", async () => {

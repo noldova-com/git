@@ -10,7 +10,7 @@ import { type EffectRef, effect, type EnvironmentProviders, Injector, type Provi
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
+import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
@@ -105,8 +105,8 @@ export class GitFixtures {
     return new GitDiff([new DiffFile(path, undefined, path, undefined, FileChange.Modified, null, null, false, null, [hunk], false)], 0, 0, false);
   }
 
-  public static failure(code: FailureCode, gitCode: GitCode | null = null, message: string = "Git refused.", gitVersion: string | null = null): FailedRequest {
-    const failure: GitFailure = new GitFailure(code, gitCode, message, gitVersion);
+  public static failure(code: FailureCode, gitCode: GitCode | null = null, message: string = "Git refused.", gitVersion: string | null = null, commandId: string | null = null): FailedRequest {
+    const failure: GitFailure = new GitFailure(code, gitCode, message, gitVersion, undefined, commandId);
     return new FailedRequest(failure.message, failure.toJson());
   }
 
@@ -117,6 +117,11 @@ export class GitFixtures {
   // The warning Git posts for an action that went through, or ran nothing, with something to look at.
   public static warnedNotice(action: string, message: string): NotificationPost {
     return new NotificationPost(QualifiedName.parse("git.actionWarning"), null, action, message, NotificationSeverity.Warning, null, [], null);
+  }
+
+  // What a failure with something more to show offers: the command log at the failed command.
+  public static showDetails(commandId: string, folder: string = GitFixtures.folder): NotificationAction {
+    return new NotificationAction("Show details", new CommandRun(QualifiedName.parse("git.openCommandLog"), { folder, commandId }));
   }
 
   // The error notification Git posts for an action it refused or that failed, with what the person may do next.

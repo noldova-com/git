@@ -20,6 +20,7 @@ import type { GitRepositorySummary } from "./git-repository-summary.ts";
 import { GitSharedBranch } from "./git-shared-branch.ts";
 import type { GitWorkspaceRow } from "./git-workspace-row.ts";
 import type { GitWorkspaceRun } from "./git-workspace-run.ts";
+import { GitShownFailure } from "../services/git-shown-failure.ts";
 
 export class GitWorkspaceOverview {
   public static sharedBranchOf(rows: readonly GitWorkspaceRow[]): GitSharedBranch | null {
@@ -109,8 +110,9 @@ export class GitWorkspaceOverview {
     return [scan.end === ScanEnd.FolderLimit ? Resources.formatNoRepositoryInFirst(folder) : Resources.formatNoRepositoryFound(folder)];
   }
 
-  public static resultLinesOf(verb: string, result: GitBulkResult): readonly string[] {
-    return [...result.done.length === 0 ? [] : [Resources.formatBulkDone(verb, result.done)], ...result.skipped.map(t => Resources.formatBulkSkipped(t.repository, t.reason)),
-      ...result.failed.map(t => Resources.formatBulkFailed(t.repository, t.reason))];
+  public static resultLinesOf(verb: string, result: GitBulkResult): readonly GitShownFailure[] {
+    return [...result.done.length === 0 ? [] : [new GitShownFailure(Resources.formatBulkDone(verb, result.done))],
+      ...result.skipped.map(t => t.reason.withMessage(Resources.formatBulkSkipped(t.repository, t.reason.message))),
+      ...result.failed.map(t => t.reason.withMessage(Resources.formatBulkFailed(t.repository, t.reason.message)))];
   }
 }

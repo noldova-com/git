@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { NoRoomException } from "../exceptions/no-room.exception.ts";
@@ -97,7 +97,7 @@ export class StashWriter implements IGitWrite {
       return [];
     const listed = await this.readAsync(folders, StashWriter.IDS, signal);
     if (listed.exit.code !== 0 || listed.isTruncated)
-      throw new GitFailedException(Resources.stashCommand, { text: listed.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.stashCommand, listed.errorText);
     return listed.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).filter(t => t.length > 0);
   }
 
@@ -138,6 +138,6 @@ export class StashWriter implements IGitWrite {
   private async gitAsync(run: ProgramRun): Promise<void> {
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.stashCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.stashCommand, result.errorText);
   }
 }

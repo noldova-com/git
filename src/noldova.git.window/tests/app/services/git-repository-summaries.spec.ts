@@ -147,7 +147,7 @@ describe("GitRepositorySummaries", () => {
     summaries.unwatch(folder);
     await logged;
 
-    expect([shown.failure, shown.isRepository, shown.branch, shown.upstream, shown.ahead, shown.files, shown.isTruncated]).toEqual(["Git couldn't read the index.", true, null, null, 0, 0, false]);
+    expect([shown.failure?.message, shown.isRepository, shown.branch, shown.upstream, shown.ahead, shown.files, shown.isTruncated]).toEqual(["Git couldn't read the index.", true, null, null, 0, 0, false]);
     expect(context.callsOf("log")).toEqual([
       [`Changes in ${folder} made outside the workspace aren't followed, since the folder couldn't be watched: The runtime went away.`],
       [`The workspace couldn't stop watching ${folder}: The runtime went away.`]
@@ -230,7 +230,7 @@ describe("GitRepositorySummaries", () => {
 
     expect([fetching, beforeAnswers]).toEqual([[true, true, true, true, undefined], 4]);
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.fetch").map(t => t[1])).toEqual(folders.map(t => ({ folder: t, basedOn: t === "/work/e" ? "f2" : "f1" })));
-    expect(folders.map(t => [summaries.summaryOf(t)()?.isFetching, summaries.summaryOf(t)()?.failure])).toEqual([
+    expect(folders.map(t => [summaries.summaryOf(t)()?.isFetching, summaries.summaryOf(t)()?.failure?.message ?? null])).toEqual([
       [false, null], [false, "The remote didn't answer."], [false, null], [false, null], [false, null]
     ]);
   });

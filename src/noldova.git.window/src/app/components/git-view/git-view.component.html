@@ -11,7 +11,11 @@ LICENSE file in the root directory of this source tree.
   <div class="empty">
     <span class="empty-icon material-symbols-rounded" aria-hidden="true">{{ empty.icon }}</span>
     <h2 class="heading">{{ empty.heading }}</h2>
-    <p class="text">{{ empty.text }}</p>
+    @if (empty.text !== "") {
+      <p class="text">{{ empty.text }}@if (empty.failure; as failure) {<nol-git-show-details [failure]="failure" />}</p>
+    } @else if (empty.failure; as failure) {
+      <nol-git-show-details class="details-at-edge" [failure]="failure" />
+    }
     @if (offersGit()) {
       <span class="actions">
         <button nol-button type="button" (click)="getGitAsync()"><span nolButtonIcon class="material-symbols-rounded" aria-hidden="true">{{ resources.openLinkIcon }}</span>{{ resources.getGitLabel }}</button>
@@ -75,7 +79,8 @@ LICENSE file in the root directory of this source tree.
     @if (state.watchFailure(); as watchFailure) {
       <div class="banner" role="status">
         <span class="banner-icon warning material-symbols-rounded" aria-hidden="true">{{ resources.watchFailedIcon }}</span>
-        <span class="banner-text">{{ watchFailure }}</span>
+        <span class="banner-text">{{ watchFailure.message }}</span>
+        <nol-git-show-details class="details-at-edge" [failure]="watchFailure" [size]="normal" />
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="followAgain()">{{ resources.checkAgainLabel }}</button>
       </div>
     }
@@ -89,7 +94,8 @@ LICENSE file in the root directory of this source tree.
     @if (state.failure(); as failure) {
       <div class="banner" role="alert">
         <span class="banner-icon failed material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span>
-        <span class="banner-text">{{ failure }}</span>
+        <span class="banner-text">{{ failure.message }}</span>
+        <nol-git-show-details class="details-at-edge" [failure]="failure" [size]="normal" />
         <button nol-button type="button" class="banner-action" [variant]="secondary" (click)="dismissFailure()">{{ resources.dismissLabel }}</button>
       </div>
     }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { GitCommitMessage, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommitMessage } from "@noldova/git.protocol";
 
 import { CommitMessageTooLongException } from "../exceptions/commit-message-too-long.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -30,7 +30,7 @@ export class CommitMessageReader {
     if (result.isTruncated)
       throw new CommitMessageTooLongException();
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     return new GitCommitMessage(id, result.output.toString(Resources.utf8Encoding).trimEnd());
   }
 }

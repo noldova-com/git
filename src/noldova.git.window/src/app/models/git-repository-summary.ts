@@ -11,6 +11,7 @@ import type { GitRemote, GitStatus } from "@noldova/git.protocol";
 
 import { GitFileGroupKind } from "../enums/git-file-group-kind.ts";
 import { GitFileGroup } from "./git-file-group.ts";
+import type { GitShownFailure } from "../services/git-shown-failure.ts";
 
 export class GitRepositorySummary {
   public readonly folder: string;
@@ -28,12 +29,12 @@ export class GitRepositorySummary {
   public readonly isTruncated: boolean;
   public readonly fetchedAt: string | null;
   public readonly isFetching: boolean;
-  public readonly failure: string | null;
+  public readonly failure: GitShownFailure | null;
   public readonly isRepository: boolean;
   // The status the row shows, for an action on it, or null while none was read.
   public readonly status: GitStatus | null;
 
-  public constructor(folder: string, status: GitStatus | null, isFetching: boolean, failure: string | null, isRepository: boolean = true) {
+  public constructor(folder: string, status: GitStatus | null, isFetching: boolean, failure: GitShownFailure | null, isRepository: boolean = true) {
     const groups: readonly GitFileGroup[] = GitFileGroup.groupsOf(status?.entries ?? []);
     const countOf = (kind: GitFileGroupKind): number => groups.find(t => t.kind === kind)?.rows.length ?? 0;
     this.folder = folder;
@@ -64,7 +65,7 @@ export class GitRepositorySummary {
     return new GitRepositorySummary(this.folder, this.status, true, null);
   }
 
-  public withFailure(failure: string): GitRepositorySummary {
+  public withFailure(failure: GitShownFailure): GitRepositorySummary {
     return new GitRepositorySummary(this.folder, this.status, false, failure);
   }
 }

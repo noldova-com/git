@@ -47,6 +47,7 @@ import { GitRecentRepositories } from "../../services/git-recent-repositories.ts
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitRepositorySummaries } from "../../services/git-repository-summaries.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitWorkspaceAcrossViews } from "../../services/git-workspace-across-views.ts";
 import { GitWorkspaceBulk } from "../../services/git-workspace-bulk.ts";
 import { GitWorkspacePages } from "../../services/git-workspace-pages.ts";
@@ -60,10 +61,11 @@ import { GitCloneDialogComponent } from "../git-clone-dialog/git-clone-dialog.co
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
 import { GitVisibleDirective } from "./git-visible.directive.ts";
 import { GitWorkspaceViewCount } from "../../models/git-workspace-view-count.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-workspace",
-  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, GitVisibleDirective, IconButtonComponent, MenuComponent, MenuItemComponent,
+  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, GitShowDetailsComponent, GitVisibleDirective, IconButtonComponent, MenuComponent, MenuItemComponent,
     MenuTriggerDirective, TextFieldComponent, ToolbarButtonComponent],
   templateUrl: "./git-workspace.component.html",
   styleUrl: "./git-workspace.component.css"
@@ -81,7 +83,7 @@ export class GitWorkspaceComponent {
   protected readonly isFetching: WritableSignal<boolean> = signal(false);
   protected readonly isWriting: WritableSignal<boolean> = signal(false);
   protected readonly isScanning: WritableSignal<boolean> = signal(false);
-  protected readonly result: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
+  protected readonly result: WritableSignal<readonly GitShownFailure[]> = signal<readonly GitShownFailure[]>([]);
   protected readonly renaming: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly workspace: Signal<GitWorkspace | null> = computed(() => GitWorkspaces.find(this.instance()));
   protected readonly title: Signal<string> = computed(() => this.workspace()?.name ?? Resources.dashboardTitle);
@@ -294,7 +296,7 @@ export class GitWorkspaceComponent {
     if (Object.isNull(folder))
       return;
     this.isScanning.set(true);
-    this.result.set([Resources.formatScanning(folder)]);
+    this.result.set([new GitShownFailure(Resources.formatScanning(folder))]);
     let scan: GitRepositoryScan;
     try {
       scan = await this.client.scanRepositoriesAsync(folder);
@@ -307,7 +309,7 @@ export class GitWorkspaceComponent {
     finally {
       this.isScanning.set(false);
     }
-    this.result.set(GitWorkspaceOverview.scanLinesOf(folder, scan));
+    this.result.set(GitWorkspaceOverview.scanLinesOf(folder, scan).map(t => new GitShownFailure(t)));
     if (scan.end === ScanEnd.Repository)
       this.addFolders([folder]);
     else if (scan.repositories.length > 0)

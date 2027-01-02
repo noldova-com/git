@@ -38,12 +38,14 @@ import { GitFileLayoutButtonComponent } from "../git-file-layout-button/git-file
 import { GitKeyboardRowDirective } from "./git-keyboard-row.directive.ts";
 import { GitRowSize } from "../../services/git-row-size.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-file-group",
-  imports: [ButtonComponent, FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, IconButtonComponent, NgTemplateOutlet,
+  imports: [ButtonComponent, FileBadgeComponent, GitContentMissingComponent, GitFileLayoutButtonComponent, GitKeyboardRowDirective, GitShowDetailsComponent, IconButtonComponent, NgTemplateOutlet,
     ScrollingModule, SectionHeaderActionDirective, SectionHeaderComponent, SectionHeaderDetailDirective, TooltipDirective],
   templateUrl: "./git-file-group.component.html",
   styleUrl: "./git-file-group.component.css"
@@ -321,7 +323,7 @@ export class GitFileGroupComponent {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       missing = GitRuntimeClient.isContentMissing(error) ? this.state.missingContentOf(row.scope, row.path) : null;
-      rows = [new GitDiffRow(GitDiffRowKind.Meta, GitViewStateService.messageOf(error))];
+      rows = [GitDiffRow.failed(GitShownFailure.of(error, this.state.folder()))];
     }
     if (this.requests.get(row.key) !== request)
       return;

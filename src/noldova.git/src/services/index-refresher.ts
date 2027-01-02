@@ -12,7 +12,6 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -71,7 +70,7 @@ export class IndexRefresher {
       const result = await this.runner.statusLanes.runAsync(folders.top, true, signal, stop => this.runner.runAsync(
         ProgramRun.readGit(IndexRefresher.ARGUMENTS.withSettings([...filters, ...off]), folders.top, IndexRefresher.LIMITS, stop).withIndex(file)));
       if (!Resources.refreshIndexExitCodes.includes(result.exit.code))
-        throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+        throw new GitFailedException(Resources.updateIndexCommand, result.errorText);
       signal.throwIfAborted();
       isSaved = true;
       await this.runner.indexCopies.saveAsync(folders.gitFolder, new IndexCopy(file, mark));

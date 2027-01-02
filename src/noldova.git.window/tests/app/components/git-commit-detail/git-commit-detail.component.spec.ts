@@ -307,7 +307,7 @@ describe("GitCommitDetailComponent", () => {
 
   it("shows no message when Git can't read it, and still lists the files without an alert", async () => {
     const failed: GitViewFixture = await showAsync(commitOf(["d".repeat(40)]), GitFixtures.diff("a.ts", new FixtureLine(LineKind.Added, "one")),
-      GitFixtures.failure(FailureCode.Git, null, "Git can't read that commit."));
+      GitFixtures.failure(FailureCode.Git, null, "Git can't read that commit.", null, "c1"));
     await failed.waitForAsync(".files");
     await failed.untilAsync(() => failed.requested("git.commitDetail").length === 1);
     expect([failed.all(".message").length, failed.all("[role=alert]").length]).toEqual([0, 0]);
@@ -551,10 +551,10 @@ describe("GitCommitDetailComponent", () => {
   });
 
   it("says why when Git can't read the commit's files", async () => {
-    const view: GitViewFixture = await showAsync(commitOf(["d".repeat(40)]), GitFixtures.failure(FailureCode.Git, null, "Git can't read that commit."));
+    const view: GitViewFixture = await showAsync(commitOf(["d".repeat(40)]), GitFixtures.failure(FailureCode.Git, null, "Git can't read that commit.", null, "c1"));
     await view.waitForAsync("[role=alert]");
 
-    expect(view.texts("[role=alert]")).toEqual(["Git can't read that commit."]);
+    expect(view.texts("[role=alert]")).toEqual(["Git can't read that commit.Show details"]);
   });
 
   it.each(AppearanceFixture.modes)("shows the commit's labels after its parents as outlined chips without icons, a local branch with its remote in its title, 1.25rem high a gap apart, in %s mode",

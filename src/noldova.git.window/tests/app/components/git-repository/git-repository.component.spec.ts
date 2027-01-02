@@ -129,7 +129,7 @@ describe("GitRepositoryComponent", () => {
   });
 
   it("reports a notification Desktop fails to post for a refused switch", async () => {
-    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused."));
+    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused.", null, "c1"));
     const handled: string[] = [];
     const reported: Promise<void> = new Promise(resolve => {
       vi.spyOn(TestBed.inject(ErrorHandler), "handleError").mockImplementation(error => {
@@ -144,11 +144,11 @@ describe("GitRepositoryComponent", () => {
     await domAsync(() => Object.isNull(element.querySelector(".spin")));
 
     expect([handled, context.callsOf("postNotificationAsync")]).toEqual([["Error: posting broke"],
-      [[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.")]]]);
+      [[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.", [GitFixtures.showDetails("c1")])]]]);
   });
 
   it("puts the old branch back and posts why as an error notification when a hook refuses the switch", async () => {
-    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused."));
+    const { element, context } = await renderAsync([], GitFixtures.failure(FailureCode.Git, GitCode.HookFailed, "The post-checkout hook refused.", null, "c1"));
     const noticed: Promise<void> = GitFixtures.noticedAsync(context, 1);
 
     element.querySelector<HTMLElement>("button[title=feature]")?.dispatchEvent(new MouseEvent("dblclick"));
@@ -157,7 +157,7 @@ describe("GitRepositoryComponent", () => {
 
     expect(currentOf(element)).toEqual(["check", "main"]);
     expect([context.callsOf("postNotificationAsync"), element.querySelector("[role=alert]")])
-      .toEqual([[[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.")]], null]);
+      .toEqual([[[GitFixtures.failedNotice("Switch branch", "The post-checkout hook refused.", [GitFixtures.showDetails("c1")])]], null]);
   });
 
   it("opens a remote, a level in from its section like a local branch, into its folders and branches, each level stepping in by an icon and its gap, and closes it again", async () => {

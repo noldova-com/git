@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitTooOldException } from "../exceptions/git-too-old.exception.ts";
@@ -49,7 +48,7 @@ export class GitVersionReader {
   private async runAsync(folder: string): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(GitVersionReader.ARGUMENTS, folder, GitVersionReader.LIMITS));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.versionCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.versionCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding);
   }
 

@@ -11,7 +11,7 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { FileState, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, StatusEntry } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -151,7 +151,7 @@ export class LfsPointerReader {
   private async runAsync(top: string, gitArguments: GitArguments, input: Buffer, command: string, signal?: AbortSignal): Promise<Buffer> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, LfsPointerReader.LIMITS, signal).withInput(input));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
     return result.output;
   }
 

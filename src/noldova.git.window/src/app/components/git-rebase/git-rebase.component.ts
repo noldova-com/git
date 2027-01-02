@@ -23,10 +23,12 @@ import { GitFolder } from "../../services/git-folder.ts";
 import { GitRebasePreviews } from "../../services/git-rebase-previews.ts";
 import { type GitRebaseTarget, GitRebasing } from "../../services/git-rebasing.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
 import type { GitRebaseRowPlan } from "../../models/git-rebase-row-plan.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 interface IRowCheck {
   readonly icon: string;
@@ -41,7 +43,7 @@ interface IRowItem {
 
 @Component({
   selector: "nol-git-rebase",
-  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, SelectComponent, TextFieldComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, CheckboxComponent, FormsModule, GitReferenceTextComponent, GitShowDetailsComponent, SelectComponent, TextFieldComponent, ToolbarButtonComponent],
   providers: [GitViewStateService],
   templateUrl: "./git-rebase.component.html",
   styleUrl: "./git-rebase.component.css"
@@ -66,7 +68,7 @@ export class GitRebaseComponent {
   protected readonly actions: readonly SelectOption[] = Object.values(RebaseAction).map(t => new SelectOption(t, Resources.rebaseActionTitles[t]));
   protected readonly target: Signal<GitRebaseTarget | null> = computed(() => GitRebasing.targetOf(this.instance()));
   protected readonly plan: WritableSignal<GitRebasePlan | null> = signal<GitRebasePlan | null>(null);
-  protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly readFailure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly rows: WritableSignal<readonly GitRebaseRow[]> = signal<readonly GitRebaseRow[]>([]);
   protected readonly selected: WritableSignal<number> = signal(0);
   protected readonly dragged: WritableSignal<number | null> = signal<number | null>(null);
@@ -357,7 +359,7 @@ export class GitRebaseComponent {
       if (!GitRuntimeClient.isFailure(error))
         throw error;
       if (read === this.reads)
-        this.readFailure.set(GitViewStateService.messageOf(error));
+        this.readFailure.set(GitShownFailure.of(error, this.instance()));
     }
   }
 

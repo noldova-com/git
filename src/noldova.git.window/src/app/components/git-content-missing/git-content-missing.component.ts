@@ -16,12 +16,13 @@ import { Resources } from "../../../resources.ts";
 import { GitContentLoad } from "../../models/git-content-load.ts";
 import type { GitMissingContent } from "../../models/git-missing-content.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
-import { GitViewStateService } from "../../services/git-view-state.service.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 // Stands in place of a diff whose contents a partial clone left out, and loads them once the person asks.
 @Component({
   selector: "nol-git-content-missing",
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, GitShowDetailsComponent],
   templateUrl: "./git-content-missing.component.html",
   styleUrl: "./git-content-missing.component.css"
 })
@@ -67,7 +68,7 @@ export class GitContentMissingComponent {
       if (stop.signal.aborted)
         return;
       if (GitRuntimeClient.isFailure(error))
-        ended = new GitContentLoad(false, GitViewStateService.messageOf(error));
+        ended = new GitContentLoad(false, GitShownFailure.of(error, this.offered().folder));
       else
         this.errors.handleError(error);
     }

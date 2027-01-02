@@ -70,6 +70,25 @@ describe("FocusKeeper", () => {
     expect([whileThere, focused()]).toEqual(["Move 1", "Move 2"]);
   });
 
+  it.each(["alert", "status"])("moves the focus from the last of a notice's controls to the one after the notice once the notice goes, and to the one left in it while it stays (%s)", async role => {
+    const { root, list } = render(2);
+    const notice: HTMLElement = document.createElement("div");
+    notice.setAttribute("role", role);
+    notice.innerHTML = '<button type="button">Show details</button><button type="button">Retry</button><button type="button">Dismiss</button>';
+    root.insertBefore(notice, list);
+    const controls: HTMLElement[] = [...notice.querySelectorAll("button")];
+
+    press(controls[2]);
+    controls[2]?.remove();
+    await settledAsync();
+    const within: string = focused();
+    press(controls[1]);
+    notice.remove();
+    await settledAsync();
+
+    expect([within, focused()]).toEqual(["Retry", "Name 0"]);
+  });
+
   it("takes the last control of a container that has fewer, and an outer container's once the pressed one's container goes", async () => {
     const { list } = render(2);
     press(list.querySelectorAll("li")[1]?.querySelector(".move") ?? undefined);

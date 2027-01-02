@@ -10,13 +10,13 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { FilterNotSwitchableException } from "../exceptions/filter-not-switchable.exception.ts";
 import { FilterSubmodulesTooManyException } from "../exceptions/filter-submodules-too-many.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
 import { FilePresence } from "./file-presence.ts";
@@ -44,7 +44,7 @@ export class FilterOptionsReader {
   public async checkoutRepositoriesAsync(top: string, signal?: AbortSignal): Promise<string[]> {
     const result = await this.runner.runAsync(ProgramRun.readGit(FilterOptionsReader.RECURSE, top, FilterOptionsReader.LIMITS, signal));
     if ((result.exit.code !== 0 && result.exit.code !== Resources.configNotFoundExitCode) || result.isTruncated)
-      throw FilterOptionsReader.failed(Resources.configCommand, result.errors);
+      throw FilterOptionsReader.failed(Resources.configCommand, result);
     return result.output.toString(Resources.utf8Encoding).trim() === Resources.configTrue ? await this.repositoriesAsync(top, signal) : [top];
   }
 
@@ -54,7 +54,7 @@ export class FilterOptionsReader {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return [];
     if (result.exit.code !== 0 || result.isTruncated)
-      throw FilterOptionsReader.failed(Resources.configCommand, result.errors);
+      throw FilterOptionsReader.failed(Resources.configCommand, result);
     const names = new Set<string>();
     for (const line of result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd)) {
       const tab = line.indexOf(Resources.tab);
@@ -92,7 +92,7 @@ export class FilterOptionsReader {
   private async submodulesAsync(folder: string, signal?: AbortSignal): Promise<string[]> {
     const result = await this.runner.runAsync(ProgramRun.readGit(FilterOptionsReader.INDEX, folder, FilterOptionsReader.INDEX_LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw FilterOptionsReader.failed(Resources.lsFilesCommand, result.errors);
+      throw FilterOptionsReader.failed(Resources.lsFilesCommand, result);
     const paths = new Set<string>();
     for (const record of result.output.toString(Resources.utf8Encoding).split(Resources.recordSeparator))
       if (record.startsWith(Resources.gitlinkPrefix))
@@ -112,7 +112,7 @@ export class FilterOptionsReader {
     }
   }
 
-  private static failed(command: string, errors: Buffer): GitFailedException {
-    return new GitFailedException(command, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failed(command: string, result: ProgramResult): GitFailedException {
+    return new GitFailedException(command, result.errorText);
   }
 }

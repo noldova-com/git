@@ -75,7 +75,7 @@ LICENSE file in the root directory of this source tree.
 @if (result().length > 0) {
   <div class="small result" role="status">
     @for (line of result(); track $index) {
-      <p>{{ line }}</p>
+      <p>{{ line.message }}<nol-git-show-details [failure]="line" /></p>
     }
   </div>
 }

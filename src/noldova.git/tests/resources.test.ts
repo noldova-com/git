@@ -507,7 +507,6 @@ describe("Resources", () => {
     assert.equal(Resources.missingOriginalPart, "a rename without its original path");
     assert.equal(Resources.aheadBehindCountsPart, "ahead and behind counts");
     assert.equal(Resources.statusRefusedValuesPart, "values the status model refuses");
-    assert.deepEqual(Resources.userinfoPattern, /(?<=[A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\/\s@]*@/gv);
     assert.deepEqual(Resources.scpUserinfoPattern, /(?<=^|[\s'"<\(])[^\/\s@:'"<\(]+@(?=[A-Za-z0-9.\-\[\]]+:)/gmv);
     assert.equal(Resources.errorsOutputBytes, 64 * 1024);
     assert.equal(Resources.gitFatalExitCode, 128);
@@ -594,7 +593,6 @@ describe("Resources", () => {
     assert.equal(Resources.formatFolderPrefix("/r", "/"), "/r/");
     assert.equal(Resources.formatPeeledCommit("main"), "main^{commit}");
     assert.equal(Resources.formatLowerFirst("IndexLocked"), "indexLocked");
-    assert.equal(Resources.formatCutOutput("x".repeat(Resources.toolOutputCharacters + 1)), `${"x".repeat(Resources.toolOutputCharacters)}${Resources.outputCut}`);
     assert.equal(Resources.formatEllipsized("abcdef", 3), "abc…");
   });
 

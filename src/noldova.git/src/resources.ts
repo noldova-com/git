@@ -69,11 +69,24 @@ export class Resources {
   public static readonly unknownHooks: string = "Unknown: the hooks couldn't be read, so any of them may run";
   public static readonly hooksUnreadable: string = "The repository's hooks couldn't be read.";
   public static readonly filtersLabel: string = "Filters that will run";
+  public static readonly commitHookFailedForPerson: string = "The commit failed. A hook in the repository may have refused it.";
+  public static readonly upstreamNotSetForPerson: string = "The push went through, but the branch's upstream couldn't be set.";
+  public static readonly pushRejectedForPerson: string = "The remote refused the push.";
+  public static readonly pushRemoteAheadForPerson: string = "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again.";
+  public static readonly continueMarkersLeftForPerson: string = "A file still has conflict markers. Remove them, then continue.";
+  public static readonly switchFailed: string = "Couldn't switch the branch.";
+  public static readonly refFailed: string = "Couldn't change the branch or tag.";
+  public static readonly undoFailed: string = "The undo failed.";
+  public static readonly stashFailed: string = "The stash action failed.";
+  public static readonly stageFailed: string = "Couldn't stage or unstage the changes.";
+  public static readonly filesFailed: string = "Couldn't change the files.";
+  public static readonly initFailed: string = "Couldn't create the repository.";
   public static readonly commitHookFailed: string = "git commit failed, and the repository has hooks that can refuse a commit; their output comes with the failure as untrusted text.";
   public static readonly pushDetached: string = "HEAD is detached, so there's no branch to push. Switch to a branch first.";
   public static readonly pushNoRemote: string = "The branch has no remote to push to: it names none, and the repository has none or several.";
   public static readonly nothingToPush: string = "The branch has no commits that its upstream doesn't have.";
   public static readonly pushBehind: string = "The upstream has commits the branch doesn't, as of the last fetch. Pull first, then push.";
+  public static readonly refusedRefMark: string = "!";
   public static readonly upstreamNotSet: string = "The push went through, but git couldn't set the remote branch as the branch's upstream; its output comes with the failure as untrusted text.";
   public static readonly pushRejected: string = "The remote refused the push; git's output comes with the failure as untrusted text.";
   public static readonly pushHostKeyUnknown: string = "Git doesn't know the remote's host key, or it changed, so it stopped. The module never trusts a host key for you: check the key on the server, then connect once from your terminal.";
@@ -144,6 +157,7 @@ export class Resources {
   public static readonly toolResultBytes: number = 250_000;
   public static readonly toolOutputCharacters: number = 65_536;
   public static readonly outputCut: string = "\n… (cut)";
+  public static readonly cutLine: string = "… (cut)\n";
   public static readonly noFolderToolCode: string = "git.noFolder";
   public static readonly invalidArgumentToolCode: string = "git.invalidArgument";
   public static readonly tooLargeToolCode: string = "git.tooLarge";
@@ -600,7 +614,7 @@ export class Resources {
   public static readonly lineEndPattern: RegExp = /\r?\n$/v;
   public static readonly rejectedPattern: RegExp = /^!/mv;
   public static readonly remoteAheadPattern: RegExp = /^!.*\((?:non-fast-forward|fetch first)\)$/mv;
-  public static readonly pushRemoteAhead: string = "The remote has commits this branch doesn't. Fetch, then push again; git's output comes with the failure as untrusted text.";
+  public static readonly pushRemoteAhead: string = "The remote has commits this branch doesn't. Fetch, then merge or rebase, and push again; git's output comes with the failure as untrusted text.";
   public static readonly hostKeyFailedPattern: RegExp = /Host key verification failed/v;
   public static readonly keyRefusedPattern: RegExp = /Permission denied \(publickey/v;
   public static readonly credentialsPattern: RegExp = /terminal prompts disabled|could not read (?:Username|Password)/v;
@@ -898,9 +912,31 @@ export class Resources {
   public static readonly missingOriginalPart: string = "a rename without its original path";
   public static readonly aheadBehindCountsPart: string = "ahead and behind counts";
   public static readonly statusRefusedValuesPart: string = "values the status model refuses";
-  public static readonly userinfoPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\/\s@]*@/gv;
+  public static readonly addressPattern: RegExp = /(?<=[A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\s]+/gv;
+  public static readonly addressQueryPattern: RegExp = /[?#][^'"<>\)]*/v;
+  public static readonly authorityEndPattern: RegExp = /[\/?#]/v;
+  public static readonly hostPattern: RegExp = /^(?:\[[^\]]*\]|[^:]*)(?::\d*)?['"<>\),.:;]*$/v;
+  public static readonly userEnd: string = "@";
   public static readonly scpUserinfoPattern: RegExp = /(?<=^|[\s'"<\(])[^\/\s@:'"<\(]+@(?=[A-Za-z0-9.\-\[\]]+:)/gmv;
   public static readonly errorsOutputBytes: number = 64 * 1024;
+  public static readonly otherLineEndPattern: RegExp = /\r\n|[\r\u0085\u2028\u2029]/gv;
+  // A terminal's strings, such as a title or a hyperlink's target, up to their end or the line's, and then its other codes.
+  public static readonly terminalStringPattern: RegExp = /(?:\u001b[\]PX\^_]|[\u0090\u0098\u009d-\u009f])[^\u0007\u001b\u009c\n]*(?:\u0007|\u001b\\|\u009c)?/gv;
+  public static readonly terminalCodePattern: RegExp = /(?:\u001b\[|\u009b)[0-?]*[ -\/]*[@-~]?|\u001b[ -\/]*[0-~]?/gv;
+  // Control characters but the line end and the tab, and what changes the direction text runs in.
+  public static readonly hiddenCharacterPattern: RegExp = /[\p{Cc}--[\n\t]]|[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gv;
+  public static readonly tracePattern: RegExp = /^\d{2}:\d{2}:\d{2}\.\d+ +\S+:\d+\s/v;
+  public static readonly gitMessagePattern: RegExp = /^(?:fatal|error|warning|hint|remote): /v;
+  public static readonly traceLeftOut: string = "(Git's trace is left out.)";
+  public static readonly secretHeaderPattern: RegExp = /\b(?:authorization|(?:set-)?cookie)["']?\s*[:=]/iv;
+  public static readonly continuedLinePattern: RegExp = /^[ \t]/v;
+  public static readonly requestTargetPattern: RegExp = /(\b(?:(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) |(?:location|referer):[ \t]*)[^\s?#]*)[?#]\S*/giv;
+  public static readonly credentialFieldPattern: RegExp = /(\b(?:password|credential|\w*(?:token|secret))["']?\s*=|\b\w*(?:_token|_secret)["']?\s*:)[ \t]*\S.*/giv;
+  public static readonly credentialSchemePattern: RegExp = /(\b(?:bearer|basic) )[\w+\/=.~\-]{16,}/giv;
+  public static readonly tokenPattern: RegExp = /\b(?:gh[oprsu]_[A-Za-z0-9]{16,}|github_pat_\w{16,}|glpat-[\w\-]{16,}|npm_[A-Za-z0-9]{16,})/gv;
+  public static readonly hiddenText: string = "(hidden)";
+  public static readonly hiddenValue: string = `$1${Resources.hiddenText}`;
+  public static readonly halfCharacterPattern: RegExp = /[\ud800-\udbff]$/v;
   public static readonly indexLockedPattern: RegExp = /^fatal: Unable to create '[^\n]*[\\\/]index\.lock': File exists\./mv;
   public static readonly gitFatalExitCode: number = 128;
   public static readonly permissionTitleLimit: number = 200;
@@ -994,6 +1030,8 @@ export class Resources {
   public static readonly journalLimitMaximum: number = 500;
   public static readonly undoHistorySetting: string = "git.undoHistory";
   public static readonly commandLogLimit: number = 200;
+  public static readonly commandOutputCharacters: number = 16_000;
+  public static readonly commandNamePattern: RegExp = /^[a-z][a-z\-]*$/v;
   public static readonly commandLineLimit: number = 1000;
   public static readonly configOption: string = "-c";
   public static readonly unquotedWordPattern: RegExp = /^[^\s"']+$/u;
@@ -1263,6 +1301,14 @@ export class Resources {
 
   public static formatUnsafeRepository(folder: string): string {
     return `Git refuses the repository at ${folder}, since another user owns it. If you trust it, add it to safe.directory in your git configuration; the module never does.`;
+  }
+
+  public static formatActionFailed(action: string): string {
+    return `The ${action} failed.`;
+  }
+
+  public static formatUpstreamNotSet(reason: string): string {
+    return `The push went through, but the remote branch wasn't set as the branch's upstream: ${reason}`;
   }
 
   public static formatGitFailed(command: string): string {
@@ -1780,10 +1826,6 @@ export class Resources {
 
   public static formatLowerFirst(text: string): string {
     return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-  }
-
-  public static formatCutOutput(text: string): string {
-    return `${text.slice(0, Resources.toolOutputCharacters)}${Resources.outputCut}`;
   }
 
   public static formatEllipsized(text: string, end: number): string {

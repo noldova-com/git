@@ -57,10 +57,12 @@ export class FocusKeeper {
     };
   }
 
+  // A notice goes with all its controls, so outside it the place is where its first one stood: what comes after the notice, not further on.
   private static placesOf(root: HTMLElement, control: HTMLElement): readonly FocusPlace[] {
+    const notice: Element | null = control.closest(Resources.focusNoticeSelector);
     const places: FocusPlace[] = [];
     for (let at: Element | null = control.parentElement; !Object.isNull(at); at = at === root ? null : at.parentElement)
-      places.push(new FocusPlace(at, FocusKeeper.controlsOf(at).indexOf(control)));
+      places.push(new FocusPlace(at, FocusKeeper.controlsOf(at).findIndex(t => t === control || (!Object.isNull(notice) && !notice.contains(at) && notice.contains(t)))));
     return places;
   }
 

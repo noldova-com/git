@@ -27,13 +27,15 @@ import type { GitWorkspaceRow } from "../../models/git-workspace-row.ts";
 import type { GitWorkspaceRun } from "../../models/git-workspace-run.ts";
 import { GitRepositorySummaries } from "../../services/git-repository-summaries.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import type { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitWorkspaceBulk } from "../../services/git-workspace-bulk.ts";
 import { GitBulkPushDialogComponent } from "../git-bulk-push-dialog/git-bulk-push-dialog.component.ts";
 import { GitReferenceTextComponent } from "../git-reference-text/git-reference-text.component.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-workspace-across",
-  imports: [ButtonComponent, GitReferenceTextComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, GitReferenceTextComponent, GitShowDetailsComponent, ToolbarButtonComponent],
   templateUrl: "./git-workspace-across.component.html",
   styleUrl: "./git-workspace-across.component.css"
 })
@@ -63,7 +65,7 @@ export class GitWorkspaceAcrossComponent {
     + this.stacks().length + this.behind().length > 0);
   protected readonly isQuiet: Signal<boolean> = computed(() => Object.isNull(this.shared()) && !this.hasNeeds() && this.working().length === 0);
   protected readonly isWriting: WritableSignal<boolean> = signal(false);
-  protected readonly result: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
+  protected readonly result: WritableSignal<readonly GitShownFailure[]> = signal<readonly GitShownFailure[]>([]);
 
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly dialogs: DialogService = inject(DialogService);

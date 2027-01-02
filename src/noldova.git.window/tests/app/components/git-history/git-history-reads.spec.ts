@@ -266,7 +266,7 @@ describe("GitHistoryComponent reads and writes", () => {
 
     HistoryPage.button(element, "Push").click();
     HistoryPage.button(element, "Push").click();
-    await held.answerAsync("git.push", GitFixtures.failure(FailureCode.Git, null, "Push refused."));
+    await held.answerAsync("git.push", GitFixtures.failure(FailureCode.Git, null, "Push refused.", null, "c1"));
     await HistoryPage.untilAsync(element, () => context.callsOf("postNotificationAsync").length === 1 && !HistoryPage.unavailable(element, "Pull"));
     const refusedAlert: string = HistoryPage.alert(element);
     HistoryPage.button(element, "Pull").click();
@@ -286,7 +286,7 @@ describe("GitHistoryComponent reads and writes", () => {
     expect([calls.filter(t => t[0] === "git.push").length, calls.find(t => t[0] === "git.pull")?.[1], calls.find(t => t[0] === "git.fetch")?.[1], handled(), refusedAlert,
       HistoryPage.alert(element), context.callsOf("postNotificationAsync")])
       .toEqual([2, { folder: GitFixtures.folder, basedOn: "f1" }, { folder: GitFixtures.folder, basedOn: "f1" }, ["Error: push broke"], "", "",
-        [[GitFixtures.failedNotice("Push", "Push refused.")]]]);
+        [[GitFixtures.failedNotice("Push", "Push refused.", [GitFixtures.showDetails("c1")])]]]);
   });
 
   it("undoes the last commit on the status it read", async () => {
@@ -407,9 +407,9 @@ describe("GitHistoryComponent reads and writes", () => {
     const note = (): string => element.querySelector(".note")?.textContent?.trim() ?? "";
     await HistoryPage.untilAsync(element, () => note() === "No commits yet.");
 
-    shown = GitFixtures.failure(FailureCode.Git, null, "Not a repository.");
+    shown = GitFixtures.failure(FailureCode.Git, null, "Not a repository.", null, "c1");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
-    await HistoryPage.untilAsync(element, () => note() === "Not a repository.");
+    await HistoryPage.untilAsync(element, () => note() === "Not a repository.Show details");
     shown = GitFixtures.lost("Window closed.");
     context.raiseEvent("git.changed", { folder: GitFixtures.folder });
     await HistoryPage.untilAsync(element, () => note() === "The history couldn't be read.");

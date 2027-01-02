@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -83,6 +83,6 @@ export class RefWriter implements IGitWrite {
     const text = result.errors.toString(Resources.utf8Encoding);
     if (!Object.isNull(this.taken) && Resources.branchExistsPattern.test(text))
       throw this.taken;
-    throw new GitFailedException(this.command, { text, source: UntrustedSource.Repository });
+    throw new GitFailedException(this.command, result.errorText);
   }
 }

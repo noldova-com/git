@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { GitRebaseCommit, GitRebasePlan, UntrustedSource } from "@noldova/git.protocol";
+import { GitRebaseCommit, GitRebasePlan } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { RebaseTooLongException } from "../exceptions/rebase-too-long.exception.ts";
@@ -101,6 +101,6 @@ export class RebasePlanReader {
 
   private static requireSuccess(command: string, result: ProgramResult): void {
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 }

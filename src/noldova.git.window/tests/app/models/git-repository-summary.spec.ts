@@ -10,6 +10,7 @@ import { ConflictKind, FileState, GitRemote, type GitStatus, RemoteTransport, St
 import { describe, expect, it } from "vitest";
 
 import { GitRepositorySummary } from "../../../src/app/models/git-repository-summary.ts";
+import { GitShownFailure } from "../../../src/app/services/git-shown-failure.ts";
 import { GitFixtures } from "../../fixtures/git-fixtures.fixture.ts";
 
 describe("GitRepositorySummary", () => {
@@ -43,17 +44,19 @@ describe("GitRepositorySummary", () => {
   });
 
   it("knows nothing of a repository no read has reached, with why the read failed", () => {
-    expect(partsOf(new GitRepositorySummary("/work/site", null, false, "Not a repository."))).toEqual([
-      "/work/site", null, null, null, null, 0, 0, false, 0, 0, 0, 0, false, null, false, "Not a repository.", true
+    const failure: GitShownFailure = new GitShownFailure("Not a repository.");
+
+    expect(partsOf(new GitRepositorySummary("/work/site", null, false, failure))).toEqual([
+      "/work/site", null, null, null, null, 0, 0, false, 0, 0, 0, 0, false, null, false, failure, true
     ]);
   });
 
   it("fetches with what it last read and no failure, and fails a fetch keeping what it read", () => {
-    const read: GitRepositorySummary = new GitRepositorySummary("/work/site", GitFixtures.status([], new StatusUpstream("origin/main", 0, 3, false)), false, "Earlier failure.");
+    const read: GitRepositorySummary = new GitRepositorySummary("/work/site", GitFixtures.status([], new StatusUpstream("origin/main", 0, 3, false)), false, new GitShownFailure("Earlier failure."));
     const fetching: GitRepositorySummary = read.asFetching();
-    const failed: GitRepositorySummary = fetching.withFailure("The remote refused.");
+    const failed: GitRepositorySummary = fetching.withFailure(new GitShownFailure("The remote refused."));
 
-    expect([[fetching.isFetching, fetching.failure, fetching.behind, fetching.upstream], [failed.isFetching, failed.failure, failed.behind, failed.upstream]])
+    expect([[fetching.isFetching, fetching.failure, fetching.behind, fetching.upstream], [failed.isFetching, failed.failure?.message, failed.behind, failed.upstream]])
       .toEqual([[true, null, 3, "origin/main"], [false, "The remote refused.", 3, "origin/main"]]);
   });
 });

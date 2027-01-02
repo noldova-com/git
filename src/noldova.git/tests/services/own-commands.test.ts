@@ -54,7 +54,7 @@ describe("The module's own git commands", () => {
     GitNames.skipOperationMethod, GitNames.rebaseMethod, GitNames.stashMethod, GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod,
     GitNames.mergeMethod, GitNames.fetchMethod, GitNames.loadDiffMethod, GitNames.cloneMethod, GitNames.initMethod
   ];
-  const withoutGit: readonly string[] = [GitNames.avatarMethod, GitNames.cancelCloneMethod, GitNames.cancelUndoMethod, GitNames.cancelStageMethod];
+  const withoutGit: readonly string[] = [GitNames.avatarMethod, GitNames.cancelCloneMethod, GitNames.cancelUndoMethod, GitNames.cancelStageMethod, GitNames.commandOutputMethod];
   const lineLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   const zero = "0".repeat(40);
   let template: RepositoryFixture;

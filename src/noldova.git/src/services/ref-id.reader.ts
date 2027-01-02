@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -32,7 +31,7 @@ export class RefIdReader {
     const errors = result.errors.toString(Resources.utf8Encoding);
     // Git only warns of a ref it can't read, and leaves it out.
     if (result.exit.code !== 0 || result.isTruncated || (result.output.length === 0 && errors.length > 0))
-      throw new GitFailedException(Resources.forEachRefCommand, { text: errors, source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.forEachRefCommand, result.errorText);
     for (const line of result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd)) {
       const [name, id = "", peeled = ""] = line.split(Resources.nulCharacter);
       if (name === ref)

@@ -11,18 +11,25 @@ import { type DiffFile, type DiffLine, FileChange, LineKind } from "@noldova/git
 
 import { GitDiffRowKind } from "../enums/git-diff-row-kind.ts";
 import { Resources } from "../../resources.ts";
+import type { GitShownFailure } from "../services/git-shown-failure.ts";
 
 export class GitDiffRow {
   public readonly kind: GitDiffRowKind;
   public readonly text: string;
   public readonly line: number | null;
   public readonly hunk: readonly number[];
+  public readonly failure: GitShownFailure | null;
 
-  public constructor(kind: GitDiffRowKind, text: string, line: number | null = null, hunk: readonly number[] = []) {
+  public constructor(kind: GitDiffRowKind, text: string, line: number | null = null, hunk: readonly number[] = [], failure: GitShownFailure | null = null) {
     this.kind = kind;
     this.text = text;
     this.line = line;
     this.hunk = hunk;
+    this.failure = failure;
+  }
+
+  public static failed(failure: GitShownFailure): GitDiffRow {
+    return new GitDiffRow(GitDiffRowKind.Meta, failure.message, null, [], failure);
   }
 
   public static rowsOf(file: DiffFile | null): readonly GitDiffRow[] {

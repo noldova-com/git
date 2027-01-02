@@ -15,6 +15,10 @@ import { GitCode } from "../../src/enums/git-code.ts";
 import { GitFailure } from "../../src/models/git-failure.ts";
 
 describe("GitFailure", () => {
+  it("has one sentence for a read that failed for no reason it knows", () => {
+    assert.equal(GitFailure.readFailedMessage, "Git couldn't read the repository.");
+  });
+
   it("keeps its code, git's code and its message, and reads back the same", () => {
     const failure = new GitFailure(FailureCode.Git, GitCode.PushRejected, "The remote has commits the branch doesn't.", null);
 
@@ -27,6 +31,15 @@ describe("GitFailure", () => {
 
     assert.deepEqual(failure.toJson(), { code: "Stale", gitCode: null, message: "The status changed.", gitVersion: null });
     assert.deepEqual(GitFailure.fromJson(failure.toJson()), failure);
+  });
+
+  it("names the failed command when what it printed can be read, and refuses an id that is empty or not one line", () => {
+    const failure = new GitFailure(FailureCode.Unavailable, null, "The push failed.", null, undefined, "7");
+
+    assert.deepEqual(failure.toJson(), { code: "Unavailable", gitCode: null, message: "The push failed.", gitVersion: null, commandId: "7" });
+    assert.deepEqual(GitFailure.fromJson(JSON.parse(JSON.stringify(failure.toJson()))), failure);
+    for (const commandId of ["", "7\n8"])
+      assert.throws(() => GitFailure.fromJson({ ...failure.toJson(), commandId }), { name: "ProtocolFieldException", field: "$.commandId" });
   });
 
   it("names the version of a git that is too old, or none when git didn't say", () => {

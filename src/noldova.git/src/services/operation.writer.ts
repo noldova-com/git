@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, OperationKind, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, OperationKind, UndoMode } from "@noldova/git.protocol";
 
 import { CommitConflictsException } from "../exceptions/commit-conflicts.exception.ts";
 import { ContinueMarkersLeftException } from "../exceptions/continue-markers-left.exception.ts";
@@ -93,16 +93,16 @@ export class OperationWriter implements IGitWrite {
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, OperationWriter.LIMITS, signal));
     if (result.exit.code === 0)
       return;
-    const text = `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`;
+    const text = result.printed;
     if (!this.isAbort && Resources.pickConflictPattern.test(text))
       return;
-    throw new GitFailedException(command, { text, source: UntrustedSource.Repository });
+    throw new GitFailedException(command, result.toText(text));
   }
 
   private async checkMarkersAsync(top: string, signal?: AbortSignal): Promise<void> {
-    const lines = await new MarkerCheckReader(this.runner).readLinesAsync(top, signal);
-    if (lines.length > 0)
-      throw new ContinueMarkersLeftException({ text: lines.join(Resources.lineEnd), source: UntrustedSource.Repository });
+    const left = await new MarkerCheckReader(this.runner).readLeftAsync(top, signal);
+    if (!Object.isNull(left))
+      throw new ContinueMarkersLeftException(left);
   }
 
   private static kindOf(status: GitStatus): OperationKind {

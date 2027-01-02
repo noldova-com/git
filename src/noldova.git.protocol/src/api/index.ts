@@ -101,6 +101,8 @@ export { ClonePhase } from "../enums/clone-phase.ts";
 export { GitForcePushParams } from "../models/git-force-push-params.ts";
 export { GitCommand } from "../models/git-command.ts";
 export { GitCommandLog } from "../models/git-command-log.ts";
+export { GitCommandOutput } from "../models/git-command-output.ts";
+export { GitCommandOutputParams } from "../models/git-command-output-params.ts";
 export { GitJournal } from "../models/git-journal.ts";
 export { GitJournalEntry } from "../models/git-journal-entry.ts";
 export { GitRefMove } from "../models/git-ref-move.ts";

@@ -2885,6 +2885,11 @@ export declare class GitDiff {
  */
 export declare class GitFailure {
   /**
+   * What `message` says when a read failed and nothing more is known for the person; a view that says so itself can leave it out.
+   */
+  public static readonly readFailedMessage: string;
+
+  /**
    * The shared failure code.
    */
   public readonly code: FailureCode;
@@ -2905,20 +2910,26 @@ export declare class GitFailure {
   public readonly gitVersion: string | null;
 
   /**
+   * The id of the git command that failed, when what it printed can be read with `git.commandOutput`, or `null`.
+   */
+  public readonly commandId: string | null;
+
+  /**
    * Creates the failure.
    * @param code The shared failure code.
    * @param gitCode Git's own code, or `null`.
    * @param message What failed; not empty.
    * @param gitVersion The version of the git that is too old, only with `GitCode.GitTooOld`, or `null`.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the message is empty, or a version comes with another git code or isn't a version.
+   * @param commandId The failed command's id, not empty and one line, or `null`, which it is by default.
+   * @throws {ProtocolFieldException} When the message is empty, a version comes with another git code or isn't a version, or the command's id is empty or not one line.
    * @example
    * ```ts
    * import { FailureCode, GitCode, GitFailure } from "@noldova/git.protocol";
    * export const failure: GitFailure = new GitFailure(FailureCode.Git, GitCode.IndexLocked, "Another git process holds the index.", null);
    * ```
    */
-  public constructor(code: FailureCode, gitCode: GitCode | null, message: string, gitVersion: string | null, reader?: JsonReader);
+  public constructor(code: FailureCode, gitCode: GitCode | null, message: string, gitVersion: string | null, reader?: JsonReader, commandId?: string | null);
 
   /**
    * Reads the failure from its JSON form.
@@ -2926,7 +2937,8 @@ export declare class GitFailure {
    * @param path The failure's path in error messages; `$` by default.
    * @returns The failure.
    * @throws {JsonException} When the value isn't an object, a field is missing or of the wrong type, or a code is unknown; it comes from `@noldova/context.json`.
-   * @throws {ProtocolFieldException} When the value holds an unknown field, the message is empty, or the version comes with another git code or isn't a version.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, the message is empty, the version comes with another git code or isn't a
+   * version, or the command's id is empty or not one line.
    * @example
    * ```ts
    * import { GitFailure } from "@noldova/git.protocol";
@@ -2936,7 +2948,7 @@ export declare class GitFailure {
   public static fromJson(value: unknown, path?: string): GitFailure;
 
   /**
-   * Writes the failure's JSON form, with the fields `code`, `gitCode`, `message` and `gitVersion`.
+   * Writes the failure's JSON form, with the fields `code`, `gitCode`, `message` and `gitVersion`, and `commandId` when it has one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -5661,6 +5673,12 @@ export declare class GitNames {
   public static readonly commandLogMethod: string;
 
   /**
+   * `git.commandOutput`: reads what one failed git command printed, as {@link GitCommandOutput}, with {@link GitCommandOutputParams}, or `null` once the
+   * runtime no longer keeps it; for the app's main process only.
+   */
+  public static readonly commandOutputMethod: string;
+
+  /**
    * `git.undo`: undoes a journal entry's write, with {@link GitUndoParams}; for the app's main process only.
    */
   public static readonly undoMethod: string;
@@ -6163,7 +6181,7 @@ export declare class GitJournal {
 }
 
 /**
- * One git command a write ran, for the command log.
+ * One git command a write ran, or one that failed for a read, for the command log.
  * @example
  * ```ts
  * import { GitCommand } from "@noldova/git.protocol";
@@ -6183,7 +6201,8 @@ export declare class GitCommand {
 
   /**
    * The command line as the person could type it: `git`, then its arguments without the settings the module adds, each quoted where it needs to be,
-   * with a URL's name and password taken out, its control characters replaced, and cut to 1000 characters; not empty.
+   * with a URL's name, password and query and the credentials the runtime knows by their form taken out, its control characters replaced, and cut to 1000 characters; not
+   * empty. What the person wrote, such as a commit message, stays as it is, also a secret in it that has no such form. A read that failed gives only `git` and the command's name.
    */
   public readonly line: string;
 
@@ -6198,6 +6217,11 @@ export declare class GitCommand {
   public readonly milliseconds: number;
 
   /**
+   * Whether the command failed and what it printed can be read with `git.commandOutput`.
+   */
+  public readonly hasOutput: boolean;
+
+  /**
    * Creates the command.
    * @param id The id; not empty, one line.
    * @param at When it started, as an ISO 8601 date and time with its offset.
@@ -6205,10 +6229,11 @@ export declare class GitCommand {
    * @param exitCode The exit code, or `null`.
    * @param milliseconds How long it ran; a whole number of zero or more.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param hasOutput Whether what it printed can be read; `false` by default.
    * @throws {ProtocolFieldException} When the id or the line is empty or not one line, the time isn't an ISO 8601 date and time, the exit code isn't
    * a whole number, or the time it ran isn't a whole number of zero or more.
    */
-  public constructor(id: string, at: string, line: string, exitCode: number | null, milliseconds: number, reader?: JsonReader);
+  public constructor(id: string, at: string, line: string, exitCode: number | null, milliseconds: number, reader?: JsonReader, hasOutput?: boolean);
 
   /**
    * Reads the command from its JSON form.
@@ -6221,14 +6246,14 @@ export declare class GitCommand {
   public static fromJson(value: unknown, path?: string): GitCommand;
 
   /**
-   * Writes the command's JSON form, with the fields `id`, `at`, `line`, `exitCode` and `milliseconds`.
+   * Writes the command's JSON form, with the fields `id`, `at`, `line`, `exitCode` and `milliseconds`, and `hasOutput` when it is `true`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
 }
 
 /**
- * The answer of `git.commandLog`: the git commands a repository's writes ran while the module runs, oldest first, at most 200.
+ * The answer of `git.commandLog`: the git commands a repository's writes ran while the module runs, and the reads that failed, oldest first, at most 200.
  * @example
  * ```ts
  * import { GitCommandLog } from "@noldova/git.protocol";
@@ -6261,6 +6286,91 @@ export declare class GitCommandLog {
 
   /**
    * Writes the log's JSON form, with the field `commands`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `git.commandOutput`: which failed command's output is read.
+ * @example
+ * ```ts
+ * import { GitCommandOutputParams } from "@noldova/git.protocol";
+ * export const params: GitCommandOutputParams = new GitCommandOutputParams("7");
+ * ```
+ */
+export declare class GitCommandOutputParams {
+  /**
+   * The command's id, as its failure or the command log gives it; not empty.
+   */
+  public readonly id: string;
+
+  /**
+   * Creates the parameters.
+   * @param id The command's id; not empty, one line.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the id is empty or not one line.
+   */
+  public constructor(id: string, reader?: JsonReader);
+
+  /**
+   * Reads the parameters from their JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The parameters' path in error messages; `$` by default.
+   * @returns The parameters.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or the id is invalid.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommandOutputParams;
+
+  /**
+   * Writes the parameters' JSON form, with the field `id`.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The answer of `git.commandOutput`: a failed git command with what it printed, which the runtime keeps in memory only.
+ * @example
+ * ```ts
+ * import { GitCommand, GitCommandOutput } from "@noldova/git.protocol";
+ * export const failed: GitCommandOutput = new GitCommandOutput(new GitCommand("1", "2026-11-22T18:05:00Z", "git fetch", 128, 840), "fatal: no such remote");
+ * ```
+ */
+export declare class GitCommandOutput {
+  /**
+   * The command.
+   */
+  public readonly command: GitCommand;
+
+  /**
+   * What the command printed, at most 16000 characters; not empty. It is untrusted text, to show as plain text: the runtime takes out the names, passwords and
+   * tokens it knows by their form, yet a hook or a server can print a secret in a form of its own.
+   */
+  public readonly output: string;
+
+  /**
+   * Creates the answer.
+   * @param command The command.
+   * @param output What it printed; not empty, at most 16000 characters.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When the output is empty or too long.
+   */
+  public constructor(command: GitCommand, output: string, reader?: JsonReader);
+
+  /**
+   * Reads the answer from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The answer's path in error messages; `$` by default.
+   * @returns The answer.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, the output is empty or too long, or the protocol refuses the command.
+   */
+  public static fromJson(value: unknown, path?: string): GitCommandOutput;
+
+  /**
+   * Writes the answer's JSON form, with the fields `command` and `output`.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

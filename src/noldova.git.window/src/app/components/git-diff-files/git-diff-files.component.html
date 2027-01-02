@@ -8,8 +8,8 @@ LICENSE file in the root directory of this source tree.
 
 @if (missing(); as content) {
   <nol-git-content-missing [content]="content" (loaded)="reload()" />
-} @else if (failure(); as message) {
-  <p class="note error" role="alert">{{ message }}</p>
+} @else if (failure(); as shown) {
+  <p class="note error" role="alert">{{ shown.message }}<nol-git-show-details [failure]="shown" /></p>
 } @else if (diff(); as diff) {
   <div class="files">
     <nol-section-header [label]="resources.formatFilesChanged(totals().files)" [level]="3" [uppercase]="true" [actionsShown]="true">

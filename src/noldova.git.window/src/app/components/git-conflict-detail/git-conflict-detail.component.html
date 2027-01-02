@@ -25,7 +25,7 @@
         }
       } @else if (shown.markerFailure; as failure) {
         <p class="check markers"><span class="file-icon failure material-symbols-rounded" aria-hidden="true">{{ resources.failureIcon }}</span><span class="check-text">{{
-          resources.formatMarkerCheckFailed(failure) }}</span></p>
+          resources.formatMarkerCheckFailed(failure.message) }}</span><nol-git-show-details [failure]="failure" /></p>
       }
     </div>
     <p class="detail-note">{{ resources.rerereNote }}</p>

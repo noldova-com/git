@@ -20,7 +20,7 @@ LICENSE file in the root directory of this source tree.
       <p class="hint muted">{{ resources.rebaseHint }}</p>
     </header>
     @if (readFailure(); as failure) {
-      <p class="note failure" role="alert">{{ failure }}</p>
+      <p class="note failure" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
     } @else if (target() === null) {
       <p class="note muted" role="note">{{ resources.rebaseNoTarget }}</p>
     } @else if (plan(); as plan) {
@@ -89,7 +89,7 @@ LICENSE file in the root directory of this source tree.
           <p class="note failure" role="alert">{{ resources.foldFirstRefusal }}</p>
         }
         @if (state.failure(); as failure) {
-          <p class="note failure" role="alert">{{ failure }}</p>
+          <p class="note failure" role="alert">{{ failure.message }}<nol-git-show-details [failure]="failure" /></p>
         }
         <div class="start-row">
           <span class="summary muted">{{ summary() }}</span>

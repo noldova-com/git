@@ -51,7 +51,7 @@ describe("GitWorkspaceBulk", () => {
 
   const sentBy = (context: FakeWindowPartContext, method: string): readonly unknown[] => context.callsOf("requestAsync").filter(t => t[0] === method).map(t => t[1]);
   const rowsOf = (result: GitBulkResult): readonly unknown[] =>
-    [result.done, result.skipped.map(t => [t.repository, t.reason]), result.failed.map(t => [t.repository, t.reason])];
+    [result.done, result.skipped.map(t => [t.repository, t.reason.message]), result.failed.map(t => [t.repository, t.reason.message])];
 
   it("pushes each branch with what its row and the question showed, reads nothing again, skips one without an upstream, address or status, and goes on past failures", async () => {
     const context: FakeWindowPartContext = contextOf({ "git.push /work/ui": null, "git.push /work/moved": stale,

@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { FetchNoUpstreamException } from "../exceptions/fetch-no-upstream.exception.ts";
@@ -70,14 +70,14 @@ export class FetchWriter implements IGitWrite {
   private async addressesAsync(top: string, signal?: AbortSignal): Promise<Buffer> {
     const result = await this.runner.runAsync(ProgramRun.readGit(FetchWriter.ADDRESSES, top, FetchWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.remoteCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.remoteCommand, result.errorText);
     return result.output;
   }
 
   // Tells why git couldn't reach a remote or read from it.
   public static failureOf(result: ProgramResult): GitFailureException {
     const errors = result.errors.toString(Resources.utf8Encoding);
-    const output = { text: errors, source: UntrustedSource.Repository };
+    const output = result.errorText;
     const unsafe = Resources.unsafeRepositoryPattern.exec(errors)?.groups?.[Resources.folderGroup];
     if (!Object.isUndefined(unsafe))
       return new UnsafeRepositoryException(LogReader.toLine(unsafe), output);

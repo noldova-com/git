@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
-import { GitMarkerCheck, UntrustedSource } from "@noldova/git.protocol";
+import { GitMarkerCheck } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import type { UntrustedText } from "../models/untrusted-text.ts";
 import { Resources } from "../resources.ts";
 import { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -29,17 +31,28 @@ export class MarkerCheckReader {
     this.filters = new FilterOptionsReader(runner);
   }
 
-  public async readLinesAsync(top: string, signal?: AbortSignal): Promise<readonly string[]> {
-    const gitArguments = MarkerCheckReader.ARGUMENTS.withSettings(await this.filters.readAsync(top, signal));
-    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, MarkerCheckReader.LIMITS, signal));
-    if (Object.isNull(result.exit.code) || result.exit.code >= Resources.gitFatalExitCode || result.isTruncated)
-      throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
-    return result.output.toString(Resources.utf8Encoding).match(Resources.leftoverMarkerPattern) ?? [];
+  // The lines that name the leftover markers, with the check that found them, or null when there are none.
+  public async readLeftAsync(top: string, signal?: AbortSignal): Promise<UntrustedText | null> {
+    const result = await this.checkAsync(top, signal);
+    const lines = MarkerCheckReader.linesOf(result);
+    return lines.length === 0 ? null : result.toText(lines.join(Resources.lineEnd));
   }
 
   public async readAsync(top: string, signal?: AbortSignal): Promise<GitMarkerCheck> {
-    const lines = await this.readLinesAsync(top, signal);
+    const lines = MarkerCheckReader.linesOf(await this.checkAsync(top, signal));
     return new GitMarkerCheck([...new Set(lines.map(t => MarkerCheckReader.unquote(t.replace(Resources.leftoverMarkerEndPattern, ""))))]);
+  }
+
+  private async checkAsync(top: string, signal?: AbortSignal): Promise<ProgramResult> {
+    const gitArguments = MarkerCheckReader.ARGUMENTS.withSettings(await this.filters.readAsync(top, signal));
+    const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, MarkerCheckReader.LIMITS, signal));
+    if (Object.isNull(result.exit.code) || result.exit.code >= Resources.gitFatalExitCode || result.isTruncated)
+      throw new GitFailedException(Resources.diffCommand, result.errorText);
+    return result;
+  }
+
+  private static linesOf(result: ProgramResult): readonly string[] {
+    return result.output.toString(Resources.utf8Encoding).match(Resources.leftoverMarkerPattern) ?? [];
   }
 
   private static unquote(name: string): string {

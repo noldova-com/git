@@ -562,7 +562,7 @@ describe("GitRebaseComponent", () => {
 
   it("stays open and posts git's refusal as an error notification titled Rebase when the rebase fails, and closes on Cancel", async () => {
     const screen: Screen = Screen.render({
-      "git.rebasePlan": plan.toJson(), "git.rebaseCheck": () => checks(clean, clean, clean, clean), "git.rebase": GitFixtures.failure(FailureCode.Git, null, "Git refused the rebase.")
+      "git.rebasePlan": plan.toJson(), "git.rebaseCheck": () => checks(clean, clean, clean, clean), "git.rebase": GitFixtures.failure(FailureCode.Git, null, "Git refused the rebase.", null, "c1")
     });
     await screen.readyAsync();
 
@@ -570,7 +570,7 @@ describe("GitRebaseComponent", () => {
     screen.find<HTMLButtonElement>(".start").click();
     await noticed;
     await screen.fixture.whenStable();
-    expect([screen.texts(".options .failure"), screen.context.callsOf("postNotificationAsync")]).toEqual([[], [[GitFixtures.failedNotice("Rebase", "Git refused the rebase.")]]]);
+    expect([screen.texts(".options .failure"), screen.context.callsOf("postNotificationAsync")]).toEqual([[], [[GitFixtures.failedNotice("Rebase", "Git refused the rebase.", [GitFixtures.showDetails("c1")])]]]);
     expect(screen.context.callsOf("closeDocument")).toEqual([]);
 
     screen.find<HTMLButtonElement>(".cancel").click();
@@ -748,9 +748,9 @@ describe("GitRebaseComponent", () => {
   });
 
   it("shows git's failure to read the plan", async () => {
-    const failing: Screen = Screen.render({ "git.rebasePlan": GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the branch.") });
+    const failing: Screen = Screen.render({ "git.rebasePlan": GitFixtures.failure(FailureCode.Git, null, "Git couldn't read the branch.", null, "c1") });
     await Wait.until(() => failing.texts(".note").length > 0);
-    expect(failing.texts(".note")).toEqual(["Git couldn't read the branch."]);
+    expect(failing.texts(".note")).toEqual(["Git couldn't read the branch.Show details"]);
   });
 
   it("says a branch has nothing to rebase, names a detached HEAD, and holds Start and the stacked option", async () => {

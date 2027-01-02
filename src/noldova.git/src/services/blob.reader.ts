@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -35,7 +34,7 @@ export class BlobReader {
       return null;
     if (result.exit.code === 0)
       return FileText.decode(result.output);
-    const output = { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
+    const output = result.errorText;
     // git says the same of a blob a partial clone left out and of one a damaged repository lost, so the repository's settings tell which.
     if (Resources.blobUnreadablePattern.test(output.text) && await this.isPartialCloneAsync(top, signal))
       throw new ContentMissingException(output);

@@ -17,9 +17,14 @@ export class UpstreamNotSetException extends GitFailureException {
   public override readonly gitCode: GitCode | null = null;
   public override readonly output: IUntrustedText | null;
 
-  public constructor(output: IUntrustedText) {
-    super(Resources.upstreamNotSet);
+  // `reason` tells it when git printed nothing, as when the branch moved before its upstream was set.
+  public constructor(output: IUntrustedText | null, reason: string = "") {
+    super(Object.isNull(output) ? Resources.formatUpstreamNotSet(reason) : Resources.upstreamNotSet);
 
     this.output = output;
+  }
+
+  public override get personMessage(): string {
+    return Resources.upstreamNotSetForPerson;
   }
 }

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -29,7 +28,7 @@ export class StashParentsReader {
     const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), top, StashParentsReader.LIMITS, signal));
     const [stash, ...parents] = result.output.toString(Resources.utf8Encoding).trim().split(Resources.space);
     if (result.exit.code !== 0 || result.isTruncated || stash !== id || !Resources.stashParentCounts.includes(parents.length))
-      throw new GitFailedException(Resources.revListCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.revListCommand, result.errorText);
     return parents.length === Resources.untrackedStashParents;
   }
 }

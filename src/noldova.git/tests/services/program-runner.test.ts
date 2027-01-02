@@ -318,11 +318,11 @@ describe("ProgramRunner", () => {
     assert.deepEqual(Buffer.concat(chunks), result.errors);
   });
 
-  test("errors are drained to their end and kept up to 64 KiB", async () => {
+  test("errors are drained to their end and kept in whole lines up to 64 KiB", async () => {
     const result = await runner.runAsync(ProgramRun.runGh(Access.Read, ["errors", "200000"], repository.folder, limits));
 
     assert.equal(result.exit.code, 0);
-    assert.equal(result.errors.length, 64 * 1024);
+    assert.equal(result.errors.toString(), "… (cut)\n");
     assert.equal(result.isTruncated, false);
   });
 
@@ -409,6 +409,18 @@ describe("ProgramRunner", () => {
 
     await assert.rejects(runner.runAsync(ProgramRun.readGit(new GitArguments(["status"]), repository.folder, limits, AbortSignal.abort(reason))), reason);
     assert.deepEqual(supervisor.events, []);
+  });
+
+  test("answers each run with the command it is of, how long it took and how it ended, and a write's id in the log", async () => {
+    const logged = new ProgramRunner(supervisor.context, new CommandLog(undefined, "r"));
+    const add = write(new GitArguments(["add"]).withPaths(["missing.txt"]));
+
+    const read = ProgramRun.readGit(new GitArguments(["cat-file", "-e", "missing"]), repository.folder, limits);
+    const before = Date.now();
+    const runs = [(await logged.runAsync(read)).run, (await logged.runAsync(add)).run];
+
+    assert.deepEqual(runs.map(t => [t?.run, t?.exitCode, t?.id]), [[read, 128, null], [add, 128, "r-1"]]);
+    assert.ok(runs.every(t => !Object.isNull(t) && t.startedAt.getTime() >= before && t.milliseconds >= 0));
   });
 
   test("with a command log, it logs each git write with its exit code, or none when it didn't run to its end, and leaves out reads and unlogged writes", async () => {

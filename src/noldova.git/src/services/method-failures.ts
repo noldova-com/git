@@ -12,7 +12,7 @@ import { FailureCode, GitCode, GitFailure, ProtocolException } from "@noldova/gi
 
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { GitTooOldException } from "../exceptions/git-too-old.exception.ts";
-import { Resources } from "../resources.ts";
+import { OutputCleaner } from "./output-cleaner.ts";
 
 export class MethodFailures {
   private static readonly DESKTOP_CODES: ReadonlyMap<FailureCode, DesktopCode> = new Map([
@@ -23,18 +23,15 @@ export class MethodFailures {
   ]);
   private static readonly MISSING_GIT: readonly GitCode[] = [GitCode.GitMissing, GitCode.GitTooOld];
 
-  public static toMethodFailure(error: unknown): unknown {
+  // `message` is what the person reads in place of the failure's own, and `commandId` the failed command whose output the window can read.
+  public static toMethodFailure(error: unknown, message: string | null = null, commandId: string | null = null): unknown {
     if (error instanceof ProtocolException)
-      return MethodFailures.fail(new GitFailure(FailureCode.Refused, null, MethodFailures.stripUserinfo(error.message), null));
+      return MethodFailures.fail(new GitFailure(FailureCode.Refused, null, OutputCleaner.cleanAddresses(error.message), null));
     if (!(error instanceof GitFailureException))
       return error;
     const code = !Object.isNull(error.gitCode) && MethodFailures.MISSING_GIT.includes(error.gitCode) ? FailureCode.Unavailable : error.code;
     const gitVersion = error instanceof GitTooOldException ? error.gitVersion : null;
-    return MethodFailures.fail(new GitFailure(code, error.gitCode, MethodFailures.stripUserinfo(error.message), gitVersion));
-  }
-
-  public static stripUserinfo(text: string): string {
-    return text.replaceAll(Resources.userinfoPattern, "").replaceAll(Resources.scpUserinfoPattern, "");
+    return MethodFailures.fail(new GitFailure(code, error.gitCode, OutputCleaner.cleanAddresses(message ?? error.personMessage), gitVersion, undefined, commandId));
   }
 
   private static fail(failure: GitFailure): MethodFailureException {

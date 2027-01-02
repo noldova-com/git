@@ -10,8 +10,8 @@ import { CdkVirtualScrollableElement } from "@angular/cdk/scrolling";
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, type Signal, signal, untracked, viewChildren,
   type WritableSignal } from "@angular/core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
-import type { GitOperation, GitRepositoryScan } from "@noldova/git.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
+import { GitFailure, type GitOperation, type GitRepositoryScan } from "@noldova/git.protocol";
+import { ButtonComponent, ButtonSize, ButtonVariant, DialogService, SpinnerComponent } from "@noldova/ui.components.angular";
 
 import { GitFileGroupKind } from "../../enums/git-file-group-kind.ts";
 import { GitPart } from "../../enums/git-part.ts";
@@ -32,6 +32,7 @@ import { GitPendingSwitch } from "../../services/git-pending-switch.ts";
 import { GitRepositoryScans } from "../../services/git-repository-scans.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import type { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewCommands } from "../../services/git-view-commands.ts";
 import { GitViewOptions } from "../../services/git-view-options.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -41,11 +42,12 @@ import { GitFileGroupComponent } from "../git-file-group/git-file-group.componen
 import { GitHostRowComponent } from "../git-host-row/git-host-row.component.ts";
 import { GitRepositoryPickerComponent } from "../git-repository-picker/git-repository-picker.component.ts";
 import { GitUndoMenuComponent } from "../git-undo-menu/git-undo-menu.component.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-view",
   imports: [ButtonComponent, GitBranchCardComponent, GitCommitCardComponent, GitFileGroupComponent, GitHostRowComponent, GitRepositoryPickerComponent,
-    GitUndoMenuComponent, SpinnerComponent],
+    GitShowDetailsComponent, GitUndoMenuComponent, SpinnerComponent],
   hostDirectives: [CdkVirtualScrollableElement],
   providers: [GitViewStateService],
   templateUrl: "./git-view.component.html",
@@ -59,6 +61,7 @@ export class GitViewComponent {
   protected readonly phases: typeof GitViewPhase = GitViewPhase;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly normal: ButtonSize = ButtonSize.Normal;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly state: GitViewStateService = inject(GitViewStateService);
   protected readonly showsBranch: Signal<boolean> = GitViewOptions.showsBranch;
@@ -205,7 +208,16 @@ export class GitViewComponent {
     }, GitViewOptions.takes(GitPart.History)));
   }
 
+  // The heading already says that git couldn't read the folder, so a failure that says no more leaves only its button.
+  private static failedOf(heading: string, failure: GitShownFailure): GitEmptyState {
+    return new GitEmptyState(Resources.failureIcon, heading, failure.message === GitFailure.readFailedMessage ? "" : failure.message, failure);
+  }
+
   private emptyOf(phase: GitViewPhase, lookText: string): GitEmptyState | null {
+    // Both phases come with the failure they show.
+    const failure: GitShownFailure | null = this.state.readFailure();
+    if (!Object.isNull(failure) && (phase === GitViewPhase.Failed || phase === GitViewPhase.FolderFailed))
+      return GitViewComponent.failedOf(phase === GitViewPhase.Failed ? Resources.failedHeading : Resources.folderFailedHeading, failure);
     switch (phase) {
       case GitViewPhase.NoFolder:
         return new GitEmptyState(Resources.noFolderIcon, Resources.noFolderHeading, Resources.noFolderText);
@@ -217,10 +229,6 @@ export class GitViewComponent {
         return new GitEmptyState(Resources.gitMissingIcon, Resources.gitMissingHeading, Resources.gitMissingText);
       case GitViewPhase.GitTooOld:
         return new GitEmptyState(Resources.gitTooOldIcon, Resources.formatGitTooOldHeading(this.state.gitVersion()), Resources.gitTooOldText);
-      case GitViewPhase.Failed:
-        return new GitEmptyState(Resources.failureIcon, Resources.failedHeading, this.state.readFailure());
-      case GitViewPhase.FolderFailed:
-        return new GitEmptyState(Resources.failureIcon, Resources.folderFailedHeading, this.state.readFailure());
       default:
         return null;
     }

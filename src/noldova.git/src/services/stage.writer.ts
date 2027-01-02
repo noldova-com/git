@@ -8,7 +8,7 @@
 import "@noldova/context.core";
 import { Failure, FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IPermissionRequest, MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -195,7 +195,7 @@ export class StageWriter implements IGitWrite {
       .comparing(compare);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.updateIndexCommand, result.errorText);
   }
 
   private static linesIn(chunk: Buffer): number {

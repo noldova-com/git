@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { UntrustedSource } from "@noldova/git.protocol";
-
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -83,7 +81,7 @@ export class IgnoredPaths {
     if (result.exit.code === 1)
       return new Set();
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.checkIgnoreCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.checkIgnoreCommand, result.errorText);
     return new Set(result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter).filter(t => t.length > 0));
   }
 }

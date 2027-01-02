@@ -15,6 +15,7 @@ import { GitPullRequestsState } from "../enums/git-pull-requests-state.ts";
 import { GitWorkspaceView } from "../enums/git-workspace-view.ts";
 import { Resources } from "../../resources.ts";
 import { CommitLabels } from "../services/commit-labels.ts";
+import type { GitShownFailure } from "../services/git-shown-failure.ts";
 import type { GitBranchPullRequest } from "./git-branch-pull-request.ts";
 import type { GitPullRequestList } from "./git-pull-request-list.ts";
 import type { GitPullRequestRow } from "./git-pull-request-row.ts";
@@ -28,7 +29,7 @@ export class GitWorkspaceRow {
   public readonly branch: Signal<string>;
   public readonly sync: Signal<string>;
   public readonly changes: Signal<string>;
-  public readonly failure: Signal<string | null>;
+  public readonly failure: Signal<GitShownFailure | null>;
   public readonly isRepository: Signal<boolean>;
   public readonly conflicts: Signal<number>;
   public readonly hasConflicts: Signal<boolean>;

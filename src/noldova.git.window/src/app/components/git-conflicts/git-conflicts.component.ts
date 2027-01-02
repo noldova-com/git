@@ -28,13 +28,15 @@ import { GitFolder } from "../../services/git-folder.ts";
 import { GitLanguagesAhead } from "../../services/git-languages-ahead.ts";
 import { GitResolving } from "../../services/git-resolving.ts";
 import { GitRuntimeClient } from "../../services/git-runtime-client.ts";
+import { GitShownFailure } from "../../services/git-shown-failure.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
 import { GitResolvedFile } from "../../models/git-resolved-file.ts";
 import type { GitWriteTarget } from "../../models/git-write-target.ts";
+import { GitShowDetailsComponent } from "../git-show-details/git-show-details.component.ts";
 
 @Component({
   selector: "nol-git-conflicts",
-  imports: [ButtonComponent, CodeTextComponent, MergeEditorComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, CodeTextComponent, GitShowDetailsComponent, MergeEditorComponent, ToolbarButtonComponent],
   providers: [GitViewStateService],
   templateUrl: "./git-conflicts.component.html",
   styleUrl: "./git-conflicts.component.css"
@@ -81,7 +83,7 @@ export class GitConflictsComponent {
     return !Object.isNull(picked) && this.conflicted().includes(picked) ? picked : this.conflicted()[0] ?? null;
   });
   protected readonly conflict: WritableSignal<GitConflict | null> = signal<GitConflict | null>(null);
-  protected readonly readFailure: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly readFailure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   protected readonly hasOurs: Signal<boolean> = computed(() => !GitConflictsComponent.lacks(this.conflict(), GitConflictsComponent.NO_OURS));
   protected readonly hasTheirs: Signal<boolean> = computed(() => !GitConflictsComponent.lacks(this.conflict(), GitConflictsComponent.NO_THEIRS));
   protected readonly merges: Signal<boolean> = computed(() => {
@@ -112,7 +114,7 @@ export class GitConflictsComponent {
   protected readonly markersUnreadable: Signal<boolean> = computed(() => Object.isNull(this.editor()?.result()));
   private readonly activeConflict: Signal<ActiveConflict | null> = computed(() => this.editor()?.activeConflict() ?? null);
   private readonly leftoverMarkers: WritableSignal<readonly string[] | null> = signal<readonly string[] | null>(null);
-  private readonly markerFailure: WritableSignal<string | null> = signal<string | null>(null);
+  private readonly markerFailure: WritableSignal<GitShownFailure | null> = signal<GitShownFailure | null>(null);
   private readonly detail: Signal<GitConflictDetail | null> = computed(() => Object.isNull(this.current()) ? null
     : new GitConflictDetail(this.activeConflict(), this.language(), this.leftoverMarkers(), this.markerFailure()));
   protected readonly showsAllClean: WritableSignal<boolean> = signal(false);
@@ -230,7 +232,7 @@ export class GitConflictsComponent {
     }
     catch (error) {
       if (read === this.reads)
-        this.readFailure.set(GitViewStateService.messageOf(error));
+        this.readFailure.set(GitShownFailure.of(error, this.state.folder()));
     }
   }
 
@@ -247,7 +249,7 @@ export class GitConflictsComponent {
       if (read !== this.markerReads)
         return;
       this.leftoverMarkers.set(null);
-      this.markerFailure.set(GitViewStateService.messageOf(error));
+      this.markerFailure.set(GitShownFailure.of(error, this.state.folder()));
     }
   }
 

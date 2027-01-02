@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FileState, GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { AlreadyOnBranchException } from "../exceptions/already-on-branch.exception.ts";
 import { BranchCheckedOutException } from "../exceptions/branch-checked-out.exception.ts";
@@ -20,6 +20,7 @@ import { SwitchRemoteAmbiguousException } from "../exceptions/switch-remote-ambi
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -124,19 +125,19 @@ export class BranchSwitchWriter implements IGitWrite {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return null;
     if (result.exit.code !== 0 || result.isTruncated)
-      throw BranchSwitchWriter.failureOf(BranchSwitchWriter.DEFAULT_REMOTE, result.errors);
+      throw BranchSwitchWriter.failureOf(BranchSwitchWriter.DEFAULT_REMOTE, result);
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
   }
 
   private async readAsync(gitArguments: GitArguments, top: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchSwitchWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw BranchSwitchWriter.failureOf(gitArguments, result.errors);
+      throw BranchSwitchWriter.failureOf(gitArguments, result);
     return result.output.toString(Resources.utf8Encoding);
   }
 
-  private static failureOf(gitArguments: GitArguments, errors: Buffer): GitFailedException {
-    return new GitFailedException(Resources.formatGitCommand(gitArguments.values), { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failureOf(gitArguments: GitArguments, result: ProgramResult): GitFailedException {
+    return new GitFailedException(Resources.formatGitCommand(gitArguments.values), result.errorText);
   }
 
   private static linesOf(output: string): string[] {
@@ -157,7 +158,7 @@ export class BranchSwitchWriter implements IGitWrite {
     if (result.exit.code === 0)
       return;
     const errors = result.errors.toString(Resources.utf8Encoding);
-    const output = { text: errors, source: UntrustedSource.Repository };
+    const output = result.errorText;
     const overwritten = Resources.overwrittenByCheckoutPattern.exec(errors.replaceAll(Resources.crlf, Resources.lineEnd));
     if (!Object.isNull(overwritten)) {
       const paths = Required.at(overwritten, 1, Resources.switchCommand, Resources.overwrittenPathsPart).split(Resources.lineEnd).filter(t => t.length > 0).map(t => LogReader.toLine(t.slice(1)));

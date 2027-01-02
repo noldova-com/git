@@ -10,7 +10,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
 import { WriteComparison } from "../enums/write-comparison.ts";
@@ -222,6 +222,6 @@ export class DiscardWriter implements IGitWrite {
   private async checkAsync(gitArguments: GitArguments, run: ProgramRun): Promise<void> {
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), result.errorText);
   }
 }

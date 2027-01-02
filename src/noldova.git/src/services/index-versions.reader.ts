@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { UntrustedSource } from "@noldova/git.protocol";
-
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
@@ -54,7 +52,7 @@ export class IndexVersionsReader {
   private async listAsync(gitArguments: GitArguments, command: string, top: string, signal?: AbortSignal): Promise<readonly string[]> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, IndexVersionsReader.LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
     return result.output.toString(Resources.latin1Encoding).split(Resources.nulCharacter);
   }
 }

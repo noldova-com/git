@@ -18,13 +18,13 @@ import { BranchKeptException } from "../../src/exceptions/branch-kept.exception.
 import { BranchUnmergedException } from "../../src/exceptions/branch-unmerged.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { RequestDeniedException } from "../../src/exceptions/request-denied.exception.ts";
-import type { IUntrustedText } from "../../src/interfaces/i-untrusted-text.ts";
 import { AppDatabases } from "../../src/services/app-databases.ts";
 import { WorktreeService } from "../../src/services/worktree.service.ts";
 import { WorktreeTable } from "../../src/services/worktree-table.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { ExpectedFailureFixture } from "../fixtures/expected-failure.fixture.ts";
 import { PermissionGateFixture } from "../fixtures/permission-gate.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
@@ -33,11 +33,6 @@ interface IExpectedFailure {
   readonly name: string;
   readonly code: FailureCode;
   readonly gitCode: GitCode | null;
-}
-
-interface IExpectedGitFailure extends IExpectedFailure {
-  readonly message: string;
-  readonly output: IUntrustedText;
 }
 
 interface IForeignWorktrees {
@@ -94,9 +89,8 @@ describe("WorktreeService", () => {
   const existsAsync = async (folder: string): Promise<boolean> => access(folder).then(() => true, () => false);
   const failure = (name: string, code: FailureCode, gitCode: GitCode | null = null): IExpectedFailure =>
     ({ name, code, gitCode });
-  const untrusted: IUntrustedText = { text: "scripted failure\n", source: UntrustedSource.Repository };
-  const gitFailure = (command: string): IExpectedGitFailure =>
-    ({ ...failure("GitFailedException", FailureCode.Unavailable), message: `git ${command} failed; its output comes with the failure as untrusted text.`, output: untrusted });
+  const gitFailure = (command: string): (error: unknown) => boolean =>
+    ExpectedFailureFixture.is({ ...failure("GitFailedException", FailureCode.Unavailable), message: `git ${command} failed; its output comes with the failure as untrusted text.` });
   const gitRefusal = (command: string, said: RegExp) => (error: unknown): boolean => {
     assert.ok(error instanceof GitFailedException);
     assert.deepEqual([error.code, error.gitCode, error.message, error.output?.source],

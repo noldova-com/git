@@ -19,8 +19,8 @@ LICENSE file in the root directory of this source tree.
       <div class="small muted grow path" [title]="path">{{ path }}</div>
     </div>
     @if (isRepository()) {
-      @if (failure(); as message) {
-        <p class="note error" role="alert">{{ message }}</p>
+      @if (failure(); as shown) {
+        <p class="note error" role="alert">{{ shown.message }}<nol-git-show-details [failure]="shown" /></p>
       }
       @let changesSelected = !showsLink() && !showsCommit();
       @let historySelected = !showsLink() && showsCommit();
