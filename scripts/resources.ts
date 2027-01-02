@@ -246,6 +246,7 @@ export class Resources {
   public static readonly moduleEntityType: "module" = "module";
   public static readonly testTimesReporter: readonly string[] = ["--reporter=json", "--outputFile.json=_build/test-times.json"];
   public static readonly rootTestPatterns: readonly string[] = ["src/*/tests/**/*.test.ts", "scripts/tests/*.test.ts"];
+  public static readonly windowTestPattern: string = "tests/**/*.spec.ts";
   public static readonly testTimesFile: string = "_build/test-times.json";
   public static readonly slowFilesHeading: string = "### Test files over 1 second";
   public static readonly sectionStart: string = `${Resources.lineEnd}#`;
@@ -785,7 +786,7 @@ export class Resources {
   }
 
   public static formatTimingMissing(file: string, times: number): string {
-    return `NO TIME ${file}: only ${String(times)} of its runs gave a time, so it can't be judged.`;
+    return `NO TIME ${file}: ${String(times)} of its runs gave a time, so it can't be judged.`;
   }
 
   public static formatTimingSummary(files: number, failed: number, factor: number, runAgain: number): string {

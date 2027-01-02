@@ -6,11 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { glob } from "node:fs/promises";
-
 import { TestFilesMissingException } from "../exceptions/test-files-missing.exception.ts";
 import { TestFilesRepeatedException } from "../exceptions/test-files-repeated.exception.ts";
 import { Resources } from "../resources.ts";
+import { TestFiles } from "./test-files.ts";
 
 export class RootTestFiles {
   public static async checkRanAsync(root: string, ran: ReadonlyMap<string, number>): Promise<void> {
@@ -26,10 +25,7 @@ export class RootTestFiles {
   }
 
   private static async readAsync(root: string): Promise<readonly string[]> {
-    const files: string[] = [];
-    for await (const file of glob([...Resources.rootTestPatterns], { cwd: root }))
-      files.push(file.replaceAll(Resources.windowsPathSeparator, Resources.pathSeparator));
-    return files;
+    return await TestFiles.readAsync(root, Resources.rootTestPatterns);
   }
 
   private static checkNoneMissing(expected: readonly string[], ran: ReadonlySet<string>): void {

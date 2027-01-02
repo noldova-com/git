@@ -71,6 +71,11 @@ describe("TimingCheck", () => {
     await writeFile(path.join(root, "README.md"), `### Test files over 1 second\n\n| File | Time | Why |\n|---|---|---|\n${rows}\n## Next\n`);
   }
 
+  async function writeAngularAsync(): Promise<void> {
+    await mkdir(path.join(root, "node_modules/@angular/cli"), { recursive: true });
+    await writeFile(path.join(root, "node_modules/@angular/cli/package.json"), JSON.stringify({ bin: { ng: "ng.js" } }));
+  }
+
   async function checkAsync(runs: readonly (Run | number)[], selection: TimingSelection = TimingSelection.root): Promise<{ readonly exitCode: number; readonly started: readonly (readonly string[])[] }> {
     const runner = new ReportedRuns(root, runs);
     return { exitCode: await new TimingCheck(root, runner).runAsync(selection, 2), started: runner.started };
@@ -143,7 +148,24 @@ describe("TimingCheck", () => {
       const { exitCode } = await checkAsync(runs);
 
       assert.equal(exitCode, 1);
-      assert.equal(lines[1], `NO TIME ${other}: only ${String(times)} of its runs gave a time, so it can't be judged.`);
+      assert.equal(lines[1], `NO TIME ${other}: ${String(times)} of its runs gave a time, so it can't be judged.`);
+    }
+  });
+
+  it("fails a file of its suites that both runs leave out, and names it", async () => {
+    const spec = `${RepositoryModule.all[0]?.windowFolder ?? ""}/tests/app/left-out.spec.ts`;
+    for (const file of [other, spec]) {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), "");
+    }
+    await writeAngularAsync();
+    const noTime = (file: string): string => `NO TIME ${file}: 0 of its runs gave a time, so it can't be judged.`;
+    for (const [selection, named] of [[TimingSelection.root, [other]], [TimingSelection.windows, [spec]], [TimingSelection.all, [spec, other]]] as const) {
+      lines = [];
+      const { exitCode } = await checkAsync([], selection);
+
+      assert.equal(exitCode, 1);
+      assert.deepEqual(lines.filter(t => t.startsWith("NO TIME")).sort(), named.map(noTime).sort());
     }
   });
 
@@ -160,8 +182,7 @@ describe("TimingCheck", () => {
 
   it("runs a window part's files again by their paths in the part, and leaves out each suite that needs no third run", async () => {
     await listAsync();
-    await mkdir(path.join(root, "node_modules/@angular/cli"), { recursive: true });
-    await writeFile(path.join(root, "node_modules/@angular/cli/package.json"), JSON.stringify({ bin: { ng: "ng.js" } }));
+    await writeAngularAsync();
     const folders = RepositoryModule.all.map(t => t.windowFolder);
     const last = folders.at(-1) ?? "";
     const spec = `${last}/tests/slow.spec.ts`;

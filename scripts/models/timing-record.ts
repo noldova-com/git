@@ -19,6 +19,11 @@ export class TimingRecord {
     this.factor = factor;
   }
 
+  public expect(files: readonly string[]): void {
+    for (const file of files)
+      this.times.set(file, this.times.get(file) ?? []);
+  }
+
   public add(run: ReadonlyMap<string, number>): void {
     for (const [file, milliseconds] of run)
       this.times.set(file, [...this.times.get(file) ?? [], milliseconds]);

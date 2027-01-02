@@ -10,6 +10,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import type { RepositoryModule } from "../models/repository-module.ts";
+import { TestFiles } from "../models/test-files.ts";
 import { TestTimes } from "../models/test-times.ts";
 import { TimingRecord } from "../models/timing-record.ts";
 import type { TimingSelection } from "../models/timing-selection.ts";
@@ -30,6 +31,8 @@ export class TimingCheck {
 
   public async runAsync(selection: TimingSelection, factor: number): Promise<number> {
     const record = new TimingRecord(await TestTimes.readListedAsync(this.root), factor);
+    const patterns = [...selection.runsRoot ? Resources.rootTestPatterns : [], ...selection.windows.map(t => `${t.windowFolder}${Resources.pathSeparator}${Resources.windowTestPattern}`)];
+    record.expect(await TestFiles.readAsync(this.root, patterns));
     await rm(this.folder, { recursive: true, force: true });
     await mkdir(this.folder, { recursive: true });
     for (let run = 1; run <= Resources.timingFirstRuns; run++) {
