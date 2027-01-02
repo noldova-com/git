@@ -85,7 +85,7 @@ describe("GitViewComponent", () => {
 
     expect([...element.querySelectorAll(".empty-icon, .heading, .text")].map(t => (t.textContent ?? "").trim()))
       .toEqual(["error", "The app's folder couldn't be read", "No chat is shown."]);
-    expect(view.all(".show-details").length).toBe(0);
+    expect(element.querySelectorAll(".show-details").length).toBe(0);
     expect([element.querySelectorAll(".actions").length, context.callsOf("requestAsync")]).toEqual([0, []]);
   });
 
