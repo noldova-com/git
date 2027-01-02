@@ -11,8 +11,10 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitChanged, GitCommit, GitGraph, GitGraphCommit, GitNames, GitRef, GitRepositoryScan, type JsonValue, RefKind, ScanEnd, StatusUpstream }
-  from "@noldova/git.protocol";
+import {
+  FailureCode, FileState, GitChanged, GitCommit, GitGraph, GitGraphCommit, GitNames, GitRef, GitRemote, GitRepositoryScan, GitSeenRepository, type GitStatus, type JsonValue, RefKind,
+  RemoteTransport, ScanEnd, StatusUpstream
+} from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -602,9 +604,10 @@ describe("GitHistoryComponent", () => {
   });
 
   it("draws its toolbars as one kit toolbar, labeled while wide, moving toolbars that don't fit into a More menu that runs them, nothing overlapping", async () => {
+    const status: GitStatus = GitFixtures.status([], new StatusUpstream("origin/main", 2, 0, false), { remote: new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https, undefined, "address") });
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, {
-      ...GitFixtures.watching, "git.push": null, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 2, 0, false)).toJson(), "git.graph": graph.toJson()
+      ...GitFixtures.watching, "git.push": null, "git.status": status.toJson(), "git.graph": graph.toJson()
     });
     GitFixtures.setUp(context);
     const fixture: ComponentFixture<GitHistoryComponent> = TestBed.createComponent(GitHistoryComponent);
@@ -634,6 +637,7 @@ describe("GitHistoryComponent", () => {
     const wide = await layoutAsync("80rem", all, true);
     const widths: readonly number[] = [rem(box("[data-action=Pull]").width), rem(box("[data-action=Pull]").height)];
     const middle = await layoutAsync("40rem", all, false);
+    const narrowName: string | null | undefined = element.querySelector("[data-action=Push]")?.getAttribute("aria-label");
     const iconWidths: readonly number[] = [rem(box("[data-action=Pull]").width), rem(box("[data-action=Fetch]").width)];
     const redo: Element | null = element.querySelector("[data-action=Redo]");
     const narrow = await layoutAsync("14rem", count => count === 1, false);
@@ -642,6 +646,7 @@ describe("GitHistoryComponent", () => {
     await untilAsync(document.body, () => document.querySelectorAll("button[nol-menu-item]").length > 0);
     const items: readonly (readonly unknown[])[] = [...document.querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")]
       .map(t => [t.getAttribute("data-action"), t.getAttribute("aria-disabled") === "true"]);
+    const itemName: string = document.querySelector("button[nol-menu-item][data-action=Push]")?.textContent ?? "";
     document.querySelector<HTMLElement>("button[nol-menu-item][data-action=Push]")?.click();
     await GitFixtures.untilAsync(() => context.callsOf("requestAsync").filter(t => t[0] === "git.push").length > before);
     const wider = await layoutAsync("80rem", all, true);
@@ -653,9 +658,10 @@ describe("GitHistoryComponent", () => {
     expect([iconWidths[0], redo]).toEqual([iconWidths[1], null]);
     expect(narrow).toEqual([["Undo"], true, true, true]);
     expect(items).toEqual([["Fetch", false], ["Pull", false], ["Push", false], ["Branch", false], ["Stash", true], ["Terminal", false]]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.push").map(t => t[1])).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.push").map(t => t[1])).toEqual([{ folder: GitFixtures.folder, basedOn: "f1", seen: GitSeenRepository.withRemoteOf(status).toJson() }]);
     expect(wider).toEqual([["Undo", "Sync", "Branch", "Terminal"], false, true, true]);
     expect([element.querySelector("[data-action=Push]")?.getAttribute("aria-label"), unavailable("Fetch"), unavailable("Stash")]).toEqual(["Push 2", false, true]);
+    expect([narrowName, itemName.includes("Push 2 commits to origin/main")]).toEqual(["Push 2 commits to origin/main", true]);
   });
 
   it("draws about 40 rows past the view, so a fast scroll finds them drawn", async () => {

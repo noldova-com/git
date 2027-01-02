@@ -85,6 +85,7 @@ const ACTIONS: Readonly<Record<string, readonly (typeof CHANGES)[number][]>> = {
   "switch": ["commit", "branch", "repository", "branch to switch to", "file"],
   "pull": ["commit", "branch", "repository", "upstream", "fetch address"],
   "push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"],
+  "push from its button": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite"],
   "force push": ["commit", "branch", "repository", "upstream", "fetch address", "push address", "push rewrite", "file"]
 };
 const MOMENTS = ["between the look and the click", "while it waits for another write", "while it is prepared"] as const;
@@ -241,6 +242,9 @@ describe("A write held to what the person saw", () => {
       case "push":
         await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
         return async t => [new PushWriter(runner, hooks, branches, null, await markAsync()), GitSeenRepository.withRemoteOf(t)];
+      case "push from its button":
+        await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
+        return async t => [new PushWriter(runner, hooks, branches), GitSeenRepository.withRemoteOf(t)];
       default: {
         await gitAsync("push", "--quiet", "origin", `${await commitAsync("Elsewhere")}:refs/heads/main`);
         await gitAsync("update-ref", "HEAD", await commitAsync("Ahead"));
@@ -261,7 +265,7 @@ describe("A write held to what the person saw", () => {
         return await gitAsync("-C", remote, "log", "-1", "--format=%s", "main");
     }
   };
-  const DONE: Readonly<Record<string, string>> = { "merge": "Topic", "new branch": "topic", "switch": "next", "pull": "Elsewhere", "push": "Ahead", "force push": "Ahead" };
+  const DONE: Readonly<Record<string, string>> = { "merge": "Topic", "new branch": "topic", "switch": "next", "pull": "Elsewhere", "push": "Ahead", "push from its button": "Ahead", "force push": "Ahead" };
 
   // Runs the action with the step at the moment, on what was seen before it.
   const runAsync = async (writeOf: (status: GitStatus) => Promise<readonly [IGitWrite, GitSeenRepository | null]>, moment: (typeof MOMENTS)[number], step: Step): Promise<void> => {
@@ -301,7 +305,7 @@ describe("A write held to what the person saw", () => {
       assert.equal(await doneAsync(action), DONE[action]);
     });
 
-  test.each(["push", "force push"])("sends a %s to the address it was asked for when the remote's address changes as git starts", async action => {
+  test.each(["push", "push from its button", "force push"])("sends a %s to the address it was asked for when the remote's address changes as git starts", async action => {
     const writeOf = await prepareAsync(action);
     const before = await gitAsync("-C", other, "for-each-ref");
     onGit = () => gitAsync("remote", "set-url", "--push", "origin", other);

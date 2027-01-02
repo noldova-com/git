@@ -23,8 +23,8 @@ LICENSE file in the root directory of this source tree.
     @if (upstream(); as upstream) {
       <button nol-icon-button type="button" class="pull" [icon]="resources.pullIcon" [label]="resources.formatPull(upstream.behind)" [disabled]="!state.canPull()"
         [nolTooltip]="resources.formatPullHooks(state.pullHooks())" (pointerenter)="loadPullHooks()" (focus)="loadPullHooks()" (click)="pull()"></button>
-      <button nol-icon-button type="button" class="push" [icon]="resources.pushIcon" [label]="resources.formatPush(upstream.ahead)" [disabled]="!state.canPush()"
-        [nolTooltip]="resources.formatPush(upstream.ahead)" (click)="push()"></button>
+      <button nol-icon-button type="button" class="push" [icon]="resources.pushIcon" [label]="pushLabel()" [disabled]="!state.canPush()"
+        [nolTooltip]="pushLabel()" (click)="push()"></button>
     } @else {
       <button nol-icon-button type="button" class="push" [icon]="resources.publishIcon" [label]="resources.publishLabel" [disabled]="!state.canPush()"
         [nolTooltip]="resources.publishLabel" (click)="push()"></button>

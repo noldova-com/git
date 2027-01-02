@@ -430,6 +430,14 @@ export class Resources {
     return ahead === 0 ? Resources.pushLabel : `${Resources.pushLabel} ${ahead}`;
   }
 
+  public static formatPushTo(ahead: number, destination: string): string {
+    return ahead === 0 ? `${Resources.pushLabel} to ${destination}` : `${Resources.formatPush(ahead)} ${ahead === 1 ? "commit" : "commits"} to ${destination}`;
+  }
+
+  public static formatPushOtherName(ahead: number, branch: string, upstream: string): string {
+    return `${Resources.formatPush(ahead)} won't run: ${branch} tracks ${upstream}, a branch of another name`;
+  }
+
   public static formatPull(behind: number): string {
     return behind === 0 ? Resources.pullLabel : `${Resources.pullLabel} ${behind}`;
   }

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { GitHooks, StatusUpstream } from "@noldova/git.protocol";
+import { GitHooks, GitRemote, GitSeenRepository, type GitStatus, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, PointerFixture, TooltipFixture } from "@noldova/ui.components.angular/testing";
 import type {} from "@vitest/browser-playwright";
@@ -30,13 +30,14 @@ describe("GitBranchCardComponent", () => {
   const branches = GitFixtures.branches("main", ["main", "sample-branch", "release"], ["origin/sample/4321-long-branch"]).toJson();
 
   it("names the branch, its upstream and how far apart they are, and pushes what is ahead", async () => {
-    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.push": null, "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 2, 1, false)).toJson() });
+    const status: GitStatus = GitFixtures.status([], new StatusUpstream("origin/main", 2, 1, false), { remote: new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https, undefined, "address") });
+    const view: GitViewFixture = await GitViewFixture.renderAsync({ ...GitFixtures.watching, "git.push": null, "git.status": status.toJson() });
 
     const shown: readonly string[] = [...view.texts(".branch"), ...GitBranchCardFixture.names(view, ".push"), ...view.texts(".upstream span")];
     await view.clickAsync(".push");
 
-    expect(shown).toEqual(["main", "Push 2", "origin/main", "↑2 ahead · ↓1 behind"]);
-    expect(view.requested("git.push")).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
+    expect(shown).toEqual(["main", "Push 2 commits to origin/main", "origin/main", "↑2 ahead · ↓1 behind"]);
+    expect(view.requested("git.push")).toEqual([{ folder: GitFixtures.folder, basedOn: "f1", seen: GitSeenRepository.withRemoteOf(status).toJson() }]);
   });
 
   it("disables Push with nothing ahead, and says so when the upstream is gone", async () => {
@@ -53,7 +54,7 @@ describe("GitBranchCardComponent", () => {
     await view.clickAsync(".push");
 
     expect(shown).toEqual(["Publish branch", "No upstream yet"]);
-    expect(view.requested("git.push")).toHaveLength(1);
+    expect(view.requested("git.push")).toEqual([{ folder: GitFixtures.folder, basedOn: "f1" }]);
   });
 
   it("names a detached HEAD by its short commit and offers no push", async () => {

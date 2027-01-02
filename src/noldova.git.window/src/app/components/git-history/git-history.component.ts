@@ -50,6 +50,7 @@ import { GitViewing } from "../../services/git-viewing.ts";
 import type { GitGraphLine } from "../../models/git-graph-line.ts";
 import { GitWriteTarget } from "../../models/git-write-target.ts";
 import type { GitHistoryRow } from "../../models/git-history-row.ts";
+import { GitPushLabel } from "../../models/git-push-label.ts";
 import type { GitRefChip } from "../../models/git-ref-chip.ts";
 import { GitActionNotices } from "../../services/git-action-notices.ts";
 import { GitAvatars } from "../../services/git-avatars.ts";
@@ -317,8 +318,13 @@ export class GitHistoryComponent {
       void this.pageAsync(this.instance());
   }
 
+  // The text a wide button shows, which stays short, since the names of a branch and its remote can be long.
   protected labelOf(action: GitHistoryAction): string {
     return action === GitHistoryAction.Push ? Resources.formatPush(this.ahead()) : Resources.historyActionLabels[action];
+  }
+
+  protected nameOf(action: GitHistoryAction): string {
+    return action === GitHistoryAction.Push ? GitPushLabel.of(this.status()) : Resources.historyActionLabels[action];
   }
 
   protected canRun(action: GitHistoryAction): boolean {
@@ -333,7 +339,7 @@ export class GitHistoryComponent {
   protected tooltipOf(action: GitHistoryAction): string {
     const status: GitStatus | null = this.status();
     const refusal: string | null = action === GitHistoryAction.UndoCommit && !Object.isNull(status) ? GitHistoryComponent.undoRefusalOf(status) : null;
-    return refusal ?? this.labelOf(action);
+    return refusal ?? this.nameOf(action);
   }
 
   protected run(action: GitHistoryAction): void {
@@ -346,14 +352,14 @@ export class GitHistoryComponent {
       void this.newBranchAsync();
       return;
     }
-    void this.writeAsync(Resources.historyActionLabels[action], (folder, basedOn) => {
+    void this.writeAsync(Resources.historyActionLabels[action], (folder, basedOn, target) => {
       if (action === GitHistoryAction.UndoCommit)
         return this.client.undoCommitAsync(folder, basedOn);
       if (action === GitHistoryAction.Fetch)
         return this.client.fetchAsync(folder, basedOn);
       if (action === GitHistoryAction.Stash)
         return this.client.stashAsync(folder, null, true, basedOn);
-      return action === GitHistoryAction.Pull ? this.client.pullAsync(folder, basedOn) : this.client.pushAsync(folder, basedOn);
+      return action === GitHistoryAction.Pull ? this.client.pullAsync(folder, basedOn) : this.client.pushAsync(folder, basedOn, null, target.seenRemote);
     });
   }
 
@@ -648,13 +654,13 @@ export class GitHistoryComponent {
   }
 
   // Runs an action, and posts what refused or failed it as an error notification titled by the action. A refusal since the repository moved says moved, when given.
-  private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>,
+  private async writeAsync(action: string, write: (folder: string, basedOn: string, target: GitWriteTarget) => Promise<void>,
     target: GitWriteTarget | null = this.target(), moved: string | null = null): Promise<void> {
     if (Object.isNull(target) || this.busy())
       return;
     this.busy.set(true);
     try {
-      await write(target.folder, target.basedOn);
+      await write(target.folder, target.basedOn, target);
     }
     catch (error) {
       this.report(error);

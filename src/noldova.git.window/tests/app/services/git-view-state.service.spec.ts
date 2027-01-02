@@ -16,7 +16,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
   ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
-  GitPushDestination, GitRemote, GitRepositoryScan, GitShownFile, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
+  GitPushDestination, GitRemote, GitRepositoryScan, GitSeenRepository, GitShownFile, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -998,6 +998,22 @@ describe("GitViewStateService", () => {
     const isPushed: boolean = await state.pushAsync();
 
     expect([target, isPushed, methods(context).filter(t => t === "git.push")]).toEqual([null, false, []]);
+  });
+
+  it("says so when the branch's upstream or the address it pushes to changed since Push was shown", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    const status: GitStatus = GitFixtures.status([], new StatusUpstream("origin/main", 2, 0, false), {
+      remote: new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https, undefined, "address")
+    });
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.status": status.toJson(), "git.push": GitFixtures.failure(FailureCode.Stale, null, "The repository changed.") });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    const isPushed: boolean = await state.pushAsync();
+
+    expect([isPushed, context.callsOf("requestAsync").filter(t => t[0] === "git.push")])
+      .toEqual([false, [["git.push", { folder, basedOn: "f1", seen: GitSeenRepository.withRemoteOf(status).toJson() }]]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The repository changed.")]]);
   });
 
   it("writes nothing without a status or while another write runs", async () => {

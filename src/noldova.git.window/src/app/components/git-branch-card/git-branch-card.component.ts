@@ -17,6 +17,7 @@ import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.an
 
 import { GitBranchMenuKind } from "../../enums/git-branch-menu-kind.ts";
 import { GitBranchMenuItem } from "../../models/git-branch-menu-item.ts";
+import { GitPushLabel } from "../../models/git-push-label.ts";
 import { Resources } from "../../../resources.ts";
 import { GitHistorySelection } from "../../services/git-history-selection.ts";
 import { GitViewStateService } from "../../services/git-view-state.service.ts";
@@ -48,6 +49,7 @@ export class GitBranchCardComponent {
   protected readonly chosen: WritableSignal<number | null> = signal(null);
   protected readonly name: Signal<string> = computed(() => this.status().branch ?? (this.status().head ?? "").slice(0, Resources.shortHeadLength));
   protected readonly upstream: Signal<StatusUpstream | null> = computed(() => this.status().upstream);
+  protected readonly pushLabel: Signal<string> = computed(() => GitPushLabel.of(this.status()));
   protected readonly items: Signal<readonly GitBranchMenuItem[]> = computed(() => GitBranchMenuItem.itemsOf(this.state.branches(), this.query().trim()));
   protected readonly active: Signal<number> = computed(() => this.chosen() ?? Math.max(0, this.items().findIndex(t => t.isCurrent)));
 

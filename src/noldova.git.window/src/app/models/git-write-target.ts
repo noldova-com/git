@@ -33,6 +33,11 @@ export class GitWriteTarget {
     return GitSeenRepository.of(this.status);
   }
 
+  // Also where the action's button said it goes, for a push; null for a branch with no upstream, whose Publish names no place.
+  public get seenRemote(): GitSeenRepository | null {
+    return Object.isNull(this.status.upstream) ? null : GitSeenRepository.withRemoteOf(this.status);
+  }
+
   // Writes once the ask gives an answer; null is a cancelled ask.
   public async askAsync<T>(ask: (target: GitWriteTarget) => Promise<T | null>, write: (target: GitWriteTarget, answer: T) => Promise<unknown>): Promise<void> {
     const answer: T | null = await ask(this);

@@ -567,17 +567,17 @@ export class GitViewStateService {
   // The notification names the repository, since it stays in the list after another repository shows, and its action
   // carries the folder, so it acts only on that repository.
   public pushAsync(): Promise<boolean> {
-    const folder: string | null = this.folder();
-    if (Object.isNull(folder))
+    const target: GitWriteTarget | null = this.target();
+    if (Object.isNull(target))
       return Promise.resolve(false);
-    const status: GitStatus | null = this.status();
+    const { folder, status }: GitWriteTarget = target;
     let offer: GitForcePushOffer | null = null;
     return this.writeAsync(Resources.formatRepositoryAction(Resources.pushLabel, folder), async (at, basedOn) => {
       // Only a push the status already shows as behind is refused with an offer, which then carries where that push would have gone.
-      if (!Object.isNull(status) && !Object.isNull(status.upstream) && status.upstream.behind > 0)
+      if (!Object.isNull(status.upstream) && status.upstream.behind > 0)
         offer = GitForcePushOffer.of(folder, status, await this.readDestinationAsync(at, status));
-      await this.client.pushAsync(at, basedOn);
-    }, null, error => GitViewStateService.pushOffersOf(folder, offer, error));
+      await this.client.pushAsync(at, basedOn, null, target.seenRemote);
+    }, true, error => GitViewStateService.pushOffersOf(folder, offer, error), target);
   }
 
   private static pushOffersOf(folder: string, offer: GitForcePushOffer | null, error: unknown): readonly NotificationAction[] {
