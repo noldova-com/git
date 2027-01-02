@@ -921,6 +921,65 @@ describe("AzureDevOpsPullRequestComponent", () => {
       .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], []]);
   });
 
+  it("drops the pull request and a late answer once one of its organization's two accounts signs out, also when no list was known before, and says when the other isn't shown it", async () => {
+    for (const [isLate, isKnown] of [[false, true], [true, true], [false, false], [true, false]] as const) {
+      const page = new Page();
+      const entryOf = (id: number, login: string): HostAccountEntry => new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), "dev.azure.com/fabrikam");
+      const lee = entryOf(1, "lee@fabrikam.test");
+      if (isKnown)
+        AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "kim@fabrikam.test")]));
+      page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson(), new RepositoryAccount(1).toJson());
+      const release = page.requests.hold(AzureDevOpsNames.readPullRequestMethod);
+      page.requests.answer(AzureDevOpsNames.readPullRequestMethod, null);
+      page.create();
+      await page.untilAskedAsync(AzureDevOpsNames.readPullRequestMethod, 1);
+      if (!isLate) {
+        release(pullRequest.toJson());
+        await page.untilAsync(() => !Object.isNull(page.query("article")));
+      }
+      AzureDevOpsAccountList.change(page.context, new HostAccountList([lee]));
+      await page.untilAskedAsync(AzureDevOpsNames.readPullRequestMethod, 2);
+      release(pullRequest.toJson());
+      await page.settleAsync();
+
+      expect([page.query("article"), page.queryAll(".title, .reviewer").length]).toEqual([null, 0]);
+      expect(wordsOf(page.element)).toContain("This pull request can't be shown.");
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it("keeps the pull request and reads nothing again when another account signs in to its organization, or one of another organization signs out", async () => {
+    const page = new Page();
+    const entryOf = (id: number, login: string, organization: string): HostAccountEntry =>
+      new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), `dev.azure.com/${organization}`);
+    const lee = entryOf(1, "lee@fabrikam.test", "fabrikam");
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "mona@contoso.test", "contoso")]));
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson(), new RepositoryAccount(1).toJson());
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    await page.openAsync();
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([lee, entryOf(3, "kim@fabrikam.test", "fabrikam")]));
+    await page.settleAsync();
+
+    expect([Object.isNull(page.query("article")), page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length]).toEqual([false, 1]);
+  });
+
+  it("hides the pull request the view kept while another kind of document is in front once one of its organization's two accounts signs out", async () => {
+    const page = new Page();
+    const entryOf = (id: number, login: string): HostAccountEntry => new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), "dev.azure.com/fabrikam");
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([entryOf(1, "lee@fabrikam.test"), entryOf(2, "kim@fabrikam.test")]));
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson(), new RepositoryAccount(1).toJson());
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson(), null);
+    await page.openAsync();
+    page.active.set(false);
+    await page.settleAsync();
+    const kept: number = page.queryAll(".reviewer").length;
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([entryOf(1, "lee@fabrikam.test")]));
+    await page.untilAskedAsync(AzureDevOpsNames.readPullRequestMethod, 2);
+    await page.settleAsync();
+
+    expect([kept, page.queryAll(".reviewer").length, wordsOf(page.detail)]).toEqual([4, 0, "Open a pull request to see its details here."]);
+  });
+
   it("votes as the account a review request was opened for, showing its vote while it is signed in and none once it signs out, whatever the first account does",
     async () => {
       const page = new Page();
