@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
+import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, PendingTasks, type Signal, signal, untracked,
   type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowException, WindowPartTokens } from "@noldova/desktop.window";
@@ -44,12 +44,10 @@ export class GitHubRunComponent {
   private readonly link: Signal<RunJobLink | null> = RunPages.chosenIn(this.context);
   private readonly picked: WritableSignal<string | null> = signal<string | null>(null);
   private readonly now: WritableSignal<number> = signal<number>(Date.now());
-  private readonly logins: Signal<readonly (string | undefined)[] | null> = computed(() => {
+  private readonly signedIn: Signal<string | null> = computed(() => {
     const place: string | null | undefined = this.reference()?.place;
-    return this.accounts()?.accounts.filter(t => t.place === place && t.signIn.state === SignInState.SignedIn).map(t => t.signIn.account?.login) ?? null;
+    return this.accounts()?.accounts.filter(t => t.place === place && t.signIn.state === SignInState.SignedIn).map(t => t.signIn.account?.login).join() ?? null;
   });
-  private readonly signedIn: Signal<string | null> = computed(() => this.logins()?.join() ?? null);
-  private loginsBefore: readonly (string | undefined)[] = [];
   private endedReads: number = 0;
   private askedAs: string | null = null;
   private read: (() => Promise<WindowException | null>) | null = null;
@@ -74,6 +72,10 @@ export class GitHubRunComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
 
   public constructor() {
+    inject(DestroyRef).onDestroy(GitHubAccountList.follow(this.context, (before, now) => {
+      if (GitHubAccountList.hasLost(before, now, this.reference()?.place))
+        this.retry();
+    }));
     effect(() => {
       const link: RunJobLink | null = this.link();
       if (Object.isNull(link) || RunDocument.instanceOf(link.run) !== this.instance())
@@ -84,16 +86,6 @@ export class GitHubRunComponent {
     effect(() => {
       const signedIn: string | null = this.signedIn();
       if (this.isMissing() && !Object.isNull(signedIn) && signedIn !== this.askedAs)
-        untracked(() => this.retry());
-    });
-    effect(() => {
-      const logins: readonly (string | undefined)[] | null = this.logins();
-      if (Object.isNull(logins))
-        return;
-      // The one that signed out may be the one the run was read with.
-      const isGone: boolean = this.loginsBefore.some(t => !logins.includes(t));
-      this.loginsBefore = logins;
-      if (isGone)
         untracked(() => this.retry());
     });
     effect(onCleanup => {

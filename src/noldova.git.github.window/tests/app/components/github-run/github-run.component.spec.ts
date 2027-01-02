@@ -248,6 +248,36 @@ describe("GitHubRunComponent", () => {
     expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
   });
 
+  it("reads a run again when the first account list it hears of comes after the read began, before or after the answer, and not for the list read at the start", async () => {
+    for (const isLate of [false, true]) {
+      const page: RunPage = new RunPage();
+      GitHubAccountList.show(page.context, null);
+      const release = page.requests.hold(GitHubNames.readRunDetailMethod);
+      page.create();
+      await page.requests.askedAsync(1);
+      if (!isLate) {
+        release(RunSamples.failedRun().toJson());
+        await expect.poll(() => page.texts(".title")).toEqual(["Greet by name"]);
+      }
+      page.requests.answer(GitHubNames.readRunDetailMethod, null);
+      page.signIn("hubot");
+      await page.requests.askedAsync(2);
+      release(RunSamples.failedRun().toJson());
+      await page.settleAsync();
+
+      expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
+      TestBed.resetTestingModule();
+    }
+
+    const started: RunPage = new RunPage();
+    GitHubAccountList.show(started.context, null);
+    await started.openAsync(RunSamples.failedRun());
+    GitHubAccountList.show(started.context, new HostAccountList([new HostAccountEntry(1, HostSignIn.signedIn(new HostAccount("hubot", null, null, ["repo"])))]));
+    await started.settleAsync();
+
+    expect([started.texts(".title"), started.requests.methods.length]).toEqual([["Greet by name"], 1]);
+  });
+
   it("keeps the run it shows when another account signs in, and reads nothing again", async () => {
     const page: RunPage = await new RunPage().openAsync(RunSamples.failedRun());
     page.signIn("monalisa", "hubot");

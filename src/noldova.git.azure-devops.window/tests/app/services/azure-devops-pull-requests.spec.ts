@@ -503,12 +503,13 @@ describe("AzureDevOpsPullRequests, a branch's and a commit's pull request", () =
     host.pullRequests.refreshReviews(remote);
     await Host.untilAsync(reviews, GitPullRequestsState.Ready);
     const counts: number[] = [];
+    AzureDevOpsAccountList.show(host.context, new HostAccountList([first]));
 
     for (const list of [new HostAccountList([first]), new HostAccountList([new HostAccountEntry(1, HostSignIn.signedOut())]),
       new HostAccountList([first, new HostAccountEntry(2, waiting)]), new HostAccountList([first, new HostAccountEntry(2, waiting)]),
       new HostAccountList([first, new HostAccountEntry(2, octocat)]), new HostAccountList([first, new HostAccountEntry(2, octocat)]),
       new HostAccountList([first, new HostAccountEntry(2, HostSignIn.signedOut())]), new HostAccountList([first])]) {
-      host.context.raiseEvent(AzureDevOpsNames.accountsChangedEvent, list.toJson());
+      AzureDevOpsAccountList.change(host.context, list);
       await Promise.allSettled(host.requests.answered);
       counts.push(host.requests.methods.length);
     }

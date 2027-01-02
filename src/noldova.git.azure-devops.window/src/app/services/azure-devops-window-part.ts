@@ -112,6 +112,7 @@ export class AzureDevOpsWindowPart implements IWindowPart {
       markColor: Resources.hostColor, cards: this.cards.asReadonly(), signIn: AzureDevOpsAccountsComponent, features: AzureDevOpsWindowPart.features });
     this.unfollow = AccountEvents.follow(context, list => {
       this.changes++;
+      AzureDevOpsAccountList.change(context, list);
       this.showList(context, list);
     });
     void this.readCardsAsync(context);

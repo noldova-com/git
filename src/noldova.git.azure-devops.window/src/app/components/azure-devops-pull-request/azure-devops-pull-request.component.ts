@@ -87,12 +87,6 @@ export class AzureDevOpsPullRequestComponent {
     return Object.isNull(accounts) || Object.isUndefined(organization) ? this.isFirstSignedOut()
       : !AzureDevOpsAccountList.isSignedInTo(accounts, organization);
   });
-  private readonly logins: Signal<readonly (string | undefined)[] | null> = computed(() => {
-    const organization: string | undefined = this.reference()?.owner;
-    const accounts: HostAccountList | null = this.accounts();
-    return Object.isNull(accounts) || Object.isUndefined(organization) ? null : AzureDevOpsAccountList.loginsIn(accounts, organization);
-  });
-  private loginsBefore: readonly (string | undefined)[] = [];
   protected readonly isRestoring: Signal<boolean> = computed(() => this.isSignedOut() && AzureDevOpsAccountList.isRestoring(this.context));
   protected readonly isVoting: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly pendingVote: WritableSignal<number | null> = signal<number | null>(null);
@@ -132,6 +126,10 @@ export class AzureDevOpsPullRequestComponent {
       this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
+    inject(DestroyRef).onDestroy(AzureDevOpsAccountList.follow(this.context, (before, now) => {
+      if (AzureDevOpsAccountList.hasLost(before, now, this.reference()?.owner))
+        this.retry();
+    }));
     inject(DestroyRef).onDestroy(AccountEvents.follow(this.context, list => {
       const listedFor: string | null = this.listedFor();
       if (Object.isNull(listedFor))
@@ -150,19 +148,6 @@ export class AzureDevOpsPullRequestComponent {
         else
           void this.readReferenceLoginAsync(accounts, reference);
       });
-    });
-    effect(() => {
-      const logins: readonly (string | undefined)[] | null = this.logins();
-      if (Object.isNull(logins))
-        return;
-      // The one that signed out may be the one the pull request was read with.
-      const isGone: boolean = this.loginsBefore.some(t => !logins.includes(t));
-      this.loginsBefore = logins;
-      if (isGone)
-        untracked(() => {
-          PullRequestSelection.of(this.context).withhold(this.choice());
-          this.retry();
-        });
     });
     effect(onCleanup => {
       this.attempt();

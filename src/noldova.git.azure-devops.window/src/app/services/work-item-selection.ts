@@ -20,7 +20,7 @@ export class WorkItemSelection {
     if (!Object.isUndefined(known))
       return known;
     const view = new SignedInDetailView<WorkItemChoice>(context, Resources.workItemView, Resources.workItemViewInstance,
-      t => Resources.formatWorkItemViewTitle(t.detail.item.id));
+      t => Resources.formatWorkItemViewTitle(t.detail.item.id), t => t.place.organization);
     WorkItemSelection.windows.set(context, view);
     return view;
   }

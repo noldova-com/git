@@ -54,7 +54,7 @@ export class RunPage {
   }
 
   public signIn(...logins: string[]): void {
-    GitHubAccountList.show(this.context, new HostAccountList(logins.length === 0 ? [new HostAccountEntry(1, HostSignIn.signedOut())]
+    GitHubAccountList.change(this.context, new HostAccountList(logins.length === 0 ? [new HostAccountEntry(1, HostSignIn.signedOut())]
       : logins.map((t, index) => new HostAccountEntry(index + 1, HostSignIn.signedIn(new HostAccount(t, null, null, ["repo"]))))));
   }
 

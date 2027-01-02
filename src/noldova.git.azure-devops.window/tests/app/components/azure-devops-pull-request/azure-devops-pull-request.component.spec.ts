@@ -921,12 +921,13 @@ describe("AzureDevOpsPullRequestComponent", () => {
       .toEqual([["Your vote: Waiting for the author. Votes and comments go to Azure DevOps as you."], []]);
   });
 
-  it("drops the pull request and a late answer once one of its organization's two accounts signs out, and says when the other isn't shown it", async () => {
-    for (const isLate of [false, true]) {
+  it("drops the pull request and a late answer once one of its organization's two accounts signs out, also when no list was known before, and says when the other isn't shown it", async () => {
+    for (const [isLate, isKnown] of [[false, true], [true, true], [false, false], [true, false]] as const) {
       const page = new Page();
       const entryOf = (id: number, login: string): HostAccountEntry => new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), "dev.azure.com/fabrikam");
       const lee = entryOf(1, "lee@fabrikam.test");
-      AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "kim@fabrikam.test")]));
+      if (isKnown)
+        AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "kim@fabrikam.test")]));
       page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson(), new RepositoryAccount(1).toJson());
       const release = page.requests.hold(AzureDevOpsNames.readPullRequestMethod);
       page.requests.answer(AzureDevOpsNames.readPullRequestMethod, null);
@@ -936,7 +937,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
         release(pullRequest.toJson());
         await page.untilAsync(() => !Object.isNull(page.query("article")));
       }
-      AzureDevOpsAccountList.show(page.context, new HostAccountList([lee]));
+      AzureDevOpsAccountList.change(page.context, new HostAccountList([lee]));
       await page.untilAskedAsync(AzureDevOpsNames.readPullRequestMethod, 2);
       release(pullRequest.toJson());
       await page.settleAsync();
@@ -957,7 +958,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
     page.active.set(false);
     await page.settleAsync();
     const kept: number = page.queryAll(".reviewer").length;
-    AzureDevOpsAccountList.show(page.context, new HostAccountList([entryOf(1, "lee@fabrikam.test")]));
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([entryOf(1, "lee@fabrikam.test")]));
     await page.untilAskedAsync(AzureDevOpsNames.readPullRequestMethod, 2);
     await page.settleAsync();
 
