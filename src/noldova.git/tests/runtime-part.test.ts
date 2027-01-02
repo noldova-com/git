@@ -1210,7 +1210,7 @@ describe("RuntimePart", () => {
       const failed = await failureOfAsync(writeAsync(GitNames.loadDiffMethod, staged));
       assert.equal(failed.message, "Git couldn't load this content from the repository's remote. Run git fetch in your terminal to see whether it reaches the remote, then try again.");
       const printed = await outputAsync(failed);
-      assert.equal(printed?.command.line, "git diff");
+      assert.equal(printed?.command.line, "git cat-file");
       assert.match(printed.output, /^Something else went wrong at \/srv\/secret\.$/mv);
       await repository.runGitAsync(["-C", partial, "remote", "set-url", "origin", remote]);
       assert.equal(await writeAsync(GitNames.loadDiffMethod, staged), null);
