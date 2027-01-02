@@ -208,6 +208,20 @@ describe("AzureDevOpsPullRequests", () => {
       [GitPullRequestList.failed("Azure DevOps is down.", [shown]), GitPullRequestList.failed("Azure DevOps is down.", [asked])]]);
   });
 
+  it("reads the list of a remote whose organization it can't read again when an account signs out, and says nobody is signed in", async () => {
+    const host = new Host();
+    const bare: GitRemote = new GitRemote("origin", "dev.azure.com", "fabrikam/site", RemoteTransport.Https);
+    AzureDevOpsAccountList.show(host.context, Lists.accounts([1, 2]));
+    host.requests.answer(AzureDevOpsNames.readPullRequestsMethod, HostPullRequestList.signedOut().toJson(), HostPullRequestList.signedOut().toJson());
+    const list = await host.readAsync(bare, GitPullRequestsState.SignedOut);
+
+    AzureDevOpsAccountList.change(host.context, Lists.accounts([1]));
+    const whileReading = list();
+    await Host.untilAsync(list, GitPullRequestsState.SignedOut);
+
+    expect([whileReading, host.requests.methods.length]).toEqual([GitPullRequestList.reading(), 2]);
+  });
+
   it("keeps the rows it showed while it reads again, and gives another remote its own list", async () => {
     const host = new Host();
     host.requests.answer(AzureDevOpsNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
