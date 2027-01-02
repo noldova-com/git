@@ -248,7 +248,7 @@ describe("GitHubRunComponent", () => {
     expect([page.texts(".title"), page.texts(".notice-text")]).toEqual([[], ["GitHub doesn't show this run to hubot. It may be deleted, or private."]]);
   });
 
-  it("reads a run again when the first account list it hears of comes after the read began, before or after the answer, and not for the list read at the start", async () => {
+  it("reads a run again when the first account list it hears of comes after the read began, before or after the answer, and not a run already shown for the list read at the start", async () => {
     for (const isLate of [false, true]) {
       const page: RunPage = new RunPage();
       GitHubAccountList.show(page.context, null);
