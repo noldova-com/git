@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -57,7 +56,7 @@ export class PushedMessagesReader {
     const text = result.output.toString(Resources.utf8Encoding);
     const missing = Resources.missingObjectPattern.exec(text);
     if (result.isTruncated)
-      throw PushedMessagesReader.failureOf(Resources.authorsTooLong);
+      throw PushedMessagesReader.failureOf(result.toText(Resources.authorsTooLong));
     if (result.exit.code !== 0 || missing !== null)
       return await this.endAsync(top, ends, result, missing, signal);
     const length = String(ends[0]).length;
