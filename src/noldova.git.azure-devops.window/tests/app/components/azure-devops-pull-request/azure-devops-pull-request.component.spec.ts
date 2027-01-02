@@ -954,7 +954,7 @@ describe("AzureDevOpsPullRequestComponent", () => {
       new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), `dev.azure.com/${organization}`);
     const lee = entryOf(1, "lee@fabrikam.test", "fabrikam");
     AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "mona@contoso.test", "contoso")]));
-    page.requests.always(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson());
+    page.requests.answer(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson(), new RepositoryAccount(1).toJson());
     page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
     await page.openAsync();
     AzureDevOpsAccountList.change(page.context, new HostAccountList([lee, entryOf(3, "kim@fabrikam.test", "fabrikam")]));
