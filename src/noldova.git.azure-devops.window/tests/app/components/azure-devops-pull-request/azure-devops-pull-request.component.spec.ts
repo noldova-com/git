@@ -948,6 +948,21 @@ describe("AzureDevOpsPullRequestComponent", () => {
     }
   });
 
+  it("keeps the pull request and reads nothing again when another account signs in to its organization, or one of another organization signs out", async () => {
+    const page = new Page();
+    const entryOf = (id: number, login: string, organization: string): HostAccountEntry =>
+      new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), `dev.azure.com/${organization}`);
+    const lee = entryOf(1, "lee@fabrikam.test", "fabrikam");
+    AzureDevOpsAccountList.show(page.context, new HostAccountList([lee, entryOf(2, "mona@contoso.test", "contoso")]));
+    page.requests.always(AzureDevOpsNames.readReferenceAccountMethod, new RepositoryAccount(1).toJson());
+    page.requests.answer(AzureDevOpsNames.readPullRequestMethod, pullRequest.toJson());
+    await page.openAsync();
+    AzureDevOpsAccountList.change(page.context, new HostAccountList([lee, entryOf(3, "kim@fabrikam.test", "fabrikam")]));
+    await page.settleAsync();
+
+    expect([Object.isNull(page.query("article")), page.payloadsOf(AzureDevOpsNames.readPullRequestMethod).length]).toEqual([false, 1]);
+  });
+
   it("hides the pull request the view kept while another kind of document is in front once one of its organization's two accounts signs out", async () => {
     const page = new Page();
     const entryOf = (id: number, login: string): HostAccountEntry => new HostAccountEntry(id, HostSignIn.signedIn(new HostAccount(login, null, null, [])), "dev.azure.com/fabrikam");
