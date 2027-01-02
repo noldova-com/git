@@ -13,6 +13,7 @@ import type { ProgramResult } from "../../src/models/program-result.ts";
 import type { ProgramRun } from "../../src/models/program-run.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { WriteGuard } from "../../src/services/write-guard.ts";
+import type { SettingsAnswers } from "./settings-answers.fixture.ts";
 
 // Runs a step as a write is given to git, once the writer has read all it reads, or around one of git's answers, or answers a run in git's place, a write after the same last comparison git starts after.
 export class SteppedRunner extends ProgramRunner {
@@ -21,6 +22,7 @@ export class SteppedRunner extends ProgramRunner {
   public onAnswered: ((run: ProgramRun) => Promise<unknown>) | null = null;
   public answer: ((run: ProgramRun) => ProgramResult | null) | null = null;
   public given: readonly string[][] = [];
+  public settings: SettingsAnswers | null = null;
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
     if (run.access === Access.Write) {
@@ -31,7 +33,8 @@ export class SteppedRunner extends ProgramRunner {
     const answer = this.answer?.(run) ?? null;
     if (!Object.isNull(answer) && run.access === Access.Write)
       await WriteGuard.requireAsync(run.compare, run.isPreparing);
-    const result = answer ?? await super.runAsync(run);
+    const askAsync = (): Promise<ProgramResult> => super.runAsync(run);
+    const result = answer ?? await (this.settings?.answerAsync(run, askAsync) ?? askAsync());
     await this.onAnswered?.(run);
     return result;
   }

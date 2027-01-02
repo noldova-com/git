@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { cp, readFile, rename } from "node:fs/promises";
+import { cp, readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -69,6 +69,8 @@ import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
 import { FakeCheckpoints } from "../fixtures/fake-checkpoints.fixture.ts";
 import { PreparingSnapshots } from "../fixtures/preparing-snapshots.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
+import { SavedRepository } from "../fixtures/saved-repository.fixture.ts";
+import { SettingsAnswers } from "../fixtures/settings-answers.fixture.ts";
 import { SteppedRunner } from "../fixtures/stepped-runner.fixture.ts";
 import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
@@ -91,7 +93,8 @@ const WRITES = ["stage", "unstage", "stage a change", "stage lines", "commit", "
 const DISCARDS = ["discard a new file", "discard a change"] as const;
 
 describe("A write held to what the person saw", () => {
-  let template: RepositoryFixture;
+  let saved: SavedRepository;
+  let settings: SettingsAnswers;
   let storage: DesktopStorage;
   let repository: RepositoryFixture;
   let desktop: DesktopFixture;
@@ -110,29 +113,34 @@ describe("A write held to what the person saw", () => {
 
   const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
   const commitAsync = async (message: string, parent: string = "HEAD"): Promise<string> => await gitAsync("commit-tree", `${parent}^{tree}`, "-p", parent, "-m", message);
-  const stateAsync = async (): Promise<readonly string[]> => await Promise.all([gitAsync("symbolic-ref", "HEAD"), gitAsync("for-each-ref"),
-    gitAsync("-C", remote, "for-each-ref"), gitAsync("-C", other, "for-each-ref")]);
+  // What HEAD and every branch and tag of the three repositories name, read without git.
+  const stateAsync = async (): Promise<readonly string[]> => (await Promise.all([folders.gitFolder, remote, other].map(async folder => {
+    const refs = (await readdir(path.join(folder, "refs"), { recursive: true, withFileTypes: true })).filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name)).sort();
+    const read = async (file: string): Promise<string> => `${path.relative(folder, file)} ${await readFile(file, "utf8").catch(() => "none")}`;
+    return await Promise.all([path.join(folder, "HEAD"), path.join(folder, "packed-refs"), ...refs].map(read));
+  }))).flat();
 
   beforeAll(async () => {
-    template = await RepositoryFixture.createAsync();
+    repository = await RepositoryFixture.createAsync();
     storage = await DesktopStorage.createAsync();
-  });
-
-  afterAll(async () => {
-    await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
-  });
-
-  beforeEach(async () => {
-    repository = await RepositoryFixture.createAsync(template);
-    cleanUps.add(() => repository.disposeAsync());
-    desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
-    cleanUps.add(() => desktop.disposeAsync());
     [remote, other] = [path.join(repository.root, "remote.git"), path.join(repository.root, "other.git")];
     await gitAsync("clone", "--quiet", "--bare", repository.folder, remote);
     await gitAsync("clone", "--quiet", "--bare", repository.folder, other);
     await gitAsync("remote", "add", "origin", remote);
     await gitAsync("fetch", "--quiet", "origin");
     await gitAsync("branch", "--quiet", "--set-upstream-to=origin/main");
+    saved = await SavedRepository.createAsync(repository);
+    settings = new SettingsAnswers(repository);
+  });
+
+  afterAll(async () => {
+    await Promise.all([storage.disposeAsync(), saved.disposeAsync()]);
+  });
+
+  beforeEach(async () => {
+    await saved.restoreAsync();
+    desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
+    cleanUps.add(() => desktop.disposeAsync());
     onGit = null;
     started = [];
     runner = new SteppedRunner({ startProcessAsync: async request => {
@@ -142,6 +150,7 @@ describe("A write held to what the person saw", () => {
       started.push([...request.arguments]);
       return await desktop.context.startProcessAsync(request);
     } });
+    runner.settings = settings;
     statuses = new StatusReader(runner, AppDatabases.none);
     snapshots = new PreparingSnapshots(runner, desktop.context);
     reader = new RepositoryReader(runner, new GitVersionReader(runner));
@@ -156,11 +165,12 @@ describe("A write held to what the person saw", () => {
 
   // Each change ends with what puts it back.
   const changeAsync = async (change: (typeof CHANGES)[number]): Promise<Step> => {
-    const head = await gitAsync("rev-parse", "HEAD");
     switch (change) {
-      case "commit":
+      case "commit": {
+        const head = await gitAsync("rev-parse", "HEAD");
         await gitAsync("update-ref", "HEAD", await commitAsync("Later"));
         return () => gitAsync("update-ref", "HEAD", head);
+      }
       case "branch":
         await gitAsync("switch", "--quiet", "--create", "aside");
         return () => gitAsync("switch", "--quiet", "main").then(() => gitAsync("branch", "--quiet", "-D", "aside"));
