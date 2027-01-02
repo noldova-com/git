@@ -11,6 +11,7 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { HostAccountList, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 
+import type { IRemotePlace } from "../interfaces/i-remote-place.ts";
 import { EnterpriseEntry } from "../models/enterprise-entry.ts";
 import { Resources } from "../../resources.ts";
 
@@ -30,7 +31,7 @@ export class GitHubAccountList {
     return list.accounts.flatMap(t => Object.isNull(t.place) ? [] : [new EnterpriseEntry(t.id, t.place, t.signIn)]);
   }
 
-  public static placeOf(remote: GitRemote): string | null {
+  public static placeOf(remote: IRemotePlace): string | null {
     return Object.isNull(remote.host) || remote.host === Resources.gitHubHost ? null : remote.host.toLowerCase();
   }
 

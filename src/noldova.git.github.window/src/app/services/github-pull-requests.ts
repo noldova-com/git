@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, RuntimeRequestException, WindowException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, CheckState, CommitQuery, HostCommitComments, type HostItem, HostPullRequestList, type HostPullRequestRow, type HostReviewRequest,
-  type HostAccountList, HostReviewRequestList, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
+  type HostAccountList, HostReviewRequestList, type HostSignIn, ReferenceState, RepositoryQuery, ReviewDecision, SignInState } from "@noldova/git.hosting.protocol";
 import type { GitRemote } from "@noldova/git.protocol";
 import { GitBranchPullRequest, GitCommitComments, GitPullRequestList, GitPullRequestRow, GitPullRequestsState, GitPullRequestState, type IGitPullRequests } from "@noldova/git.window";
 
@@ -57,7 +57,10 @@ export class GitHubPullRequests implements IGitPullRequests {
     this.context = context;
     this.changes = new RepositoryChanges(context);
     this.unfollow = SignInEvents.follow(context, signIn => this.readAgain(signIn.state));
-    this.unfollowAccounts = GitHubAccountList.follow(context, (before, now) => this.readAgainFor(before, now));
+    this.unfollowAccounts = GitHubAccountList.follow(context, (before, now) => {
+      this.readAgainFor(before, now);
+      this.forget(before, now);
+    });
   }
 
   public stop(): void {
@@ -128,16 +131,29 @@ export class GitHubPullRequests implements IGitPullRequests {
   }
 
   private readAgainFor(before: HostAccountList | null, now: HostAccountList): void {
-    const states: ReadonlyMap<number, SignInState> = GitHubPullRequests.statesOf(now);
-    const known: ReadonlyMap<number, SignInState> | null = Object.isNull(before) ? null : GitHubPullRequests.statesOf(before);
-    if (Object.isNull(known) || [...new Set([...states.keys(), ...known.keys()])]
-      .some(t => t !== Resources.firstAccount && states.get(t) !== known.get(t) && states.get(t) !== SignInState.Waiting))
+    const signIns: ReadonlyMap<number, HostSignIn> = GitHubPullRequests.signInsOf(now);
+    const known: ReadonlyMap<number, HostSignIn> | null = Object.isNull(before) ? null : GitHubPullRequests.signInsOf(before);
+    if (Object.isNull(known) || [...new Set([...signIns.keys(), ...known.keys()])]
+      .some(t => t !== Resources.firstAccount && GitHubPullRequests.isMoved(known.get(t), signIns.get(t))))
       this.readAll();
   }
 
   private readAgain(state: SignInState): void {
     if (state !== SignInState.Waiting)
       this.readAll();
+  }
+
+  // Empties the lists read with an account that is gone. Its sign-out has just begun to read each of them again.
+  private forget(before: HostAccountList | null, now: HostAccountList): void {
+    const isLost = (query: RepositoryQuery): boolean => GitHubAccountList.hasLost(before, now, GitHubAccountList.placeOf(query));
+    for (const [key, read] of this.queries) {
+      if (isLost(read.query))
+        this.listOf(key).set(GitPullRequestList.reading([]));
+    }
+    for (const [key, query] of this.reviewQueries) {
+      if (isLost(query))
+        GitHubPullRequests.listIn(this.reviews, key).set(GitPullRequestList.reading([]));
+    }
   }
 
   private readAll(): void {
@@ -165,9 +181,8 @@ export class GitHubPullRequests implements IGitPullRequests {
     this.reviewQueries.set(key, query);
     const read: number = (this.reviewReads.get(key) ?? 0) + 1;
     this.reviewReads.set(key, read);
-    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (Object.isNull(list()) || !isQuiet && !GitHubPullRequests.isLimited(list()))
-      list.set(GitPullRequestList.reading(shown));
+      list.set(GitPullRequestList.reading(list()?.rows));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(GitHubNames.readReviewRequestsMethod, query.toJson()));
       if (this.reviewReads.get(key) === read)
@@ -178,7 +193,7 @@ export class GitHubPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readReviewRequestsMethod, String(error)));
       if (this.reviewReads.get(key) === read)
-        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, shown), isQuiet);
+        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, list()?.rows), isQuiet);
     }
   }
 
@@ -221,8 +236,13 @@ export class GitHubPullRequests implements IGitPullRequests {
     }
   }
 
-  private static statesOf(list: HostAccountList): ReadonlyMap<number, SignInState> {
-    return new Map(list.accounts.map(t => [t.id, t.signIn.state]));
+  private static signInsOf(list: HostAccountList): ReadonlyMap<number, HostSignIn> {
+    return new Map(list.accounts.map(t => [t.id, t.signIn]));
+  }
+
+  // An account whose login the server renamed is still signed in, but what was read before was read with the old one.
+  private static isMoved(before: HostSignIn | undefined, now: HostSignIn | undefined): boolean {
+    return now?.state !== SignInState.Waiting && (before?.state !== now?.state || before?.account?.login !== now?.account?.login);
   }
 
   private static isLimited(list: GitPullRequestList | null): boolean {
@@ -275,9 +295,8 @@ export class GitHubPullRequests implements IGitPullRequests {
     this.queries.set(key, new ListRead(folder, remote, query));
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
-    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (Object.isNull(list()) || !isQuiet && !GitHubPullRequests.isLimited(list()))
-      list.set(GitPullRequestList.reading(shown));
+      list.set(GitPullRequestList.reading(list()?.rows));
     try {
       await GitHubFolders.useAsync(this.context, folder, remote);
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(GitHubNames.readPullRequestsMethod,
@@ -290,7 +309,7 @@ export class GitHubPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(GitHubNames.readPullRequestsMethod, String(error)));
       if (this.reads.get(key) === read)
-        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, shown), isQuiet);
+        GitHubPullRequests.fail(list, GitPullRequestList.failedBy(error, Resources.pullRequestsUnanswered, list()?.rows), isQuiet);
     }
   }
 

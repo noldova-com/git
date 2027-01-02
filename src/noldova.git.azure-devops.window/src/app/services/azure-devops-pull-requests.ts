@@ -57,6 +57,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
   private readonly remember: (url: string, reference: HostReference) => void;
   private readonly unfollow: () => void;
   private readonly unfollowAccounts: () => void;
+  private readonly unfollowLost: () => void;
 
   public readonly hostName: string = Resources.hostName;
   public readonly signInPage: string = Resources.accountsPage;
@@ -66,11 +67,13 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     this.remember = remember;
     this.unfollow = SignInEvents.follow(context, signIn => this.readAgain(signIn.state));
     this.unfollowAccounts = AccountEvents.followOthers(context, () => this.readAll());
+    this.unfollowLost = AzureDevOpsAccountList.follow(context, (before, now) => this.forget(before, now));
   }
 
   public stop(): void {
     this.unfollow();
     this.unfollowAccounts();
+    this.unfollowLost();
   }
 
   public claims(remote: GitRemote): boolean {
@@ -176,6 +179,16 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
       this.readAll();
   }
 
+  // Empties the lists read with an account that is gone. Its sign-out has just begun to read each of them again.
+  private forget(before: HostAccountList | null, now: HostAccountList): void {
+    for (const [lists, queries] of [[this.lists, this.queries], [this.reviews, this.reviewQueries]] as const) {
+      for (const [key, query] of queries) {
+        if (AzureDevOpsAccountList.hasLost(before, now, AzureDevOpsReferenceLinks.homeAt(query.host, query.path) ?? undefined))
+          AzureDevOpsPullRequests.listIn(lists, key).set(GitPullRequestList.reading([]));
+      }
+    }
+  }
+
   private readAll(): void {
     for (const query of this.queries.values())
       void this.readAsync(query);
@@ -205,9 +218,8 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     this.reviewQueries.set(key, query);
     const read: number = (this.reviewReads.get(key) ?? 0) + 1;
     this.reviewReads.set(key, read);
-    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (!isQuiet || Object.isNull(list()))
-      list.set(GitPullRequestList.reading(shown));
+      list.set(GitPullRequestList.reading(list()?.rows));
     try {
       const answer = HostReviewRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readReviewRequestsMethod, query.toJson()));
       const isNamed: boolean = new Set(answer.rows.map(t => t.account)).size > 1;
@@ -219,7 +231,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readReviewRequestsMethod, String(error)));
       if (this.reviewReads.get(key) === read && !AzureDevOpsPullRequests.keeps(list(), isQuiet))
-        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, shown));
+        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, list()?.rows));
     }
   }
 
@@ -253,9 +265,8 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
     this.queries.set(key, query);
     const read: number = (this.reads.get(key) ?? 0) + 1;
     this.reads.set(key, read);
-    const shown: readonly GitPullRequestRow[] = list()?.rows ?? [];
     if (!isQuiet || Object.isNull(list()))
-      list.set(GitPullRequestList.reading(shown));
+      list.set(GitPullRequestList.reading(list()?.rows));
     try {
       const answer = HostPullRequestList.fromJson(await this.context.requestAsync(AzureDevOpsNames.readPullRequestsMethod, query.toJson()));
       if (this.reads.get(key) === read)
@@ -266,7 +277,7 @@ export class AzureDevOpsPullRequests implements IGitPullRequests {
         throw error;
       this.context.log(Resources.formatRequestFailed(AzureDevOpsNames.readPullRequestsMethod, String(error)));
       if (this.reads.get(key) === read && !AzureDevOpsPullRequests.keeps(list(), isQuiet))
-        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, shown));
+        list.set(GitPullRequestList.failed(error instanceof RuntimeRequestException ? error.message : Resources.pullRequestsUnanswered, list()?.rows));
     }
   }
 

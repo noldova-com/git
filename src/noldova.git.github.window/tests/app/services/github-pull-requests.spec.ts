@@ -95,6 +95,38 @@ class Host {
   }
 }
 
+interface IShownLists {
+  readonly host: Host;
+  readonly lists: readonly Signal<GitPullRequestList | null>[];
+  readonly fail: () => void;
+}
+
+// Both lists with a row, read while accounts 1 and 2 are signed in to the remote's server and account 3 to another. The next read of each is held until it fails.
+class Lists {
+  public static accounts(signedIn: readonly number[], ids: readonly number[] = [1, 2, 3, 4], logins: ReadonlyMap<number, string> = new Map()): HostAccountList {
+    return new HostAccountList(ids.map(t => new HostAccountEntry(t, signedIn.includes(t) ? HostSignIn.signedIn(new HostAccount(logins.get(t) ?? `account-${t}`, null, null, []))
+      : HostSignIn.signedOut(), t === 3 ? "github.example.com" : null)));
+  }
+
+  public static async shownAsync(): Promise<IShownLists> {
+    const host = new Host();
+    GitHubAccountList.show(host.context, Lists.accounts([1, 2, 3]));
+    host.requests.answer(GitHubNames.readPullRequestsMethod, new HostPullRequestList([row], false).toJson());
+    host.requests.answer(GitHubNames.readReviewRequestsMethod, new HostReviewRequestList([request], false).toJson());
+    const fails = [host.requests.holdFailure(GitHubNames.readPullRequestsMethod), host.requests.holdFailure(GitHubNames.readReviewRequestsMethod)];
+    const list = await host.readAsync(remote, GitPullRequestsState.Ready);
+    const reviews = host.pullRequests.reviewsFor(remote);
+    host.pullRequests.refreshReviews(remote);
+    await Host.untilAsync(reviews, GitPullRequestsState.Ready);
+    return { host, lists: [list, reviews], fail: () => fails.forEach(t => t(new RuntimeRequestException(FailureCode.Unavailable, "GitHub is down."))) };
+  }
+
+  public static async untilFailedAsync(lists: IShownLists["lists"]): Promise<void> {
+    for (const list of lists)
+      await Host.untilAsync(list, GitPullRequestsState.Failed);
+  }
+}
+
 describe("GitHubPullRequests", () => {
   it("claims github.com remotes only, names the host and the accounts page, leaves opening a row to the browser, and has no list before it reads", () => {
     const host = new Host();
@@ -151,6 +183,70 @@ describe("GitHubPullRequests", () => {
     const lists = [await host.readAsync(remote, GitPullRequestsState.Ready), await host.readAsync(enterprise, GitPullRequestsState.Ready)];
 
     expect(lists.map(t => t()?.rows.map(r => [r.key, r.url]))).toEqual([[["octocat/site#752", URL]], [["ghe.example.com/octocat/site#752", enterpriseUrl]]]);
+  });
+
+  it.each([
+    ["the first account signs out", Lists.accounts([2, 3]), true],
+    ["an added account signs out", Lists.accounts([1, 3]), false],
+    ["an added account leaves", Lists.accounts([1, 3], [1, 3, 4]), false]
+  ])("empties both lists at once when %s, and shows only the failure when the new read fails", async (_case, now, isFirst) => {
+    const { host, lists, fail } = await Lists.shownAsync();
+
+    if (isFirst)
+      host.context.raiseEvent(GitHubNames.signInChangedEvent, HostSignIn.signedOut().toJson());
+    GitHubAccountList.change(host.context, now);
+    const whileReading = lists.map(t => t());
+    fail();
+    await Lists.untilFailedAsync(lists);
+
+    expect([whileReading, lists.map(t => t())]).toEqual([[GitPullRequestList.reading(), GitPullRequestList.reading()],
+      [GitPullRequestList.failed("GitHub is down."), GitPullRequestList.failed("GitHub is down.")]]);
+  });
+
+  it.each([
+    ["the person refreshes", (host: Host) => {
+      host.pullRequests.refresh(FOLDER, remote);
+      host.pullRequests.refreshReviews(remote);
+    }],
+    ["an account of another server signs out", (host: Host) => GitHubAccountList.change(host.context, Lists.accounts([1, 2]))],
+    ["another account signs in", (host: Host) => GitHubAccountList.change(host.context, Lists.accounts([1, 2, 3, 4]))]
+  ])("keeps the rows of both lists while it reads again and when that fails, when %s", async (_case, change) => {
+    const { host, lists, fail } = await Lists.shownAsync();
+
+    change(host);
+    const whileReading = lists.map(t => t());
+    fail();
+    await Lists.untilFailedAsync(lists);
+
+    expect([whileReading, lists.map(t => t())]).toEqual([[GitPullRequestList.reading([shown]), GitPullRequestList.reading([asked])],
+      [GitPullRequestList.failed("GitHub is down.", [shown]), GitPullRequestList.failed("GitHub is down.", [asked])]]);
+  });
+
+  it("reads both lists again when a signed-in added account's login changes, and keeps that answer when earlier reads answer or fail after it", async () => {
+    const { host, lists, fail } = await Lists.shownAsync();
+    const early = [host.requests.hold(GitHubNames.readPullRequestsMethod), host.requests.hold(GitHubNames.readReviewRequestsMethod)];
+    const fresh = [host.requests.hold(GitHubNames.readPullRequestsMethod), host.requests.hold(GitHubNames.readReviewRequestsMethod)];
+    const askedAsync = (count: number): Promise<void> => Wait.until(() => expect(host.requests.methods.filter(t => t === GitHubNames.readPullRequestsMethod ||
+      t === GitHubNames.readReviewRequestsMethod).length).toBe(count));
+    for (const count of [4, 6]) {
+      host.pullRequests.refresh(FOLDER, remote);
+      host.pullRequests.refreshReviews(remote);
+      await askedAsync(count);
+    }
+
+    GitHubAccountList.change(host.context, Lists.accounts([1, 2, 3], [1, 2, 3, 4], new Map([[2, "renamed"]])));
+    const whileReading = lists.map(t => t());
+    await askedAsync(8);
+    fresh[0]?.(new HostPullRequestList([], false).toJson());
+    fresh[1]?.(new HostReviewRequestList([], false).toJson());
+    for (const list of lists)
+      await Host.untilAsync(list, GitPullRequestsState.Ready);
+    fail();
+    early[0]?.(new HostPullRequestList([row], false).toJson());
+    early[1]?.(new HostReviewRequestList([request], false).toJson());
+    await Promise.allSettled(host.requests.answered);
+
+    expect([whileReading, lists.map(t => t())]).toEqual([[GitPullRequestList.reading(), GitPullRequestList.reading()], [GitPullRequestList.ready([]), GitPullRequestList.ready([])]]);
   });
 
   it("keeps the rows it showed while it reads again, and gives another remote its own list", async () => {
