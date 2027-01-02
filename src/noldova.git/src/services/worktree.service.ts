@@ -12,7 +12,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
-import { type DiffScope, type GitDiff, type GitStatus, UntrustedSource, WorktreeRecord } from "@noldova/git.protocol";
+import { type DiffScope, type GitDiff, type GitStatus, WorktreeRecord } from "@noldova/git.protocol";
 
 import { BaseInvalidException } from "../exceptions/base-invalid.exception.ts";
 import { BranchExistsException } from "../exceptions/branch-exists.exception.ts";
@@ -30,7 +30,6 @@ import { WorktreeMissingException } from "../exceptions/worktree-missing.excepti
 import type { ICallContext } from "../interfaces/i-call-context.ts";
 import type { ICreateWorktreeOptions } from "../interfaces/i-create-worktree-options.ts";
 import type { IRemoveWorktreeOptions } from "../interfaces/i-remove-worktree-options.ts";
-import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { CallProgress } from "../models/call-progress.ts";
 import { ChangedPaths } from "../models/changed-paths.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -240,7 +239,7 @@ export class WorktreeService {
     const result = await this.writeAsync(folders, WorktreeService.DELETE_BRANCH.withRevisions([branch]), WorktreeService.WRITE_LIMITS);
     if (result.exit.code === 0)
       return;
-    const output = WorktreeService.untrusted(result);
+    const output = result.errorText;
     if (await this.isMergedAsync(folders, branch))
       throw new BranchKeptException(branch, output);
     throw new BranchUnmergedException(branch, output);
@@ -317,11 +316,7 @@ export class WorktreeService {
   }
 
   private failure(gitArguments: GitArguments, result: ProgramResult): GitFailedException {
-    return new GitFailedException(Resources.formatGitCommand(gitArguments.values), WorktreeService.untrusted(result));
-  }
-
-  private static untrusted(result: ProgramResult): IUntrustedText {
-    return { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
+    return new GitFailedException(Resources.formatGitCommand(gitArguments.values), result.errorText);
   }
 
   private async finishAsync<T>(work: Promise<T>, progress: CallProgress, signal?: AbortSignal): Promise<T> {

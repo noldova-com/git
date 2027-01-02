@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
 import { WriteComparison } from "../enums/write-comparison.ts";
@@ -191,7 +191,6 @@ export class StashEntryWriter implements IGitWrite {
   }
 
   private static failureOf(values: readonly string[], result: ProgramResult): GitFailedException {
-    const text = result.printed;
-    return new GitFailedException(Resources.formatGitCommand(values), { text, source: UntrustedSource.Repository });
+    return new GitFailedException(Resources.formatGitCommand(values), result.toText(result.printed));
   }
 }

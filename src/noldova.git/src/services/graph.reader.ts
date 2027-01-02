@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { GitCommit, GitGraph, GitGraphCommit, GitRef, ProtocolException, RefKind, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommit, GitGraph, GitGraphCommit, GitRef, ProtocolException, RefKind } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
@@ -34,7 +34,7 @@ export class GraphReader {
       const head = await this.runner.runAsync(ProgramRun.readGit(GraphReader.HEAD, top, GraphReader.LIMITS, signal));
       if (head.exit.code === Resources.revisionMissingExitCode)
         return new GitGraph([], false);
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     }
     if (result.isTruncated)
       throw GraphReader.unreadable();

@@ -12,7 +12,6 @@ import timers from "node:timers";
 
 import "@noldova/context.core";
 import { type IRuntimePartContext, type OwnedProcess, ProgramNotFoundException } from "@noldova/desktop.runtime";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { Access } from "../enums/access.ts";
 import { Program } from "../enums/program.ts";
@@ -22,7 +21,7 @@ import { GitMissingException } from "../exceptions/git-missing.exception.ts";
 import { IndexLockedException } from "../exceptions/index-locked.exception.ts";
 import { ProgramTimedOutException } from "../exceptions/program-timed-out.exception.ts";
 import { CapturedOutput } from "../models/captured-output.ts";
-import { FailedRun } from "../models/failed-run.ts";
+import { CommandRun } from "../models/command-run.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRequest } from "../models/program-request.ts";
@@ -31,7 +30,6 @@ import { ProgramRun } from "../models/program-run.ts";
 import { Required } from "../models/required.ts";
 import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
-import { FailedRuns } from "./failed-runs.ts";
 import { IndexCopies } from "./index-copies.ts";
 import { RunLanes } from "./run-lanes.ts";
 import { WriteGuard } from "./write-guard.ts";
@@ -67,15 +65,13 @@ export class ProgramRunner {
       if (run.access === Access.Write)
         await WriteGuard.requireAsync(run.compare, run.isPreparing);
       const finish = run.isLogged ? this.commands?.start(commonGitFolder, run.arguments) : undefined;
-      let exitCode: number | null = null;
       try {
         const result = await this.launchAsync(run, settings);
-        exitCode = result.exit.code;
-        return result;
-      } finally {
-        const id = finish?.(exitCode);
-        if (!Object.isUndefined(id))
-          FailedRuns.setLogged(run, id);
+        const id = finish?.(result.exit.code);
+        return Object.isUndefined(id) ? result : result.loggedAs(id);
+      } catch (error) {
+        finish?.(null);
+        throw error;
       }
     });
   }
@@ -110,13 +106,13 @@ export class ProgramRunner {
     const started = new Date();
     try {
       const process = await this.startProcessAsync(run, request, limit.signal);
-      const result = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors, run.onOutput).finally(() => this.throwIfStopped(run, request, limit.signal));
-      if (result.exit.code !== 0)
-        FailedRuns.add(new FailedRun(run, result, started, Math.max(0, Date.now() - started.getTime())));
+      const printed = await this.collectAsync(process, run.input, request.program, run.limits.outputBytes, signal, run.onErrors, run.onOutput).finally(() => this.throwIfStopped(run, request, limit.signal));
+      const result = new ProgramResult(printed.exit, printed.output, printed.errors, printed.isTruncated,
+        new CommandRun(run, started, Math.max(0, Date.now() - started.getTime()), printed.exit.code));
       if (ProgramRunner.isIndexLocked(run, result))
         throw new IndexLockedException();
       if (ProgramRunner.isContentMissing(run, result))
-        throw new ContentMissingException({ text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+        throw new ContentMissingException(result.errorText);
       return result;
     } finally {
       timers.clearTimeout(timer);

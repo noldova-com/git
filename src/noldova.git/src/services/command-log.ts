@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import "@noldova/context.core";
 import { GitCommand, GitCommandLog, GitCommandOutput } from "@noldova/git.protocol";
 
-import type { FailedRun } from "../models/failed-run.ts";
+import type { CommandRun } from "../models/command-run.ts";
 import { LoggedCommand } from "../models/logged-command.ts";
 import { Resources } from "../resources.ts";
 import { OutputCleaner } from "./output-cleaner.ts";
@@ -48,13 +48,12 @@ export class CommandLog {
     }
   }
 
-  // Logs a failure that no logged command stands for, and answers its id. A read that fails again in the same way, as at every refresh, keeps its one entry.
-  public addFailed(commonGitFolder: string | null, line: string, run: FailedRun | null, output: string): string {
-    const list = this.commands.get(commonGitFolder) ?? [];
-    const isRead = run?.isRead ?? true;
-    const same = isRead ? list.findIndex(t => t.command.line === line && t.output === output) : -1;
-    const [earlier] = same < 0 ? [] : list.splice(same, 1);
-    const command = this.newCommand(run?.startedAt ?? this.now(), line, run?.exitCode ?? null, run?.milliseconds ?? 0, true, earlier?.command.id);
+  // Logs a failure that no logged command stands for, and answers its id. A read that fails again in the same way, as at every refresh, keeps the entry of its first time.
+  public addFailed(commonGitFolder: string | null, line: string, run: CommandRun, output: string): string {
+    const earlier = run.isRead ? this.commands.get(commonGitFolder)?.find(t => t.command.line === line && t.output === output) : undefined;
+    if (!Object.isUndefined(earlier))
+      return earlier.command.id;
+    const command = this.newCommand(run.startedAt, line, run.exitCode, run.milliseconds, true);
     this.add(commonGitFolder, new LoggedCommand(command, output));
     return command.id;
   }
@@ -78,8 +77,8 @@ export class CommandLog {
     return line.length > Resources.commandLineLimit ? `${line.slice(0, Resources.commandLineLimit - 1)}${Resources.ellipsis}` : line;
   }
 
-  private newCommand(started: Date, line: string, exitCode: number | null, milliseconds: number, hasOutput: boolean, id: string = `${this.runtime}-${this.next++}`): GitCommand {
-    return new GitCommand(id, started.toISOString().replace(Resources.millisecondsPattern, Resources.utcSuffix), line, exitCode, milliseconds, undefined, hasOutput);
+  private newCommand(started: Date, line: string, exitCode: number | null, milliseconds: number, hasOutput: boolean): GitCommand {
+    return new GitCommand(`${this.runtime}-${this.next++}`, started.toISOString().replace(Resources.millisecondsPattern, Resources.utcSuffix), line, exitCode, milliseconds, undefined, hasOutput);
   }
 
   private add(commonGitFolder: string | null, command: LoggedCommand): void {

@@ -12,16 +12,16 @@ import { MethodFailureException, ProcessExit } from "@noldova/desktop.runtime";
 import { GitFailure, GitNames, UntrustedSource } from "@noldova/git.protocol";
 import { describe, test } from "vitest";
 
-import { ContinueMarkersLeftException } from "../../src/exceptions/continue-markers-left.exception.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { IndexLockedException } from "../../src/exceptions/index-locked.exception.ts";
-import { FailedRun } from "../../src/models/failed-run.ts";
+import { UndoSettingsKeptException } from "../../src/exceptions/undo-settings-kept.exception.ts";
+import { CommandRun } from "../../src/models/command-run.ts";
 import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramResult } from "../../src/models/program-result.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
+import { UntrustedText } from "../../src/models/untrusted-text.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
-import { FailedRuns } from "../../src/services/failed-runs.ts";
 import { FailureRecorder } from "../../src/services/failure-recorder.ts";
 
 describe("FailureRecorder", () => {
@@ -31,9 +31,8 @@ describe("FailureRecorder", () => {
     const commands = new CommandLog(() => new Date(0), "r");
     return { commands, failures: new FailureRecorder(commands) };
   };
-  const errorOf = (text: string, command: string = "push"): GitFailedException => new GitFailedException(command, { text, source: UntrustedSource.Repository });
-  const fail = (run: ProgramRun, errors: string): void =>
-    FailedRuns.add(new FailedRun(run, new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from(errors), false), new Date(0), 7));
+  const textOf = (run: ProgramRun, errors: string, id: string | null = null): UntrustedText =>
+    new ProgramResult(new ProcessExit(128, null), Buffer.alloc(0), Buffer.from(errors), false, new CommandRun(run, new Date(0), 7, 128, id)).errorText;
   const write = (...values: readonly string[]): ProgramRun => ProgramRun.writeGit(new GitArguments(values), "/work", folder, folder, limits);
   const read = (...values: readonly string[]): ProgramRun => ProgramRun.readGit(new GitArguments(values), "/work", limits);
   const failureOfAsync = async (answer: Promise<unknown>): Promise<GitFailure> => {
@@ -53,10 +52,7 @@ describe("FailureRecorder", () => {
       const run = write("push", "origin");
       const finish = commands.start(folder, run.arguments);
       await Promise.resolve();
-      fail(run, text);
-      FailedRuns.setLogged(run, finish(128));
-      await Promise.resolve();
-      throw errorOf(text);
+      throw new GitFailedException("push", textOf(run, text, finish(128)));
     })));
 
     const [first, second] = await Promise.all([pushAsync("fatal: 'https://person:made-up@host/r?key=made-up'"), pushAsync("fatal: two")]);
@@ -70,10 +66,8 @@ describe("FailureRecorder", () => {
   test("logs a read only once it failed, by its command alone, and the same failure again under its one entry", async () => {
     const { commands, failures } = setUp();
     const readAsync = async (text: string): Promise<GitFailure> => await failureOfAsync(failures.answerAsync(GitNames.graphMethod, () => failures.recordAsync(folder, async () => {
-      fail(read("--literal-pathspecs", "log", "--grep=made-up"), text);
-      throw errorOf(text, "log");
+      throw new GitFailedException("log", textOf(read("--literal-pathspecs", "log", "--grep=made-up"), text));
     })));
-    await failures.recordAsync(folder, async () => fail(read("config", "--get", "x"), "a normal answer"));
 
     const ids = [(await readAsync("fatal: one")).commandId, (await readAsync("fatal: one")).commandId, (await readAsync("fatal: two")).commandId];
 
@@ -87,8 +81,7 @@ describe("FailureRecorder", () => {
   test("keeps a failure that two requests share under one command", async () => {
     const { commands, failures } = setUp();
     const shared = failures.recordAsync(folder, async () => {
-      fail(read("log"), "fatal: no");
-      throw errorOf("fatal: no", "log");
+      throw new GitFailedException("log", textOf(read("log"), "fatal: no"));
     });
     const answers = await Promise.all([1, 2].map(() => failureOfAsync(failures.answerAsync(GitNames.logMethod, () => shared))));
 
@@ -100,8 +93,7 @@ describe("FailureRecorder", () => {
     const { commands, failures } = setUp();
     const clone = ProgramRun.newGit(new GitArguments(["clone", "--end-of-options", "https://person:made-up@host/r", "/work/r"]), "/", limits, null);
     const cloneAsync = async (): Promise<GitFailure> => await failureOfAsync(failures.answerAsync(GitNames.cloneMethod, async () => {
-      fail(clone, "Cloning…\rfatal: no");
-      throw errorOf("fatal: no", "clone");
+      throw new GitFailedException("clone", textOf(clone, "fatal: no"));
     }));
 
     const ids = [(await cloneAsync()).commandId, (await cloneAsync()).commandId];
@@ -111,20 +103,28 @@ describe("FailureRecorder", () => {
     assert.deepEqual(commands.read(folder).commands, []);
   });
 
-  test("keeps a text that no failed run printed under the command the failure names, or git alone", async () => {
+  test("keeps what each of several failed commands printed under its own row, and leads to the first that printed something", async () => {
     const { commands, failures } = setUp();
-    const lineOfAsync = async (error: Error): Promise<string | undefined> =>
-      commands.readOutput((await failureOfAsync(failures.answerAsync(GitNames.statusMethod, async () => { throw error; }))).commandId ?? "")?.command.line;
+    const printed = ["", "error: one", "error: two"].map((t, index) => {
+      const run = write("config", "--remove-section", `branch.${index}`);
+      return textOf(run, t, commands.start(folder, run.arguments)(128));
+    });
 
-    assert.deepEqual([await lineOfAsync(errorOf("no", "config --get made-up")), await lineOfAsync(new ContinueMarkersLeftException({ text: "a.txt", source: UntrustedSource.Repository }))],
-      ["git config", "git"]);
+    const failure = await failureOfAsync(failures.answerAsync(GitNames.undoMethod, () => failures.recordAsync(folder, async () => {
+      throw new UndoSettingsKeptException(["0", "1", "2"], UntrustedText.join(printed));
+    })));
+
+    assert.deepEqual(commands.read(folder).commands.map(t => [t.line, t.exitCode, commands.readOutput(t.id)?.output]), [
+      ["git config --remove-section branch.0", 128, undefined], ["git config --remove-section branch.1", 128, "error: one"], ["git config --remove-section branch.2", 128, "error: two"]
+    ]);
+    assert.equal(failure.commandId, commands.read(folder).commands[1]?.id);
   });
 
-  test("names no command when git printed nothing or the failure has no output, and passes any other error on as it is", async () => {
+  test("names no command when git printed nothing, no command of git printed the text or the failure has no output, and passes any other error on as it is", async () => {
     const { commands, failures } = setUp();
     const other = new Error("Something else.");
 
-    for (const error of [errorOf(" \n"), new IndexLockedException()])
+    for (const error of [new GitFailedException("push", textOf(write("push"), " \n")), new GitFailedException("push", { text: "no", source: UntrustedSource.Repository }), new IndexLockedException()])
       assert.equal((await failureOfAsync(failures.answerAsync(GitNames.pushMethod, () => failures.recordAsync(folder, async () => { throw error; })))).commandId, null);
     await assert.rejects(failures.answerAsync(GitNames.pushMethod, async () => { throw other; }), t => t === other);
     assert.deepEqual(commands.read(folder).commands, []);
@@ -132,7 +132,9 @@ describe("FailureRecorder", () => {
 
   test("cuts what it keeps to 16000 characters, the note counted in, once it is clean", async () => {
     const { commands, failures } = setUp();
-    const failure = await failureOfAsync(failures.answerAsync(GitNames.pushMethod, async () => { throw errorOf(`${"x".repeat(15_980)} https://person:made-up@host/r ${"y".repeat(100)}`); }));
+    const failure = await failureOfAsync(failures.answerAsync(GitNames.pushMethod, async () => {
+      throw new GitFailedException("push", textOf(write("push"), `${"x".repeat(15_980)} https://person:made-up@host/r ${"y".repeat(100)}`));
+    }));
     const output = commands.readOutput(failure.commandId ?? "")?.output ?? "";
 
     assert.deepEqual([output.length, output.endsWith("\n… (cut)"), output.includes("made"), output.includes("person")], [16_000, true, false, false]);

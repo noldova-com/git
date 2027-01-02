@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import type { ProgramResult } from "../models/program-result.ts";
@@ -99,7 +99,7 @@ export class PushedMessagesReader {
     for (const end of ends)
       if (!await this.isHeldAsync(top, end, signal))
         return null;
-    throw PushedMessagesReader.failureOf(missing === null ? result.errors.toString(Resources.utf8Encoding) : Resources.formatMissingObjects(missing[0]));
+    throw PushedMessagesReader.failureOf(missing === null ? result.errorText : result.toText(Resources.formatMissingObjects(missing[0])));
   }
 
   private walkAsync(walk: readonly string[], top: string, others: readonly string[], revisions: readonly string[], signal?: AbortSignal): Promise<ProgramResult> {
@@ -111,7 +111,7 @@ export class PushedMessagesReader {
     const run = ProgramRun.readGit(new GitArguments(Resources.heldCommitArguments), top, PushedMessagesReader.LIMITS, signal);
     const result = await this.runner.runAsync(run.withInput(Buffer.from(`${commit}\n`, Resources.utf8Encoding)));
     if (result.exit.code !== 0)
-      throw PushedMessagesReader.failureOf(result.errors.toString(Resources.utf8Encoding));
+      throw PushedMessagesReader.failureOf(result.errorText);
     return result.output.length > 0;
   }
 
@@ -123,7 +123,7 @@ export class PushedMessagesReader {
     return `${authors.get(commit.id)}${Resources.lineFeed}${commit.message}`;
   }
 
-  private static failureOf(text: string): GitFailedException {
-    return new GitFailedException(Resources.revListCommand, { text, source: UntrustedSource.Repository });
+  private static failureOf(output: IUntrustedText): GitFailedException {
+    return new GitFailedException(Resources.revListCommand, output);
   }
 }

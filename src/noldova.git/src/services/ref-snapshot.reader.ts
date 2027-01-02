@@ -11,7 +11,6 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -107,7 +106,7 @@ export class RefSnapshotReader {
 
   private static require(result: ProgramResult, allowed: number, gitArguments: GitArguments): void {
     if (result.exit.code !== 0 && result.exit.code !== allowed)
-      throw new GitFailedException(Resources.formatGitCommand(gitArguments.values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(gitArguments.values), result.errorText);
   }
 
   private static lineOf(result: ProgramResult): string {

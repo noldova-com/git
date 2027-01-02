@@ -9,9 +9,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
+import { CommandRun } from "../../src/models/command-run.ts";
+import { GitArguments } from "../../src/models/git-arguments.ts";
+import { ProgramLimits } from "../../src/models/program-limits.ts";
+import { ProgramRun } from "../../src/models/program-run.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
 
 describe("CommandLog", () => {
+  const limits = new ProgramLimits(1_000, 1_000);
+
   test("logs each repository's commands apart, with when each started, how it ended and how long it took, keeping the last 200", () => {
     let now = Date.parse("2026-11-22T18:05:00.250Z");
     const log = new CommandLog(() => new Date(now), "r");
@@ -51,10 +57,24 @@ describe("CommandLog", () => {
 
   test("keeps the last 200 failures without a repository, in no repository's log", () => {
     const log = new CommandLog();
-    const ids = Array.from({ length: 201 }, (_, index) => log.addFailed(null, "git clone", null, `fatal: ${index}`));
+    const clone = ProgramRun.newGit(new GitArguments(["clone"]), "/", limits, null);
+    const ids = Array.from({ length: 201 }, (_, index) => log.addFailed(null, "git clone", new CommandRun(clone, new Date(0), 0, null), `fatal: ${index}`));
 
     assert.deepEqual([log.readOutput(ids[0] ?? "")?.output, log.readOutput(ids[1] ?? "")?.output, log.readOutput(ids[200] ?? "")?.output], [undefined, "fatal: 1", "fatal: 200"]);
     assert.deepEqual(log.readOutput(ids[200] ?? "")?.command.exitCode, null);
+  });
+
+  test("keeps an id for the one run it was given to, also when a later read fails in the same way", () => {
+    const log = new CommandLog(undefined, "r");
+    const failAt = (at: number, milliseconds: number, exitCode: number, output: string = "fatal: no"): string =>
+      log.addFailed("/work/a/.git", "git log", new CommandRun(ProgramRun.readGit(new GitArguments(["log"]), "/work/a", limits), new Date(at), milliseconds, exitCode), output);
+
+    const ids = [failAt(5_000, 7, 128), failAt(9_000, 3, 1), failAt(9_000, 3, 1, "fatal: other")];
+
+    assert.deepEqual(ids, ["r-1", "r-1", "r-2"]);
+    assert.deepEqual(log.read("/work/a/.git").commands.map(t => [t.id, t.at, t.milliseconds, t.exitCode]),
+      [["r-1", "1970-01-01T00:00:05Z", 7, 128], ["r-2", "1970-01-01T00:00:09Z", 3, 1]]);
+    assert.deepEqual(log.readOutput("r-1")?.command, log.read("/work/a/.git").commands[0]);
   });
 
   test("takes a clock that moves back as no time", () => {

@@ -7,14 +7,12 @@
  */
 import "@noldova/context.core";
 
-import { Access } from "../enums/access.ts";
-import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitFailureException } from "../exceptions/git-failure.exception.ts";
-import type { FailedRun } from "../models/failed-run.ts";
+import type { CommandRun } from "../models/command-run.ts";
 import { FailureRecord } from "../models/failure-record.ts";
+import type { RunText } from "../models/run-text.ts";
 import { Resources } from "../resources.ts";
 import { CommandLog } from "./command-log.ts";
-import { FailedRuns } from "./failed-runs.ts";
 import { MethodFailures } from "./method-failures.ts";
 import { OutputCleaner } from "./output-cleaner.ts";
 import { PersonSentences } from "./person-sentences.ts";
@@ -40,37 +38,34 @@ export class FailureRecorder {
 
   // `commonGitFolder` is the repository whose log a failed read goes to, and null before one is found.
   public async recordAsync<T>(commonGitFolder: string | null, work: () => Promise<T>): Promise<T> {
-    return await FailedRuns.runAsync(async runs => {
-      try {
-        return await work();
-      } catch (error) {
-        if (error instanceof GitFailureException && !this.records.has(error))
-          this.records.set(error, this.record(error, commonGitFolder, runs));
-        throw error;
-      }
-    });
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof GitFailureException && !this.records.has(error))
+        this.records.set(error, this.record(error, commonGitFolder));
+      throw error;
+    }
   }
 
-  private record(error: GitFailureException, commonGitFolder: string | null, runs: FailedRuns): FailureRecord {
-    if (Object.isNull(error.output))
-      return new FailureRecord(null, false);
-    const run = runs.find(error.output.text);
-    const isRead = run?.isRead ?? false;
-    const output = OutputCleaner.cut(OutputCleaner.clean(error.output.text), Resources.commandOutputCharacters);
+  // Each run the failure comes from keeps what it printed itself. The failure leads to the first, and to none when no command of git explains it.
+  private record(error: GitFailureException, commonGitFolder: string | null): FailureRecord {
+    const runs = error.output?.runs ?? [];
+    const ids = runs.map(t => this.keep(t, commonGitFolder));
+    return new FailureRecord(ids.find(t => !Object.isNull(t)) ?? null, runs[0]?.run.isRead ?? false);
+  }
+
+  private keep({ run, text }: RunText, commonGitFolder: string | null): string | null {
+    const output = OutputCleaner.cut(OutputCleaner.clean(text), Resources.commandOutputCharacters);
     if (output.trim().length === 0)
-      return new FailureRecord(null, isRead);
-    const id = Object.isNull(run) ? null : runs.idOf(run);
-    if (Object.isNull(id))
-      return new FailureRecord(this.commands.addFailed(commonGitFolder, FailureRecorder.lineOf(error, run), run, output), isRead);
-    this.commands.keepOutput(id, output);
-    return new FailureRecord(id, isRead);
+      return null;
+    if (Object.isNull(run.id))
+      return this.commands.addFailed(commonGitFolder, FailureRecorder.lineOf(run), run, output);
+    this.commands.keepOutput(run.id, output);
+    return run.id;
   }
 
   // A read's arguments can hold what the person searched or a configuration's value, so only its command is named.
-  private static lineOf(error: GitFailureException, run: FailedRun | null): string {
-    if (!Object.isNull(run) && run.run.access === Access.Write)
-      return CommandLog.lineOf(run.run.arguments);
-    const words: readonly string[] = !Object.isNull(run) ? run.run.arguments.filter(t => Resources.commandNamePattern.test(t)) : error instanceof GitFailedException ? error.command.split(" ") : [];
-    return CommandLog.lineOf(words.slice(0, 1));
+  private static lineOf({ run, isRead }: CommandRun): string {
+    return CommandLog.lineOf(isRead ? run.arguments.filter(t => Resources.commandNamePattern.test(t)).slice(0, 1) : run.arguments);
   }
 }

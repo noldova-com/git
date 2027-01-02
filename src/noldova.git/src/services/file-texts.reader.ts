@@ -9,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 
 import "@noldova/context.core";
-import { type DiffFile, GitFileTexts, UntrustedSource } from "@noldova/git.protocol";
+import { type DiffFile, GitFileTexts } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { FileSides } from "../models/file-sides.ts";
@@ -86,7 +86,7 @@ export class FileTextsReader {
       .withSettings(await this.filters.readAsync(top, signal)).withPaths(Object.isNull(originalFile) ? [file] : [file, originalFile]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, FileTextsReader.DIFF_LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.diffCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.diffCommand, result.errorText);
     return DiffParser.parse(result.output, result.isTruncated).files.find(t => t.path === file) ?? null;
   }
 
@@ -129,7 +129,7 @@ export class FileTextsReader {
     if (result.exit.code !== 0 || result.isTruncated) {
       if (!result.isTruncated && !await this.hasHeadAsync(top, signal))
         return "";
-      throw new GitFailedException(Resources.lsTreeCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.lsTreeCommand, result.errorText);
     }
     return await this.textAsync(top, FileTextsReader.entryOf(result, Resources.headEntryPattern, file), signal);
   }
@@ -151,7 +151,7 @@ export class FileTextsReader {
   private async runGitAsync(top: string, gitArguments: GitArguments, command: string, signal?: AbortSignal): Promise<ProgramResult> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, FileTextsReader.LIST_LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
     return result;
   }
 

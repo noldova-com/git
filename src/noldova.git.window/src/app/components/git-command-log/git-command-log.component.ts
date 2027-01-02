@@ -34,6 +34,7 @@ export class GitCommandLogComponent {
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("list");
   private readonly rows: Signal<readonly ElementRef<HTMLElement>[]> = viewChildren<ElementRef<HTMLElement>>("row");
   private reads = 0;
+  private asks = 0;
   private height = 0;
 
   protected readonly resources: typeof Resources = Resources;
@@ -65,6 +66,7 @@ export class GitCommandLogComponent {
     effect(() => {
       this.commands();
       untracked(() => {
+        this.forgetGone();
         const list: HTMLElement | undefined = this.list()?.nativeElement;
         const atEnd: boolean = Object.isUndefined(list) || GitCommandLogComponent.endsIn(list, list.clientHeight);
         afterNextRender(() => this.keepEnd(atEnd), { injector: this.injector });
@@ -98,10 +100,15 @@ export class GitCommandLogComponent {
   }
 
   protected async toggleAsync(command: GitCommand): Promise<void> {
-    if (!this.outputs().has(command.id))
-      await this.readOutputAsync(command.id);
-    else
+    if (this.outputs().has(command.id)) {
       this.outputs.update(shown => new Map<string, string>([...shown].filter(([id]) => id !== command.id)));
+      return;
+    }
+    const details: GitCommandOutput | null | undefined = await this.readOutputAsync(command.id);
+    if (Object.isNull(details))
+      this.detailsGone.set(true);
+    else if (!Object.isUndefined(details) && this.commands().some(t => t.id === command.id))
+      this.unfold(details);
   }
 
   // The asked command stands in its place by time when the log doesn't hold it, as for a clone that failed, whose folder has no log.
@@ -125,26 +132,41 @@ export class GitCommandLogComponent {
     this.height = list.clientHeight;
   }
 
+  // Only the last ask counts: an earlier one's late answer changes nothing, and a command that is gone leaves no other asked one in its place.
   private async showAsync(id: string): Promise<void> {
-    const command: GitCommand | null = await this.readOutputAsync(id);
-    if (Object.isNull(command))
+    const ask: number = ++this.asks;
+    const details: GitCommandOutput | null | undefined = await this.readOutputAsync(id);
+    if (ask !== this.asks || Object.isUndefined(details))
       return;
-    this.asked.set(command);
+    this.asked.set(details?.command ?? null);
+    this.detailsGone.set(Object.isNull(details));
+    if (Object.isNull(details))
+      return;
+    this.unfold(details);
     afterNextRender(() => this.rows().find(t => t.nativeElement.dataset["command"] === id)?.nativeElement.scrollIntoView({ block: "start" }), { injector: this.injector });
   }
 
-  private async readOutputAsync(id: string): Promise<GitCommand | null> {
+  // Null once the details are no longer kept, and nothing when the read failed.
+  private async readOutputAsync(id: string): Promise<GitCommandOutput | null | undefined> {
+    this.detailsGone.set(false);
     try {
-      const details: GitCommandOutput | null = await this.client.commandOutputAsync(id);
-      this.detailsGone.set(Object.isNull(details));
-      if (!Object.isNull(details))
-        this.outputs.update(shown => new Map<string, string>([...shown, [id, details.output]]));
-      return details?.command ?? null;
+      return await this.client.commandOutputAsync(id);
     }
     catch (error) {
       this.errors.handleError(error);
-      return null;
+      return undefined;
     }
+  }
+
+  private unfold(details: GitCommandOutput): void {
+    this.outputs.update(shown => new Map<string, string>([...shown, [details.command.id, details.output]]));
+  }
+
+  // A message goes with its row, so one nobody can fold any more doesn't keep the list from following new commands.
+  private forgetGone(): void {
+    const ids: ReadonlySet<string> = new Set(this.commands().map(t => t.id));
+    if ([...this.outputs().keys()].some(t => !ids.has(t)))
+      this.outputs.update(shown => new Map<string, string>([...shown].filter(([id]) => ids.has(id))));
   }
 
   private async watchAsync(folder: string): Promise<void> {

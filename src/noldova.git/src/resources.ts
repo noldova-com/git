@@ -86,6 +86,7 @@ export class Resources {
   public static readonly pushNoRemote: string = "The branch has no remote to push to: it names none, and the repository has none or several.";
   public static readonly nothingToPush: string = "The branch has no commits that its upstream doesn't have.";
   public static readonly pushBehind: string = "The upstream has commits the branch doesn't, as of the last fetch. Pull first, then push.";
+  public static readonly refusedRefMark: string = "!";
   public static readonly upstreamNotSet: string = "The push went through, but git couldn't set the remote branch as the branch's upstream; its output comes with the failure as untrusted text.";
   public static readonly pushRejected: string = "The remote refused the push; git's output comes with the failure as untrusted text.";
   public static readonly pushHostKeyUnknown: string = "Git doesn't know the remote's host key, or it changed, so it stopped. The module never trusts a host key for you: check the key on the server, then connect once from your terminal.";
@@ -1304,6 +1305,10 @@ export class Resources {
 
   public static formatActionFailed(action: string): string {
     return `The ${action} failed.`;
+  }
+
+  public static formatUpstreamNotSet(reason: string): string {
+    return `The push went through, but the remote branch wasn't set as the branch's upstream: ${reason}`;
   }
 
   public static formatGitFailed(command: string): string {

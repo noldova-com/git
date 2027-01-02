@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -31,7 +30,7 @@ export class BranchSettingsReader {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return [];
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.configCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.configCommand, result.errorText);
     const prefix = `${Resources.formatBranchSettings(branch)}${Resources.settingsKeySeparator}`;
     return result.output.toString(Resources.utf8Encoding).split(Resources.nulCharacter)
       .filter(t => t.startsWith(prefix) && !t.slice(prefix.length).split(Resources.lineEnd, 1).join("").includes(Resources.settingsKeySeparator));

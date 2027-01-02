@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { GitCommitSignature, SignatureState, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommitSignature, SignatureState } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { ConfigSetting } from "../models/config-setting.ts";
@@ -31,7 +31,7 @@ export class CommitSignatureReader {
     const gitArguments = new GitArguments(Resources.commitSignatureArguments).withRevisions([id]).withSettings(settings);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, CommitSignatureReader.LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     const [mark = "", signer = "", key = ""] = result.output.toString(Resources.utf8Encoding).trimEnd().split(Resources.nulCharacter);
     if (mark === Resources.signatureNone && !await this.carriesSignatureAsync(top, id, signal))
       return new GitCommitSignature(id, SignatureState.None, null, null);
@@ -43,7 +43,7 @@ export class CommitSignatureReader {
     const values = new Map(Resources.signingSettings);
     const result = await this.runner.runAsync(ProgramRun.readGit(CommitSignatureReader.SETTINGS, top, CommitSignatureReader.LIMITS, signal));
     if ((result.exit.code !== 0 && result.exit.code !== Resources.configNotFoundExitCode) || result.isTruncated)
-      throw new GitFailedException(Resources.configCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.configCommand, result.errorText);
     let program: string | null = null;
     let openPgp: string | null = null;
     for (const line of result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd)) {
@@ -71,7 +71,7 @@ export class CommitSignatureReader {
     const gitArguments = new GitArguments(Resources.commitObjectArguments).withRevisions([id]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, CommitSignatureReader.LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.catFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.catFileCommand, result.errorText);
     const text = result.output.toString(Resources.utf8Encoding);
     const end = text.indexOf(Resources.headersEnd);
     return (end < 0 ? text : text.slice(0, end)).split(Resources.lineEnd).some(line => Resources.signatureHeaders.some(header => line.startsWith(header)));

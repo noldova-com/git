@@ -29,4 +29,10 @@ describe("UpstreamNotSetException", () => {
     assert.equal(error.cause, undefined);
     assert.ok(error instanceof GitFailureException);
   });
+
+  test("tells why in its message when no command of git failed", () => {
+    const error = new UpstreamNotSetException(null, "The branch moved.");
+
+    assert.deepEqual([error.message, error.output], ["The push went through, but the remote branch wasn't set as the branch's upstream: The branch moved.", null]);
+  });
 });

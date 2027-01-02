@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { GitCommitSigning, SigningFormat, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommitSigning, SigningFormat } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -36,7 +36,7 @@ export class CommitSigningReader {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return null;
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.configCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.configCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding).replace(Resources.configValueEnd, "");
   }
 }

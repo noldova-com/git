@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { AmendNoCommitException } from "../exceptions/amend-no-commit.exception.ts";
@@ -79,7 +79,7 @@ export class CommitWriter implements IGitWrite {
       throw new CommitDuringOperationException();
     const ident = await this.runner.runAsync(ProgramRun.readGit(CommitWriter.IDENT, folders.top, CommitWriter.IDENT_LIMITS, signal));
     if (ident.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(CommitWriter.IDENT.values), { text: ident.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(CommitWriter.IDENT.values), ident.errorText);
     const hooks = await this.hooks.readAsync(folders.top, Resources.commitHooks, signal);
     const staged = status.entries.filter(CommitWriter.isStaged);
     return WritePermission.create(
@@ -105,7 +105,7 @@ export class CommitWriter implements IGitWrite {
     const result = await this.runner.runAsync(isLong ? run.withInput(Buffer.from(this.message, Resources.utf8Encoding)) : run);
     if (result.exit.code === 0)
       return;
-    const output = { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
+    const output = result.errorText;
     const refusing = await this.hooks.readAsync(folders.top, Resources.refusingCommitHooks, signal);
     if (!Object.isNull(refusing) && refusing.length > 0 && CommitWriter.isHookRefusal(result, output.text))
       throw new CommitHookFailedException(output);

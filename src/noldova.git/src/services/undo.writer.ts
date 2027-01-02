@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ProcessExit, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, FileState, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitNames, type GitJournalEntry, type GitRefMove, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { CheckpointGoneException } from "../exceptions/checkpoint-gone.exception.ts";
@@ -34,6 +34,7 @@ import { ProgramRun } from "../models/program-run.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import { RenameBack } from "../models/rename-back.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
+import { UntrustedText } from "../models/untrusted-text.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { AppDatabases } from "./app-databases.ts";
@@ -207,7 +208,7 @@ export class UndoWriter implements IGitWrite {
   private async removeSettingsAsync(folders: RepositoryFolders, settings: ReadonlyMap<string, readonly string[]>, signal?: AbortSignal): Promise<void> {
     const branches = [...settings.keys()];
     const refused: string[] = [];
-    const errors: string[] = [];
+    const errors: UntrustedText[] = [];
     let stopped: number | null = null;
     for (const [index, [branch, held]] of [...settings].entries()) {
       const result = await this.removeSectionAsync(folders, branch, held, signal);
@@ -217,16 +218,16 @@ export class UndoWriter implements IGitWrite {
       }
       if (result.exit.code !== 0) {
         refused.push(branch);
-        errors.push(result.errors.toString(Resources.utf8Encoding));
+        errors.push(result.errorText);
       }
     }
     const left = Object.isNull(stopped) ? [] : await this.stillSetOfAsync(folders, branches.slice(stopped));
     UndoWriter.throwIfKept(branches.filter(t => refused.includes(t) || left.includes(t)), errors);
   }
 
-  private static throwIfKept(kept: readonly string[], errors: readonly string[]): void {
+  private static throwIfKept(kept: readonly string[], errors: readonly UntrustedText[]): void {
     if (kept.length > 0)
-      throw new UndoSettingsKeptException(kept, { text: errors.join(""), source: UntrustedSource.Repository });
+      throw new UndoSettingsKeptException(kept, UntrustedText.join(errors));
   }
 
   private async stillSetOfAsync(folders: RepositoryFolders, branches: readonly string[]): Promise<readonly string[]> {
@@ -316,7 +317,7 @@ export class UndoWriter implements IGitWrite {
     const values = Resources.formatStashSubjectArguments(entry.stash);
     const subject = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(values), folders.top, UndoWriter.READ_LIMITS, signal));
     if (subject.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(values), { text: subject.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(values), subject.errorText);
     if (entry.undo === UndoMode.StashDrop)
       this.beginWriting();
     await this.runGitAsync(folders, [...Resources.stashStoreArguments, subject.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, ""), entry.stash], signal);
@@ -399,7 +400,7 @@ export class UndoWriter implements IGitWrite {
     compare: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     const result = await this.runGitResultAsync(folders, values, signal, input, compare);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(values), { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.formatGitCommand(values), result.errorText);
   }
 
   private async runGitResultAsync(folders: RepositoryFolders, values: readonly string[], signal: AbortSignal | undefined, input: string,

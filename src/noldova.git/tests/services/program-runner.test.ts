@@ -27,7 +27,6 @@ import { GitArguments } from "../../src/models/git-arguments.ts";
 import { ProgramLimits } from "../../src/models/program-limits.ts";
 import { ProgramRun } from "../../src/models/program-run.ts";
 import { CommandLog } from "../../src/services/command-log.ts";
-import { FailedRuns } from "../../src/services/failed-runs.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -412,19 +411,16 @@ describe("ProgramRunner", () => {
     assert.deepEqual(supervisor.events, []);
   });
 
-  test("notes each run that ends with an error for the work it is part of, a write with its id in the log", async () => {
+  test("answers each run with the command it is of, how long it took and how it ended, and a write's id in the log", async () => {
     const logged = new ProgramRunner(supervisor.context, new CommandLog(undefined, "r"));
     const add = write(new GitArguments(["add"]).withPaths(["missing.txt"]));
 
-    await FailedRuns.runAsync(async runs => {
-      await logged.runAsync(ProgramRun.readGit(new GitArguments(["status"]), repository.folder, limits));
-      const read = await logged.runAsync(ProgramRun.readGit(new GitArguments(["cat-file", "-e", "missing"]), repository.folder, limits));
-      assert.equal(runs.find(read.errors.toString())?.isRead, true);
-      const result = await logged.runAsync(add);
-      const failed = runs.find(result.errors.toString());
-      assert.ok(!Object.isNull(failed));
-      assert.deepEqual([failed.run, failed.exitCode, runs.idOf(failed)], [add, 128, "r-1"]);
-    });
+    const read = ProgramRun.readGit(new GitArguments(["cat-file", "-e", "missing"]), repository.folder, limits);
+    const before = Date.now();
+    const runs = [(await logged.runAsync(read)).run, (await logged.runAsync(add)).run];
+
+    assert.deepEqual(runs.map(t => [t?.run, t?.exitCode, t?.id]), [[read, 128, null], [add, 128, "r-1"]]);
+    assert.ok(runs.every(t => !Object.isNull(t) && t.startedAt.getTime() >= before && t.milliseconds >= 0));
   });
 
   test("with a command log, it logs each git write with its exit code, or none when it didn't run to its end, and leaves out reads and unlogged writes", async () => {

@@ -12,7 +12,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { ConflictKind, ConflictResolution, GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { ConflictKind, ConflictResolution, GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -145,6 +145,6 @@ export class ResolveConflictWriter implements IGitWrite {
       ResolveConflictWriter.LIMITS, signal).comparing(compare);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 }

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type GitRemote, UntrustedSource } from "@noldova/git.protocol";
+import type { GitRemote } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PushDestinationMovedException } from "../exceptions/push-destination-moved.exception.ts";
@@ -57,7 +57,7 @@ export class RemoteBinding {
       const variables = Resources.formatSettingsVariables(named.map(t => [key, t] as const));
       const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, RemoteBinding.LIMITS, signal).withVariables(variables));
       if (result.exit.code !== 0 || result.isTruncated)
-        throw new GitFailedException(Resources.remoteCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+        throw new GitFailedException(Resources.remoteCommand, result.errorText);
       if (result.output.equals(addresses))
         return variables;
     }

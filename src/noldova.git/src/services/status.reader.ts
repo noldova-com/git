@@ -10,7 +10,7 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { GitStatus, type StatusUpstream, UntrustedSource } from "@noldova/git.protocol";
+import { GitStatus, type StatusUpstream } from "@noldova/git.protocol";
 
 import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -82,7 +82,7 @@ export class StatusReader {
     const [filters, result] = await this.runner.statusLanes.runPreparedAsync(folders.top, yields, signal, stop => this.filters.readAsync(folders.top, stop),
       async (settings, stop) => [settings, await this.runStatusAsync(folders, settings, stop)] as const);
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.statusCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.statusCommand, result.errorText);
     const parsed = StatusParser.parse(result.output, result.isTruncated);
     // The marks stat every changed file as git listed it, so they are read while the LFS check reads the pointers.
     const [checked, marks, heads] = await Promise.all([
@@ -143,7 +143,7 @@ export class StatusReader {
     if (result.exit.code === Resources.refMissingExitCode)
       return null;
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.upstreamIdCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.upstreamIdCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding).trim();
   }
 }

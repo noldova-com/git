@@ -85,6 +85,7 @@ describe("GitViewComponent", () => {
 
     expect([...element.querySelectorAll(".empty-icon, .heading, .text")].map(t => (t.textContent ?? "").trim()))
       .toEqual(["error", "The app's folder couldn't be read", "No chat is shown."]);
+    expect(view.all(".show-details").length).toBe(0);
     expect([element.querySelectorAll(".actions").length, context.callsOf("requestAsync")]).toEqual([0, []]);
   });
 
@@ -418,6 +419,7 @@ describe("GitViewComponent", () => {
       ".empty");
 
     expect(view.texts(".heading, .text")).toEqual(["Git couldn't read this folder", "The folder is owned by another user."]);
+    expect(view.all(".show-details").length).toBe(0);
   });
 
   it("leaves out a failure's sentence that only repeats the heading, and keeps its Show details", async () => {

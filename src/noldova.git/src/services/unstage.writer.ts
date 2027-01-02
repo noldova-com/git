@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -140,7 +140,7 @@ export class UnstageWriter implements IGitWrite {
 
   private static requireDone(result: ProgramResult, command: string): void {
     if (result.exit.code !== 0)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 
   private pathsOf(status: GitStatus): readonly GitPath[] {

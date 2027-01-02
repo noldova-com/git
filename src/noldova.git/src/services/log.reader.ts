@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { GitCommit, GitLog, ProtocolException, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommit, GitLog, ProtocolException } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
@@ -32,7 +32,7 @@ export class LogReader {
       const head = await this.runner.runAsync(ProgramRun.readGit(LogReader.HEAD, top, LogReader.LIMITS, signal));
       if (head.exit.code === Resources.revisionMissingExitCode)
         return new GitLog([], false);
-      throw new GitFailedException(Resources.logCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.logCommand, result.errorText);
     }
     if (result.isTruncated)
       throw LogReader.unreadable();

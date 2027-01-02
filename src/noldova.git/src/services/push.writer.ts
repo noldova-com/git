@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FailureCode, GitNames, type GitRemote, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitRemote, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { ForcePushNoUpstreamException } from "../exceptions/force-push-no-upstream.exception.ts";
@@ -27,7 +27,6 @@ import { PushUpstreamMismatchException } from "../exceptions/push-upstream-misma
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { UpstreamNotSetException } from "../exceptions/upstream-not-set.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
-import type { IUntrustedText } from "../interfaces/i-untrusted-text.ts";
 import type { IWriteCall } from "../interfaces/i-write-call.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -170,10 +169,10 @@ export class PushWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.setConfigArguments, key, value]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal)
       .comparing(requireSettingsAsync)).catch((error: unknown) => {
-        throw error instanceof GitFailureException && error.code !== FailureCode.TimedOut ? new UpstreamNotSetException({ text: error.message, source: UntrustedSource.Repository }) : error;
+        throw error instanceof GitFailureException && error.code !== FailureCode.TimedOut ? new UpstreamNotSetException(error.output, error.message) : error;
       });
     if (result.exit.code !== 0)
-      throw new UpstreamNotSetException(PushWriter.untrusted(result.errors));
+      throw new UpstreamNotSetException(result.errorText);
   }
 
   private async readDefaultBranchAsync(top: string, remote: GitRemote, signal?: AbortSignal): Promise<string | null> {
@@ -182,7 +181,7 @@ export class PushWriter implements IGitWrite {
     if (result.exit.code === Resources.notSymbolicExitCode)
       return null;
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.symbolicRefCommand, PushWriter.untrusted(result.errors));
+      throw new GitFailedException(Resources.symbolicRefCommand, result.errorText);
     const name = result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
     return name.startsWith(Resources.formatRemotePrefix(remote.name)) ? name.slice(remote.name.length + 1) : null;
   }
@@ -190,7 +189,7 @@ export class PushWriter implements IGitWrite {
   private async readAsync(gitArguments: GitArguments, top: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0)
-      throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), PushWriter.untrusted(result.errors));
+      throw new GitFailedException(Resources.formatGitCommand(gitArguments.options), result.errorText);
     return result.output.toString(Resources.utf8Encoding);
   }
 
@@ -207,8 +206,10 @@ export class PushWriter implements IGitWrite {
   }
 
   private static failureOf(result: ProgramResult): GitFailureException {
-    const output = PushWriter.untrusted(result.errors);
     const lines = result.output.toString(Resources.utf8Encoding);
+    const errors = result.errors.toString(Resources.utf8Encoding);
+    // With --porcelain git says on its output which ref the remote refused, and why.
+    const output = result.toText(errors, [...lines.split(Resources.lineEnd).filter(t => t.startsWith(Resources.refusedRefMark)), errors].join(Resources.lineEnd));
     if (Resources.remoteAheadPattern.test(lines))
       return new PushRemoteAheadException(output);
     if (Resources.rejectedPattern.test(lines))
@@ -220,9 +221,5 @@ export class PushWriter implements IGitWrite {
     if (Resources.credentialsPattern.test(output.text))
       return new CredentialsNeededException(output);
     return new GitFailedException(Resources.pushCommand, output);
-  }
-
-  private static untrusted(errors: Buffer): IUntrustedText {
-    return { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository };
   }
 }

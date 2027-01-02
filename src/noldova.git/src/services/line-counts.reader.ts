@@ -9,7 +9,7 @@ import { lstat, open } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { FileState, LineCounts, StatusEntry, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, LineCounts, StatusEntry } from "@noldova/git.protocol";
 
 import { ContentMissingException } from "../exceptions/content-missing.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -287,7 +287,7 @@ export class LineCountsReader {
       throw error;
     });
     if (!Object.isNull(result) && result.exit.code !== 0)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
     return result;
   }
 

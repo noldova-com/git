@@ -9,6 +9,7 @@
 import { ErrorHandler, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { DatePattern } from "@noldova/desktop.protocol";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { FailureCode, GitCommand, GitCommandLog, GitCommandOutput } from "@noldova/git.protocol";
@@ -388,6 +389,104 @@ describe("GitCommandLogComponent", () => {
       await until(() => !Object.isNull(element.querySelector(".note")));
 
       expect([other, textOf(element, ".note"), element.querySelector(".output")]).toEqual([[null, "/work/other"], "Details are no longer available.", null]);
+    });
+
+    const other: GitCommand = new GitCommand("c8", "2026-11-22T18:05:02Z", "git push", 1, 70, undefined, true);
+    const mountHeld = (log: () => GitCommandLog): [MountedLog, GitHeldRequests, FakeWindowPartContext] => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      const held: GitHeldRequests = new GitHeldRequests(context, ["git.commandOutput"], { ...GitFixtures.watching, "git.status": GitFixtures.status().toJson(), "git.commandLog": () => log().toJson() });
+      const mounted: MountedLog = mount(context);
+      mounted.element.style.height = "10rem";
+      return [mounted, held, context];
+    };
+    const unfolded = (element: HTMLElement): readonly (string | undefined)[] => [...element.querySelectorAll<HTMLElement>(".command:has(.output-text)")].map(t => t.dataset["command"]);
+    const topIn = (element: HTMLElement, id: string): number =>
+      rem((element.querySelector(`[data-command=${id}]`)?.getBoundingClientRect().top ?? -1) - (element.querySelector(".commands")?.getBoundingClientRect().top ?? 0));
+    const orders: readonly (readonly [string, readonly [number, number]])[] = [["first", [1, 0]], ["last", [0, 1]]];
+
+    it.each(orders)("opens at the command asked for last, whose answer comes %s", async (_, order) => {
+      const [{ fixture, element }, held] = mountHeld(() => new GitCommandLog([other, ...around, failed]));
+      await until(() => element.querySelectorAll(".command").length === 32);
+      GitCommandLogs.openAt(new FakeWindowPartContext(), GitFixtures.folder, failed.id);
+      const earlier = await held.nextAsync("git.commandOutput");
+      GitCommandLogs.openAt(new FakeWindowPartContext(), GitFixtures.folder, other.id);
+      const later = await held.nextAsync("git.commandOutput");
+      const answer: readonly (() => void)[] = [() => earlier(new GitCommandOutput(failed, message).toJson()), () => later(new GitCommandOutput(other, "fatal: other").toJson())];
+      for (const index of order) {
+        answer[index]?.();
+        await Wait.drainedAsync();
+        await fixture.whenStable();
+      }
+
+      expect([unfolded(element), textOf(element, ".output-text"), Math.abs(topIn(element, other.id)) < 0.1, element.querySelector(".note")]).toEqual([[other.id], "fatal: other", true, null]);
+    });
+
+    it.each(orders)("says the command asked for last is gone, and shows no earlier asked one the log doesn't hold, when the last answer comes %s", async (_, order) => {
+      const [{ fixture, element }, held] = mountHeld(() => new GitCommandLog(around));
+      await until(() => element.querySelectorAll(".command").length === 30);
+      askFor(GitFixtures.folder);
+      await held.answerAsync("git.commandOutput", new GitCommandOutput(failed, message).toJson());
+      await until(() => unfolded(element).length === 1);
+      const shown: readonly unknown[] = unfolded(element);
+      GitCommandLogs.openAt(new FakeWindowPartContext(), GitFixtures.folder, other.id);
+      const earlier = await held.nextAsync("git.commandOutput");
+      GitCommandLogs.openAt(new FakeWindowPartContext(), GitFixtures.folder, "gone");
+      const later = await held.nextAsync("git.commandOutput");
+      const answer: readonly (() => void)[] = [() => earlier(new GitCommandOutput(other, "fatal: other").toJson()), () => later(null)];
+      for (const index of order) {
+        answer[index]?.();
+        await Wait.drainedAsync();
+        await fixture.whenStable();
+      }
+
+      expect([shown, unfolded(element), element.querySelectorAll(".command").length, textOf(element, ".note")]).toEqual([["c9"], [], 30, "Details are no longer available."]);
+    });
+
+    it("says the details of a row the person unfolds are gone, and nothing once another row's are there", async () => {
+      const [{ element }, held] = mountHeld(() => new GitCommandLog([other, failed]));
+      await until(() => element.querySelectorAll(".expand").length === 2);
+      const buttons: readonly HTMLButtonElement[] = [...element.querySelectorAll<HTMLButtonElement>(".expand")];
+      buttons[0]?.click();
+      await held.answerAsync("git.commandOutput", null);
+      await until(() => !Object.isNull(element.querySelector(".note")));
+      const gone: readonly unknown[] = [textOf(element, ".note"), unfolded(element)];
+      buttons[1]?.click();
+      await held.answerAsync("git.commandOutput", new GitCommandOutput(failed, message).toJson());
+      await until(() => unfolded(element).length === 1);
+
+      expect([gone, element.querySelector(".note"), unfolded(element)]).toEqual([["Details are no longer available.", []], null, ["c9"]]);
+    });
+
+    it.each([["before", false], ["after", true]] as const)("lets a message go with its row, which leaves the log %s the message is read, and follows new commands again", async (_, isLate) => {
+      let log: GitCommandLog = new GitCommandLog([failed, ...around]);
+      const [{ fixture, element }, held, context] = mountHeld(() => log);
+      const arriveAsync = async (next: readonly GitCommand[]): Promise<void> => {
+        log = new GitCommandLog(next);
+        context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+        await until(() => element.querySelectorAll(".command").length === next.length);
+        await Wait.drainedAsync();
+      };
+      const printed: JsonValue = new GitCommandOutput(failed, message).toJson();
+      await until(() => element.querySelectorAll(".command").length === 31);
+      element.querySelector<HTMLButtonElement>(".expand")?.click();
+      const answer = await held.nextAsync("git.commandOutput");
+      if (!isLate) {
+        answer(printed);
+        await until(() => unfolded(element).length === 1);
+      }
+      await arriveAsync(around);
+      if (isLate) {
+        answer(printed);
+        await Wait.drainedAsync();
+        await fixture.whenStable();
+      }
+      const list: HTMLElement = element.querySelector<HTMLElement>(".commands") ?? element;
+      list.scrollTop = list.scrollHeight;
+      await arriveAsync([...around, new GitCommand("z", "2026-11-22T18:06:00Z", "git fetch", 0, 1)]);
+      const gap: number = rem(list.getBoundingClientRect().bottom - (element.querySelector("[data-command=z]")?.getBoundingClientRect().bottom ?? 0));
+      await arriveAsync([failed, ...around]);
+
+      expect([gap, unfolded(element)]).toEqual([0, []]);
     });
 
     it("reports a details read that fails", async () => {

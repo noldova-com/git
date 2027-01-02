@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -58,6 +57,6 @@ export class MergeTreeReader {
 
   public static requireSuccess(command: string, result: ProgramResult, otherCode: number = 0): void {
     if ((result.exit.code !== 0 && result.exit.code !== otherCode) || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 }

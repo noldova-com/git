@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import "@noldova/context.core";
 
 import { Resources } from "../resources.ts";
 

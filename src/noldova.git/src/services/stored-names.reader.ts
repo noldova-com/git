@@ -11,7 +11,6 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { StoredNameUnmatchedException } from "../exceptions/stored-name-unmatched.exception.ts";
@@ -50,7 +49,7 @@ export class StoredNamesReader {
     if (result.exit.code === Resources.configNotFoundExitCode)
       return false;
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.configCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.configCommand, result.errorText);
     return result.output.toString(Resources.utf8Encoding).replace(Resources.configValueEnd, "") === Resources.configTrue;
   }
 

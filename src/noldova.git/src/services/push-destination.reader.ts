@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 
-import { GitPushDestination, UntrustedSource } from "@noldova/git.protocol";
+import { GitPushDestination } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -41,7 +41,7 @@ export class PushDestinationReader {
     const gitArguments = new GitArguments([...Resources.pushUrlsArguments, remote]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, PushDestinationReader.LIMITS, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(Resources.remoteCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(Resources.remoteCommand, result.errorText);
     return result.output;
   }
 }

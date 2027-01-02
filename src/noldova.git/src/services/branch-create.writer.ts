@@ -7,12 +7,13 @@
  */
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
@@ -67,7 +68,7 @@ export class BranchCreateWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name, ...Object.isNull(status.head) ? [] : [status.head]]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchCreateWriter.LIMITS, signal));
     if (result.exit.code !== 0)
-      throw BranchCreateWriter.failure(Resources.formatGitCommand(gitArguments.options), result.errors);
+      throw BranchCreateWriter.failure(Resources.formatGitCommand(gitArguments.options), result);
     if (!Object.isNull(this.session) && !onRemote)
       this.branches.add(this.session, folders.top, this.name);
   }
@@ -76,11 +77,11 @@ export class BranchCreateWriter implements IGitWrite {
     const gitArguments = new GitArguments([...Resources.remoteBranchArguments, Resources.formatRemoteBranchGlob(this.name)]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchCreateWriter.READ_LIMITS, signal));
     if (result.exit.code !== 0)
-      throw BranchCreateWriter.failure(Resources.forEachRefCommand, result.errors);
+      throw BranchCreateWriter.failure(Resources.forEachRefCommand, result);
     return result.output.length > 0;
   }
 
-  private static failure(command: string, errors: Buffer): GitFailedException {
-    return new GitFailedException(command, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failure(command: string, result: ProgramResult): GitFailedException {
+    return new GitFailedException(command, result.errorText);
   }
 }

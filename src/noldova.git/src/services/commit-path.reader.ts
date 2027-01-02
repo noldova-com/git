@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { GitCommitPath, GitCommitPaths, UntrustedSource } from "@noldova/git.protocol";
+import { GitCommitPath, GitCommitPaths } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
@@ -33,7 +34,7 @@ export class CommitPathReader {
       const head = await this.runner.runAsync(ProgramRun.readGit(CommitPathReader.HEAD, top, CommitPathReader.LIMITS, signal));
       if (head.exit.code === Resources.revisionMissingExitCode)
         return new GitCommitPaths([]);
-      throw CommitPathReader.failed(listed.errors);
+      throw CommitPathReader.failed(listed);
     }
     if (listed.isTruncated)
       throw CommitPathReader.unreadable();
@@ -46,7 +47,7 @@ export class CommitPathReader {
       .withInput(Buffer.from(ids.map(t => t + Resources.lineEnd).join(""), Resources.utf8Encoding));
     const read = await this.runner.runAsync(run);
     if (read.exit.code !== 0)
-      throw CommitPathReader.failed(read.errors);
+      throw CommitPathReader.failed(read);
     if (read.isTruncated)
       throw CommitPathReader.unreadable();
     return new GitCommitPaths(CommitPathReader.parse(read.output.toString(Resources.utf8Encoding), ids));
@@ -87,8 +88,8 @@ export class CommitPathReader {
     }
   }
 
-  private static failed(errors: Buffer): GitFailedException {
-    return new GitFailedException(Resources.logCommand, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failed(result: ProgramResult): GitFailedException {
+    return new GitFailedException(Resources.logCommand, result.errorText);
   }
 
   private static unreadable(): UnreadableOutputException {

@@ -6201,8 +6201,8 @@ export declare class GitCommand {
 
   /**
    * The command line as the person could type it: `git`, then its arguments without the settings the module adds, each quoted where it needs to be,
-   * with a URL's name, password and query and other secrets taken out, its control characters replaced, and cut to 1000 characters; not empty. A read that
-   * failed gives only `git` and the command's name.
+   * with a URL's name, password and query and the credentials the runtime knows by their form taken out, its control characters replaced, and cut to 1000 characters; not
+   * empty. What the person wrote, such as a commit message, stays as it is, also a secret in it that has no such form. A read that failed gives only `git` and the command's name.
    */
   public readonly line: string;
 

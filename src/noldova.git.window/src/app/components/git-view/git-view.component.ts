@@ -209,12 +209,15 @@ export class GitViewComponent {
   }
 
   // The heading already says that git couldn't read the folder, so a failure that says no more leaves only its button.
-  private static failedOf(failure: GitShownFailure | null): GitEmptyState {
-    const message: string = failure?.message ?? "";
-    return new GitEmptyState(Resources.failureIcon, Resources.failedHeading, message === GitFailure.readFailedMessage ? "" : message, failure);
+  private static failedOf(heading: string, failure: GitShownFailure): GitEmptyState {
+    return new GitEmptyState(Resources.failureIcon, heading, failure.message === GitFailure.readFailedMessage ? "" : failure.message, failure);
   }
 
   private emptyOf(phase: GitViewPhase, lookText: string): GitEmptyState | null {
+    // Both phases come with the failure they show.
+    const failure: GitShownFailure | null = this.state.readFailure();
+    if (!Object.isNull(failure) && (phase === GitViewPhase.Failed || phase === GitViewPhase.FolderFailed))
+      return GitViewComponent.failedOf(phase === GitViewPhase.Failed ? Resources.failedHeading : Resources.folderFailedHeading, failure);
     switch (phase) {
       case GitViewPhase.NoFolder:
         return new GitEmptyState(Resources.noFolderIcon, Resources.noFolderHeading, Resources.noFolderText);
@@ -226,10 +229,6 @@ export class GitViewComponent {
         return new GitEmptyState(Resources.gitMissingIcon, Resources.gitMissingHeading, Resources.gitMissingText);
       case GitViewPhase.GitTooOld:
         return new GitEmptyState(Resources.gitTooOldIcon, Resources.formatGitTooOldHeading(this.state.gitVersion()), Resources.gitTooOldText);
-      case GitViewPhase.Failed:
-        return GitViewComponent.failedOf(this.state.readFailure());
-      case GitViewPhase.FolderFailed:
-        return new GitEmptyState(Resources.failureIcon, Resources.folderFailedHeading, this.state.readFailure()?.message ?? "");
       default:
         return null;
     }

@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { FileState, GitNames, type GitStatus, RebaseAction, type RebaseStep, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FileState, GitNames, type GitStatus, RebaseAction, type RebaseStep, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -106,7 +106,7 @@ export class RebaseWriter implements IGitWrite {
     }));
     if (result.exit.code === 0)
       return;
-    const output = { text: result.printed, source: UntrustedSource.Repository };
+    const output = result.toText(result.printed);
     if (Resources.pickConflictPattern.test(output.text))
       throw new RebaseStoppedException(output);
     await LeftOperation.requireNoneAsync(folders.gitFolder, Resources.rebaseCommand, output);
@@ -187,6 +187,6 @@ export class RebaseWriter implements IGitWrite {
 
   private static requireSuccess(command: string, result: ProgramResult): void {
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 }

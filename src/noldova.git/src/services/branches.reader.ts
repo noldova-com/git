@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { GitBranches, GitBranchParams, GitBranchTip, GitBranchTrack, GitMergedBranches, GitRemoteTracks, UntrustedSource } from "@noldova/git.protocol";
+import { GitBranches, GitBranchParams, GitBranchTip, GitBranchTrack, GitMergedBranches, GitRemoteTracks } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import { BranchHead } from "../models/branch-head.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
+import type { ProgramResult } from "../models/program-result.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import { Resources } from "../resources.ts";
 import type { GitVersionReader } from "./git-version.reader.ts";
@@ -44,7 +45,7 @@ export class BranchesReader {
       this.runAsync(BranchesReader.REMOTE_HEADS, top, Resources.forEachRefCommand, signal)
     ]);
     if (current.exit.code !== 0 && current.exit.code !== Resources.notSymbolicExitCode)
-      throw BranchesReader.failure(Resources.symbolicRefCommand, current.errors);
+      throw BranchesReader.failure(Resources.symbolicRefCommand, current);
     const heads: readonly BranchHead[] = BranchesReader.refsOf(headRefs, Resources.branchRefsPrefix).map(t => BranchHead.parse(t));
     const remoteNames: readonly string[] = BranchesReader.remotesOf(remotes);
     const remoteBranches = BranchesReader.remoteHeadsOf(remoteHeads).filter(t => BranchesReader.isRemoteBranch(t.name, remoteNames));
@@ -75,7 +76,7 @@ export class BranchesReader {
       this.runAsync(new GitArguments(Resources.formatMergedBranchesArguments(ref)), top, Resources.forEachRefCommand, signal)
     ]);
     if (base.exit.code !== 0 && base.exit.code !== Resources.notSymbolicExitCode)
-      throw BranchesReader.failure(Resources.symbolicRefCommand, base.errors);
+      throw BranchesReader.failure(Resources.symbolicRefCommand, base);
     const name: string = base.exit.code === 0 ? base.output.toString(Resources.utf8Encoding).trim() : `${remote}${Resources.remoteHeadSuffix}`;
     return new GitMergedBranches(name, BranchesReader.refsOf(merged, Resources.branchRefsPrefix));
   }
@@ -87,7 +88,7 @@ export class BranchesReader {
     if (head.exit.code === Resources.noCommitExitCode)
       return BranchesReader.NO_TRACKS;
     if (head.exit.code !== 0)
-      throw BranchesReader.failure(Resources.revParseCommand, head.errors);
+      throw BranchesReader.failure(Resources.revParseCommand, head);
     const [tracks, remotes] = await Promise.all([
       this.runAsync(BranchesReader.REMOTE_TRACKS, top, Resources.forEachRefCommand, signal),
       this.runAsync(BranchesReader.REMOTES, top, Resources.remoteCommand, signal)
@@ -101,14 +102,14 @@ export class BranchesReader {
   private async runAsync(gitArguments: GitArguments, top: string, command: string, signal?: AbortSignal): Promise<string> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, BranchesReader.LIMITS, signal));
     if (result.exit.code !== 0)
-      throw BranchesReader.failure(command, result.errors);
+      throw BranchesReader.failure(command, result);
     if (result.isTruncated)
       throw new UnreadableOutputException(command, Resources.refsPart);
     return result.output.toString(Resources.utf8Encoding);
   }
 
-  private static failure(command: string, errors: Buffer): GitFailedException {
-    return new GitFailedException(command, { text: errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+  private static failure(command: string, result: ProgramResult): GitFailedException {
+    return new GitFailedException(command, result.errorText);
   }
 
   private static remotesOf(output: string): string[] {

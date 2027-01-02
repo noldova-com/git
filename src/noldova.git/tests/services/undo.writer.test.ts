@@ -363,6 +363,21 @@ describe("UndoWriter", () => {
     assert.deepEqual(journal.read(folders.commonGitFolder).entries.map(t => [t.method, t.undo]), [[GitNames.undoMethod, UndoMode.None]]);
   });
 
+  test("keeps what git printed for each branch whose settings it couldn't remove with the command that printed it", async () => {
+    const made = await git.makeTwoAsync();
+    runner.failing = "--remove-section";
+    runner.starting = command => {
+      runner.failingErrors = `error: ${command.split(" ").at(-1) ?? ""}\n`;
+    };
+
+    await assert.rejects(git.undoAsync(made), (error: unknown) => {
+      assert.ok(error instanceof UndoSettingsKeptException);
+      assert.equal(error.output?.text, "error: branch.one\nerror: branch.two\n");
+      assert.deepEqual(error.output.runs?.map(t => [t.run.run.arguments.at(-1), t.text]), [["branch.one", "error: branch.one\n"], ["branch.two", "error: branch.two\n"]]);
+      return true;
+    });
+  });
+
   test("finishes an undo cancelled while it removes a made branch's settings, records it, and names every branch whose settings it kept", async () => {
     const made = await git.makeTwoAsync();
     const cancel = new AbortController();

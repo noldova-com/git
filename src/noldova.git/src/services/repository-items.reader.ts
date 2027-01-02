@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { GitRepositoryItems, GitStash, GitSubmodule, GitTag, ProtocolException, UntrustedSource } from "@noldova/git.protocol";
+import { GitRepositoryItems, GitStash, GitSubmodule, GitTag, ProtocolException } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { GitArguments } from "../models/git-arguments.ts";
@@ -76,7 +76,7 @@ export class RepositoryItemsReader {
 
   private static requireSuccess(result: ProgramResult, command: string): void {
     if (result.exit.code !== 0)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
   }
 
   private static linesOf(text: string): string[] {

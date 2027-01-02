@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
-import { GitConflict, type GitOperation, OperationKind, UntrustedSource } from "@noldova/git.protocol";
+import { GitConflict, type GitOperation, OperationKind } from "@noldova/git.protocol";
 
 import { ConflictGoneException } from "../exceptions/conflict-gone.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
@@ -123,7 +123,7 @@ export class ConflictReader {
         Resources.labelOption, labels.theirs], [], [oursFile, baseFile, theirsFile]);
       const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ConflictReader.MERGE_LIMITS, signal));
       if (Object.isNull(result.exit.code) || result.exit.code >= Resources.gitFatalExitCode || result.isTruncated)
-        throw new GitFailedException(Resources.mergeFileCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+        throw new GitFailedException(Resources.mergeFileCommand, result.errorText);
       return result.output.toString(Resources.utf8Encoding);
     } finally {
       await rm(folder, { recursive: true, force: true });
@@ -186,7 +186,7 @@ export class ConflictReader {
   private async runGitAsync(top: string, gitArguments: GitArguments, limits: ProgramLimits, command: string, signal?: AbortSignal): Promise<ProgramResult> {
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, limits, signal));
     if (result.exit.code !== 0 || result.isTruncated)
-      throw new GitFailedException(command, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
+      throw new GitFailedException(command, result.errorText);
     return result;
   }
 

@@ -7,7 +7,7 @@
  */
 
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
-import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
 import { WriteComparison } from "../enums/write-comparison.ts";
 import { BranchExistsException } from "../exceptions/branch-exists.exception.ts";
@@ -59,6 +59,6 @@ export class BranchAtWriter implements IGitWrite {
     const text = result.errors.toString(Resources.utf8Encoding);
     if (Resources.branchExistsPattern.test(text))
       throw new BranchExistsException(this.name);
-    throw new GitFailedException(Resources.branchCommand, { text, source: UntrustedSource.Repository });
+    throw new GitFailedException(Resources.branchCommand, result.errorText);
   }
 }
