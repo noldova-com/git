@@ -126,6 +126,10 @@ export class AzureDevOpsPullRequestComponent {
       this.isFirstSignedOut.set(signIn.state === SignInState.SignedOut);
       this.retry();
     }));
+    inject(DestroyRef).onDestroy(AzureDevOpsAccountList.follow(this.context, (before, now) => {
+      if (AzureDevOpsAccountList.hasLost(before, now, this.reference()?.owner))
+        this.retry();
+    }));
     inject(DestroyRef).onDestroy(AccountEvents.follow(this.context, list => {
       const listedFor: string | null = this.listedFor();
       if (Object.isNull(listedFor))

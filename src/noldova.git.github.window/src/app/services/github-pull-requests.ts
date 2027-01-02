@@ -20,7 +20,6 @@ import { CommitRead } from "../models/commit-read.ts";
 import { GitHubReferenceLink } from "../models/github-reference-link.ts";
 import { ListRead } from "../models/list-read.ts";
 import { ReadQueue } from "../models/read-queue.ts";
-import { AccountEvents } from "./account-events.ts";
 import { GitHubAccountList } from "./github-account-list.ts";
 import { GitHubFolders } from "./github-folders.ts";
 import { RepositoryChanges } from "./repository-changes.ts";
@@ -50,7 +49,6 @@ export class GitHubPullRequests implements IGitPullRequests {
   private readonly changes: RepositoryChanges;
   private readonly unfollow: () => void;
   private readonly unfollowAccounts: () => void;
-  private states: ReadonlyMap<number, SignInState> = new Map();
 
   public readonly hostName: string = Resources.hostName;
   public readonly signInPage: string = Resources.accountsPage;
@@ -59,7 +57,7 @@ export class GitHubPullRequests implements IGitPullRequests {
     this.context = context;
     this.changes = new RepositoryChanges(context);
     this.unfollow = SignInEvents.follow(context, signIn => this.readAgain(signIn.state));
-    this.unfollowAccounts = AccountEvents.follow(context, list => this.readAgainFor(list));
+    this.unfollowAccounts = GitHubAccountList.follow(context, (before, now) => this.readAgainFor(before, now));
   }
 
   public stop(): void {
@@ -129,12 +127,11 @@ export class GitHubPullRequests implements IGitPullRequests {
       void this.readReviewsAsync(new RepositoryQuery(remote.host, remote.path), isQuiet);
   }
 
-  private readAgainFor(list: HostAccountList): void {
-    const states: ReadonlyMap<number, SignInState> = new Map(list.accounts.map(t => [t.id, t.signIn.state]));
-    const ids: ReadonlySet<number> = new Set([...states.keys(), ...this.states.keys()]);
-    const isChanged: boolean = [...ids].some(t => t !== Resources.firstAccount && states.get(t) !== this.states.get(t) && states.get(t) !== SignInState.Waiting);
-    this.states = states;
-    if (isChanged)
+  private readAgainFor(before: HostAccountList | null, now: HostAccountList): void {
+    const states: ReadonlyMap<number, SignInState> = GitHubPullRequests.statesOf(now);
+    const known: ReadonlyMap<number, SignInState> | null = Object.isNull(before) ? null : GitHubPullRequests.statesOf(before);
+    if (Object.isNull(known) || [...new Set([...states.keys(), ...known.keys()])]
+      .some(t => t !== Resources.firstAccount && states.get(t) !== known.get(t) && states.get(t) !== SignInState.Waiting))
       this.readAll();
   }
 
@@ -222,6 +219,10 @@ export class GitHubPullRequests implements IGitPullRequests {
         this.commentQueries.delete(key);
       }
     }
+  }
+
+  private static statesOf(list: HostAccountList): ReadonlyMap<number, SignInState> {
+    return new Map(list.accounts.map(t => [t.id, t.signIn.state]));
   }
 
   private static isLimited(list: GitPullRequestList | null): boolean {

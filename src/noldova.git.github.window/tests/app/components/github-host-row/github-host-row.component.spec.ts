@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
+import { ApplicationRef, ChangeDetectorRef, createComponent, EnvironmentInjector, Injector, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
@@ -19,14 +19,16 @@ import { AccountPick, BranchPullRequest, BranchQuery, CheckState, DeviceCode, Fo
 import { GitRemote, RemoteTransport } from "@noldova/git.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHubHostRowComponent } from "../../../../src/app/components/github-host-row/github-host-row.component.ts";
+import { AccountEvents } from "../../../../src/app/services/account-events.ts";
 import { ChangedRuns } from "../../../../src/app/services/changed-runs.ts";
 import { GitHubAccountList } from "../../../../src/app/services/github-account-list.ts";
 import { RequestAnswers } from "../../../fixtures/request-answers.fixture.ts";
 import { SystemFixture } from "../../../fixtures/system.fixture.ts";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture.ts";
+import { Wait } from "../../../fixtures/wait.fixture.ts";
 import { WindowFailure } from "../../../fixtures/window-failure.fixture.ts";
 
 const HEAD: string = "0123456789abcdef0123456789abcdef01234567";
@@ -53,6 +55,19 @@ const folder: FolderQuery = new FolderQuery("/work/example-repository", "origin"
 
 function accountsOf(...signIns: HostSignIn[]): HostAccountList {
   return new HostAccountList(signIns.map((t, i) => new HostAccountEntry(i + 1, t)));
+}
+
+// The row in a second window: the same view under that window's own context, gone when the test ends, however it ends.
+function openBeside(page: Page): HTMLElement {
+  const element: HTMLElement = document.body.appendChild(document.createElement("div"));
+  onTestFinished(() => element.remove());
+  const row = createComponent(GitHubHostRowComponent, { hostElement: element, environmentInjector: TestBed.inject(EnvironmentInjector), elementInjector: Injector.create({
+    providers: [{ provide: WindowPartTokens.context, useValue: page.context }, { provide: WindowPartTokens.shown, useValue: page.shown }] }) });
+  onTestFinished(() => row.destroy());
+  for (const [name, value] of Object.entries({ folder: "/work/example-repository", branch: "feature/readme", head: HEAD, remote }))
+    row.setInput(name, value);
+  TestBed.inject(ApplicationRef).attachView(row.hostView);
+  return element;
 }
 
 function menuRows(): string[][] {
@@ -931,6 +946,37 @@ describe("GitHubHostRowComponent", () => {
     expect(page.requests.payloads.filter((_, i) => page.requests.methods[i] !== GitHubNames.readBranchPullRequestMethod))
       .toEqual([null, folder.toJson(), repository.toJson(), new AccountPick("github.com", "example-owner/example-repository", 1).toJson()]);
     expect(page.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod)).toHaveLength(2);
+  });
+
+  it("shows the account picked in one window in another window too, and reads the pull request there again", async () => {
+    const page = new Page();
+    const other = new Page();
+    for (const { context, requests } of [page, other]) {
+      onTestFinished(AccountEvents.follow(context, t => GitHubAccountList.change(context, t)));
+      GitHubAccountList.show(context, accountsOf(signedIn, lee));
+      requests.always(GitHubNames.readBranchPullRequestMethod, answer.toJson());
+      requests.always(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(1).toJson());
+    }
+    page.requests.answer(GitHubNames.pickAccountMethod, new RepositoryAccount(2).toJson());
+    other.requests.answer(GitHubNames.readSignInMethod, signedIn.toJson());
+    await page.openAsync(signedIn);
+    const beside: HTMLElement = openBeside(other);
+    const readsBeside = (): number => other.requests.methods.filter(t => t === GitHubNames.readBranchPullRequestMethod).length;
+    await Wait.until(() => expect(wordsOf(beside)).toContain("Account: example-user"));
+    const before = readsBeside();
+
+    await page.clickAsync("Switch account");
+    await Wait.until(() => expect(menuRows()).toHaveLength(2));
+    document.querySelectorAll<HTMLElement>("button[nol-menu-item]")[1]?.click();
+    await Wait.until(() => expect(page.requests.payloads.filter((_, i) => page.requests.methods[i] === GitHubNames.pickAccountMethod))
+      .toEqual([new AccountPick("github.com", "example-owner/example-repository", 2).toJson()]));
+    for (const { context, requests } of [page, other]) {
+      requests.always(GitHubNames.readRepositoryAccountMethod, new RepositoryAccount(2).toJson());
+      context.raiseEvent(GitHubNames.accountsChangedEvent, accountsOf(signedIn, lee).toJson());
+    }
+
+    await Wait.until(() => expect([page.text, wordsOf(beside)]).toEqual([expect.stringContaining("Account: lee"), expect.stringContaining("Account: lee")]));
+    await Wait.until(() => expect(readsBeside()).toBe(before + 1));
   });
 
   it("offers a GitHub Enterprise remote only the accounts on its server, and github.com's remote none of them", async () => {

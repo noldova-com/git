@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { chmod, cp, mkdir, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -77,6 +77,8 @@ import { DesktopStorage } from "./desktop-storage.fixture.ts";
 import { DesktopFixture } from "./desktop.fixture.ts";
 import { FakeCheckpoints } from "./fake-checkpoints.fixture.ts";
 import { RepositoryFixture } from "./repository.fixture.ts";
+import { SavedRepository } from "./saved-repository.fixture.ts";
+import { SettingsAnswers } from "./settings-answers.fixture.ts";
 import { SteppedRunner } from "./stepped-runner.fixture.ts";
 import { WriteWorks } from "./write-works.fixture.ts";
 
@@ -128,7 +130,8 @@ export class LastMoments {
   }
 
   private static defineAll(part: number): void {
-    let template: RepositoryFixture;
+    let saved: SavedRepository;
+    let settings: SettingsAnswers;
     let storage: DesktopStorage;
     let repository: RepositoryFixture;
     let desktop: DesktopFixture;
@@ -150,8 +153,8 @@ export class LastMoments {
     let remote: string;
     let started: string[][];
     const cleanUps: CleanUps = new CleanUps();
+    const lastCleanUps: CleanUps = new CleanUps();
 
-    const remoteOf = (fixture: RepositoryFixture): string => path.join(fixture.root, "remote.git");
     const gitAsync = async (...gitArguments: string[]): Promise<string> => (await repository.runGitAsync(gitArguments)).trim();
     const fileOf = (name: string): string => path.join(repository.folder, name);
     const commitAsync = async (message: string, parent: string = "HEAD"): Promise<string> => await gitAsync("commit-tree", `${parent}^{tree}`, "-p", parent, "-m", message);
@@ -170,28 +173,30 @@ export class LastMoments {
     };
 
     beforeAll(async () => {
-      template = await RepositoryFixture.createAsync();
+      repository = await RepositoryFixture.createAsync();
+      lastCleanUps.add(() => repository.disposeAsync());
       storage = await DesktopStorage.createAsync();
-      await template.writeAsync("c.txt", "c\n");
-      await template.runGitAsync(["add", "c.txt"]);
-      await template.runGitAsync(["commit", "--quiet", "-m", "Add c"]);
-      await template.runGitAsync(["clone", "--quiet", "--bare", template.folder, remoteOf(template)]);
-      await template.runGitAsync(["remote", "add", "origin", remoteOf(template)]);
-      await template.runGitAsync(["fetch", "--quiet", "origin"]);
+      lastCleanUps.add(() => storage.disposeAsync());
+      remote = path.join(repository.root, "remote.git");
+      await repository.writeAsync("c.txt", "c\n");
+      await gitAsync("add", "c.txt");
+      await gitAsync("commit", "--quiet", "-m", "Add c");
+      await gitAsync("clone", "--quiet", "--bare", repository.folder, remote);
+      await gitAsync("remote", "add", "origin", remote);
+      await gitAsync("fetch", "--quiet", "origin");
+      saved = await SavedRepository.createAsync(repository);
+      lastCleanUps.add(() => saved.disposeAsync());
+      settings = new SettingsAnswers(repository);
     });
 
     afterAll(async () => {
-      await Promise.all([storage.disposeAsync(), template.disposeAsync()]);
+      await lastCleanUps.runAsync();
     });
 
     beforeEach(async () => {
-      repository = await RepositoryFixture.createAsync(template);
-      cleanUps.add(() => repository.disposeAsync());
+      await saved.restoreAsync();
       desktop = DesktopFixture.createOn(storage, repository.supervisorEnvironment());
       cleanUps.add(() => desktop.disposeAsync());
-      remote = remoteOf(repository);
-      await cp(remoteOf(template), remote, { recursive: true });
-      await gitAsync("remote", "set-url", "origin", remote);
       // The copied files have other times than the index has for them.
       await gitAsync("update-index", "--refresh");
       started = [];
@@ -199,6 +204,7 @@ export class LastMoments {
         started.push([...request.arguments]);
         return await desktop.context.startProcessAsync(request);
       } });
+      runner.knownSettings = settings;
       statuses = new StatusReader(runner, AppDatabases.none);
       reader = new RepositoryReader(runner, new GitVersionReader(runner));
       folders = await reader.readAsync(repository.folder);

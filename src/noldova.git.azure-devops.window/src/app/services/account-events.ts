@@ -12,6 +12,7 @@ import { AzureDevOpsNames } from "@noldova/git.azure-devops.protocol";
 import { HostAccountList, HostingProtocolException, SignInState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources.ts";
+import { AzureDevOpsAccountList } from "./azure-devops-account-list.ts";
 
 export class AccountEvents {
   public static follow(context: IWindowPartContext, changed: (accounts: HostAccountList) => void): () => void {
@@ -31,14 +32,16 @@ export class AccountEvents {
   }
 
   public static followOthers(context: IWindowPartContext, changed: () => void): () => void {
-    let before: ReadonlyMap<number, SignInState> = new Map();
-    return AccountEvents.follow(context, list => {
-      const states: ReadonlyMap<number, SignInState> = new Map(list.accounts.map(t => [t.id, t.signIn.state]));
-      const ids: ReadonlySet<number> = new Set([...states.keys(), ...before.keys()]);
-      const isChanged: boolean = [...ids].some(t => t !== Resources.firstAccount && states.get(t) !== before.get(t) && states.get(t) !== SignInState.Waiting);
-      before = states;
-      if (isChanged)
+    return AzureDevOpsAccountList.follow(context, (before, now) => {
+      const states: ReadonlyMap<number, SignInState> = AccountEvents.statesOf(now);
+      const known: ReadonlyMap<number, SignInState> | null = Object.isNull(before) ? null : AccountEvents.statesOf(before);
+      if (Object.isNull(known) || [...new Set([...states.keys(), ...known.keys()])]
+        .some(t => t !== Resources.firstAccount && states.get(t) !== known.get(t) && states.get(t) !== SignInState.Waiting))
         changed();
     });
+  }
+
+  private static statesOf(list: HostAccountList): ReadonlyMap<number, SignInState> {
+    return new Map(list.accounts.map(t => [t.id, t.signIn.state]));
   }
 }

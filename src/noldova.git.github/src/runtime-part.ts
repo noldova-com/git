@@ -190,6 +190,7 @@ export class RuntimePart implements IRuntimePart {
       handleAsync: async request => {
         const picked: Promise<RepositoryAccount> = accounts.pickAsync(RuntimePart.read(request, AccountPick.fromJson), request.signal);
         live.accountsChosen();
+        accountsChanged.publish(accounts.list.toJson());
         return (await picked).toJson();
       }
     });
