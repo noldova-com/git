@@ -637,7 +637,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.acceptEditorSettings, ["-c", "core.editor=true"]);
     assert.deepEqual(Resources.unmergedArguments, ["--literal-pathspecs", "ls-files", "-z", "--stage", "--unmerged"]);
     assert.deepEqual(Resources.mergeFileArguments, ["merge-file", "-p", "--zdiff3"]);
-    assert.deepEqual([Resources.mergeAlgorithmVersion, Resources.mergeAlgorithmSettingVersion], [new GitVersion(2, 44), new GitVersion(2, 47)]);
+    assert.deepEqual([Resources.mergeAlgorithmVersion, Resources.mergeAlgorithmSettingVersion], [new GitVersion(2, 44), new GitVersion(2, 50)]);
     assert.deepEqual([Resources.mergeAlgorithmArguments, Resources.formatMergeAlgorithm(Resources.mergeAlgorithm)], [["config", "--get", "diff.algorithm"], "--diff-algorithm=histogram"]);
     assert.deepEqual(Resources.markerCheckArguments, ["diff", "--check", "--no-color", "--no-ext-diff"]);
     assert.deepEqual([Resources.conflictTextBytes, Resources.mergedTextBytes, Resources.binaryProbeBytes], [4 * 1024 * 1024, 16 * 1024 * 1024, 8000]);

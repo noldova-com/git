@@ -1087,10 +1087,11 @@ export class Resources {
   public static readonly blobArguments: readonly string[] = ["cat-file", "blob"];
   public static readonly mergeFileArguments: readonly string[] = ["merge-file", "-p", "--zdiff3"];
   public static readonly mergeFileCommand: string = "merge-file";
-  // Git's own merge compares lines with histogram, and from 2.47 on with diff.algorithm where that is set. merge-file takes its algorithm as an option from 2.44 on.
+  // Git's own merge compares lines with histogram, and from 2.50 on with diff.algorithm where that is set; 2.47 to 2.49 read the setting, then use histogram all the same.
+  // merge-file takes its algorithm as an option from 2.44 on.
   public static readonly mergeAlgorithm: string = "histogram";
   public static readonly mergeAlgorithmVersion: GitVersion = new GitVersion(2, 44);
-  public static readonly mergeAlgorithmSettingVersion: GitVersion = new GitVersion(2, 47);
+  public static readonly mergeAlgorithmSettingVersion: GitVersion = new GitVersion(2, 50);
   public static readonly mergeAlgorithmArguments: readonly string[] = ["config", "--get", "diff.algorithm"];
   public static readonly mergeAlgorithmPattern: RegExp = /^(?:default|myers|minimal|patience|histogram)$/iv;
   public static formatMergeAlgorithm(name: string): string {

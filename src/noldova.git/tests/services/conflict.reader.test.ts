@@ -248,13 +248,13 @@ describe("ConflictReader", () => {
 
   test("finds an untouched file to be git's merge where lines repeat, also with an algorithm the settings name, and keeps its base", async () => {
     await repeatedAsync();
-    const [hasOption, hasSetting] = [await repository.hasGitAsync(Resources.mergeAlgorithmVersion), await repository.hasGitAsync(Resources.mergeAlgorithmSettingVersion)];
+    const hasOption = await repository.hasGitAsync(Resources.mergeAlgorithmVersion);
 
     await mergedAsync(null);
     assert.equal(await isEditedAsync(), !hasOption);
     assert.equal(String((await readAsync("r.txt"))["merged"]).includes("||||||| base\n"), hasOption);
     for (const setting of ["myers", "Default", "histogram"]) {
-      await mergedAsync(hasSetting ? setting : null);
+      await mergedAsync(setting);
       await repository.runGitAsync(["config", "diff.algorithm", setting]);
       assert.equal(await isEditedAsync(), !hasOption, setting);
     }
@@ -263,7 +263,7 @@ describe("ConflictReader", () => {
     assert.equal(await isEditedAsync(), !hasOption);
   });
 
-  test("gives git's merge no algorithm before 2.44, and reads the one the settings name from 2.47 on", async () => {
+  test("gives git's merge no algorithm before 2.44, and reads the one the settings name from 2.50 on", async () => {
     await conflictAsync(["merge", "--quiet", "side"]);
     await repository.runGitAsync(["config", "diff.algorithm", "patience"]);
     const askedAsync = async (version: string): Promise<readonly string[]> => {
@@ -277,16 +277,20 @@ describe("ConflictReader", () => {
       return commands.flatMap(t => t.match(/--diff-algorithm=\w+|diff\.algorithm/gv) ?? []);
     };
 
-    assert.deepEqual([await askedAsync("2.43.0"), await askedAsync("2.46.2"), await askedAsync("2.47.0")],
+    assert.deepEqual([await askedAsync("2.43.0"), await askedAsync("2.49.1"), await askedAsync("2.50.0")],
       [[], ["--diff-algorithm=histogram"], ["diff.algorithm", "--diff-algorithm=patience"]]);
   });
 
-  test("starts from the file on disk after a merge with an option or a driver of the repository's own, which the view can't know", async () => {
+  test("starts from the file on disk after a merge with an option or a driver of the repository's own, which the view can't know, and finds the merge again where git drops the option", async () => {
     await repeatedAsync();
     await mergedAsync(null, "-X", "diff-algorithm=myers");
     const worktreeAsync = (): Promise<string> => readFile(path.join(repository.folder, "r.txt"), "utf8");
-    if (await repository.hasGitAsync(Resources.mergeAlgorithmVersion))
+    // Git's merge takes the algorithm of the option from the same version on as that of the settings.
+    const takesOption = await repository.hasGitAsync(Resources.mergeAlgorithmSettingVersion);
+    if (takesOption)
       assert.deepEqual([await isEditedAsync(), (await readAsync("r.txt"))["merged"]], [true, await worktreeAsync()]);
+    else if (await repository.hasGitAsync(Resources.mergeAlgorithmVersion))
+      assert.equal(await isEditedAsync(), false);
 
     await repository.writeAsync(".git/info/attributes", "r.txt merge=own\n");
     await repository.runGitAsync(["config", "merge.own.driver", "git merge-file -L first -L second -L third %A %O %B"]);
