@@ -1343,6 +1343,7 @@ describe("RuntimePart", () => {
 
         for (const named of ["late", "a.txt", "./a.txt"])
           await refusesAsync(basedOn, [named]);
+        await refusesAsync("unknown", ["late/one"]);
         await assert.rejects(stageAsync(basedOn, ["never.txt"]), failure(DesktopCode.InvalidParams, FailureCode.Refused));
         await stageAsync(basedOn, ["late/one"]);
         assert.equal(await stagedAsync(), "A\tlate/one\n");

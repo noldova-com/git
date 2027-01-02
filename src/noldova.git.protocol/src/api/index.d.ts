@@ -3200,7 +3200,7 @@ export declare class GitPathsParams {
   /**
    * The fingerprint of the status the caller showed. A stage and an unstage fail as `Stale` when the repository, the branch, its commit, the operation in progress or what is staged for their own files moved
    * since, or when a path that status listed names another file now, or none with a change; another file's change doesn't matter to them. A discard fails when anything in the status moved. All of them fail
-   * when anything moved and the runtime can't compare those parts by themselves, as {@link GitStatus.fingerprint} says. A path that neither that status nor the one now lists is `Refused`.
+   * when anything moved and the runtime can't compare those parts by themselves, as {@link GitStatus.fingerprint} says.
    */
   public readonly basedOn: string;
 
