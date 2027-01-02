@@ -13,7 +13,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, LinkPlace, TimeFormatService, WindowPartTokens } from "@noldova/desktop.window";
-import { type GitCommitPaths, type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
+import { FailureCode, type GitCommitPaths, type GitGraph, type GitGraphCommit, type GitPrediction, type GitRepositoryScan, type GitStatus, PredictionAction } from "@noldova/git.protocol";
 import {
   ButtonComponent, ButtonVariant, DialogService, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
@@ -60,6 +60,7 @@ import { GitSwitchMergeDialogComponent } from "../git-switch-merge-dialog/git-sw
 
 interface DroppedBranch {
   readonly drop: GitBranchDrop;
+  readonly target: GitWriteTarget;
   readonly prediction: GitPrediction | null;
   readonly checking: boolean;
   readonly request: string | null;
@@ -378,7 +379,7 @@ export class GitHistoryComponent {
     const drop = new GitBranchDrop(dragged.branch, dragged.id, chip.branch, row.id, status.branch, chip.isLocalBranch);
     const predicted = drop.predicted;
     const request: string | null = GitPullRequests.newPullRequestUrlOf(status.remote, dragged.chip, dragged.labels, chip);
-    this.dropped.set({ drop, prediction: null, checking: !Object.isNull(predicted), request, left: event.clientX, top: event.clientY });
+    this.dropped.set({ drop, target: new GitWriteTarget(this.instance(), status), prediction: null, checking: !Object.isNull(predicted), request, left: event.clientX, top: event.clientY });
     if (!Object.isNull(predicted))
       void this.predictDropAsync(drop, predicted);
   }
@@ -387,23 +388,52 @@ export class GitHistoryComponent {
     this.dragged = null;
   }
 
-  protected mergeDropped(drop: GitBranchDrop): void {
+  protected mergeDropped({ drop, target }: DroppedBranch): void {
     this.dropped.set(null);
-    void this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn));
+    if (!this.isDroppedOnShown(drop, target, Resources.mergeLabel))
+      return;
+    void this.writeAsync(Resources.mergeLabel, (folder, basedOn) => this.client.mergeAsync(folder, drop.sourceId, basedOn, target.seen), target, Resources.dropMovedMessage);
   }
 
-  protected switchMergeDropped(drop: GitBranchDrop): void {
+  protected switchMergeDropped({ drop, target }: DroppedBranch): void {
     this.dropped.set(null);
-    const status: GitStatus | null = this.writable();
-    if (!Object.isNull(status) && status.entries.length > 0) {
-      void this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target)).catch((error: unknown) => this.report(error));
+    if (target.status.entries.length > 0) {
+      this.fail(Resources.switchMergeLabel, Resources.formatSwitchMergeChanges(drop.target));
       return;
     }
-    void this.target()?.askAsync(() => this.confirmSwitchMergeAsync(drop), target => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
-      await this.client.switchBranchAsync(folder, drop.target, basedOn);
+    void target.askAsync(() => this.confirmSwitchMergeAsync(drop), confirmed => this.writeAsync(Resources.switchMergeLabel, async (folder, basedOn) => {
+      // Held to the files too, since a switch would carry changed ones along.
+      await this.client.switchBranchAsync(folder, drop.target, basedOn, drop.targetId);
       const switched: GitStatus = await this.client.statusAsync(folder);
-      await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint);
-    }, target));
+      if (switched.repository !== target.status.repository || switched.branch !== drop.target)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeRepositoryChanged(drop.target));
+      else if (switched.head !== drop.targetId)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeMoved(drop.target));
+      else if (switched.entries.length > 0)
+        await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeFilesChanged(drop.target));
+      else
+        await this.client.mergeAsync(folder, drop.sourceId, switched.fingerprint).catch(async (error: unknown) => {
+          if (!GitHistoryComponent.isMoved(error))
+            throw error;
+          await this.notices.failAsync(Resources.switchMergeLabel, Resources.formatSwitchMergeRepositoryChanged(drop.target));
+        });
+    }, confirmed, Resources.dropMovedMessage));
+  }
+
+  // The rows and the status are read one after the other, so a commit made in between leaves the branch on a row it isn't at anymore.
+  private isDroppedOnShown(drop: GitBranchDrop, target: GitWriteTarget, action: string): boolean {
+    if (target.status.head === drop.targetId)
+      return true;
+    this.fail(action, Resources.dropMovedMessage);
+    return false;
+  }
+
+  private static isMoved(error: unknown): boolean {
+    return GitRuntimeClient.failureOf(error)?.code === FailureCode.Stale;
+  }
+
+  private fail(action: string, message: string): void {
+    void this.notices.failAsync(action, message).catch((error: unknown) => this.report(error));
   }
 
   private confirmSwitchMergeAsync(drop: GitBranchDrop): Promise<true | null> {
@@ -605,17 +635,16 @@ export class GitHistoryComponent {
 
   private async newBranchAsync(): Promise<void> {
     await this.target()?.askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) =>
-      this.writeAsync(Resources.historyActionLabels[GitHistoryAction.Branch], (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn),
-        asked.renewed(this.target())));
+      this.writeAsync(Resources.historyActionLabels[GitHistoryAction.Branch], (folder, basedOn) => this.client.createBranchAsync(folder, name, basedOn, asked.seen), asked));
   }
 
   private target(): GitWriteTarget | null {
     return GitWriteTarget.of(this.instance(), this.writable());
   }
 
-  // Runs an action, and posts what refused or failed it as an error notification titled by the action.
+  // Runs an action, and posts what refused or failed it as an error notification titled by the action. A refusal since the repository moved says moved, when given.
   private async writeAsync(action: string, write: (folder: string, basedOn: string) => Promise<void>,
-    target: GitWriteTarget | null = this.target()): Promise<void> {
+    target: GitWriteTarget | null = this.target(), moved: string | null = null): Promise<void> {
     if (Object.isNull(target) || this.busy())
       return;
     this.busy.set(true);
@@ -625,7 +654,7 @@ export class GitHistoryComponent {
     catch (error) {
       this.report(error);
       if (GitRuntimeClient.isFailure(error))
-        await this.notices.failAsync(action, GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
+        await this.notices.failAsync(action, (GitHistoryComponent.isMoved(error) ? moved : null) ?? GitViewStateService.messageOf(error)).catch((posting: unknown) => this.report(posting));
     }
     finally {
       this.busy.set(false);

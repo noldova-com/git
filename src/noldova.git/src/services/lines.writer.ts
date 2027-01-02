@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { type DiffHunk, GitNames, type GitStatus, LineKind, UndoMode } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { FileChangedException } from "../exceptions/file-changed.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -25,6 +26,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 
 export class LinesWriter implements IGitWrite {
   public readonly method: string;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly path: string;

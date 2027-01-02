@@ -21,6 +21,16 @@ describe("GitRemote", () => {
     assert.deepEqual(GitRemote.fromJson(JSON.parse(JSON.stringify(remote.toJson()))), remote);
   });
 
+  it("carries the mark of its addresses only when it has one, and refuses an empty one", () => {
+    const remote = new GitRemote("origin", "host.example", "team/repo", RemoteTransport.Ssh, undefined, "4f2a");
+    const json = { name: "origin", host: "host.example", path: "team/repo", transport: "Ssh" };
+
+    assert.deepEqual([remote.location, new GitRemote("origin", null, null, RemoteTransport.Ssh).location], ["4f2a", null]);
+    assert.deepEqual(remote.toJson(), { ...json, location: "4f2a" });
+    assert.deepEqual(GitRemote.fromJson(JSON.parse(JSON.stringify(remote.toJson()))), remote);
+    assert.throws(() => GitRemote.fromJson({ ...json, location: "" }), { name: "ProtocolFieldException", field: "$.location" });
+  });
+
   it("may have no host and no path", () => {
     const remote = new GitRemote("backup", null, null, RemoteTransport.Other);
 

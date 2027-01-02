@@ -23,6 +23,7 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { HooksReader } from "./hooks.reader.ts";
+import { LeftOperation } from "./left-operation.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
@@ -90,9 +91,9 @@ export class PickWriter implements IGitWrite {
     const output = { text, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(text))
       throw new PickStoppedException(output);
-    const abort = new GitArguments([this.command, Resources.abortOption]);
-    await this.runner.runAsync(ProgramRun.writeGit(abort, folders.top, folders.gitFolder, folders.commonGitFolder, PickWriter.LIMITS, signal));
-    if (Resources.pickEmptyPattern.test(text))
+    const isEmpty = Resources.pickEmptyPattern.test(text);
+    await LeftOperation.requireNoneAsync(folders.gitFolder, this.command, output, isEmpty);
+    if (isEmpty)
       throw new PickEmptyException(output);
     throw new GitFailedException(this.command, output);
   }

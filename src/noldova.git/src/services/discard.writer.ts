@@ -13,6 +13,7 @@ import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, type StatusEntry, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CapturedChange } from "../enums/captured-change.ts";
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { DiscardChangedException } from "../exceptions/discard-changed.exception.ts";
 import { DiscardNameException } from "../exceptions/discard-name.exception.ts";
 import { DiscardRefusedException } from "../exceptions/discard-refused.exception.ts";
@@ -42,6 +43,7 @@ import { WorktreeRoom } from "./worktree-room.ts";
 
 export class DiscardWriter implements IGitWrite {
   public readonly method: string = GitNames.discardMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Repository;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly RESTORE: GitArguments = new GitArguments(Resources.restoreWorktreeArguments);
   private static readonly CLEAN: GitArguments = new GitArguments(Resources.cleanArguments);
@@ -100,7 +102,7 @@ export class DiscardWriter implements IGitWrite {
     return Promise.resolve(null);
   }
 
-  // The new files go first, since one may be in the place of a file to put back. Each path is checked right before the run of git that changes it.
+  // The new files go first, since one may be in the place of a file to put back. Each path is compared last before the run of git that changes it starts.
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const paths = this.pathsOf(status);
     const untracked = new Set(status.entries.filter(t => DiscardWriter.isUntracked(t)).map(t => t.path));
@@ -141,13 +143,19 @@ export class DiscardWriter implements IGitWrite {
 
   private async cleanAsync(paths: readonly string[], marks: StatusMarks, folders: RepositoryFolders, signal?: AbortSignal): Promise<readonly string[]> {
     return await this.runStepAsync(Resources.cleanStep, PathBatches.split(paths), t => DiscardWriter.matchingAsync(t, file => marks.hasChangedAsync(folders.top, file)),
-      async batch => {
+      async (batch, compare) => {
         const kept: Set<string> = new Set(batch);
+        let isStarting = false;
         try {
           await this.checkAsync(DiscardWriter.CLEAN, ProgramRun.writeGit(DiscardWriter.CLEAN.withPaths(batch), folders.top, folders.gitFolder, folders.commonGitFolder,
-            DiscardWriter.LIMITS, signal));
+            DiscardWriter.LIMITS, signal).comparing(async () => {
+            await compare();
+            isStarting = true;
+          }));
         } finally {
-          for (const file of await DiscardWriter.matchingAsync(batch, async t => Object.isNull(await FilePresence.entryAsync(path.join(folders.top, t))))) {
+          // A file that is gone though git never started was removed by someone else.
+          const gone = isStarting ? await DiscardWriter.matchingAsync(batch, async t => Object.isNull(await FilePresence.entryAsync(path.join(folders.top, t)))) : [];
+          for (const file of gone) {
             this.done.add(file);
             kept.delete(file);
           }
@@ -167,28 +175,40 @@ export class DiscardWriter implements IGitWrite {
       const changed = await DiscardWriter.matchingAsync(batch, async file => marks.hasOtherVersion(file, versions.get(file))
         || await (gone.has(file) ? StatusMarks.hasComeBackAsync(folders.top, file) : marks.hasChangedAsync(folders.top, file)));
       return new Set([...[...blocked.keys()].map(t => t.text), ...changed]);
-    }, async batch => {
+    }, async (batch, compare) => {
       await this.checkAsync(DiscardWriter.RESTORE,
-        ProgramRun.writeGitPaths(DiscardWriter.RESTORE, batch, folders.top, folders.gitFolder, folders.commonGitFolder, DiscardWriter.LIMITS, signal));
+        ProgramRun.writeGitPaths(DiscardWriter.RESTORE, batch, folders.top, folders.gitFolder, folders.commonGitFolder, DiscardWriter.LIMITS, signal).comparing(compare));
       for (const file of batch)
         this.done.add(file);
       return [];
     });
   }
 
-  // Runs git for each batch without the paths that changed since the status, and returns those and the ones the run left.
+  // Runs git for each batch and returns the paths it left. A batch with paths that changed since the status doesn't start, and runs again without them.
   private async runStepAsync(step: string, batches: readonly (readonly string[])[], changedAsync: (batch: readonly string[]) => Promise<ReadonlySet<string>>,
-    runAsync: (batch: readonly string[]) => Promise<readonly string[]>): Promise<readonly string[]> {
+    runAsync: (batch: readonly string[], compare: () => Promise<void>) => Promise<readonly string[]>): Promise<readonly string[]> {
     if (batches.length === 0)
       return [];
     return await this.times.timeAsync(step, async () => {
       const left: string[] = [];
-      for (const batch of batches) {
-        const changed = await changedAsync(batch);
-        const unchanged = batch.filter(t => !changed.has(t));
-        left.push(...changed);
-        if (unchanged.length > 0)
-          left.push(...await runAsync(unchanged));
+      const waiting = batches.map(t => [...t]);
+      for (let batch = waiting.shift(); !Object.isUndefined(batch); batch = waiting.shift()) {
+        const paths = batch;
+        let changed: ReadonlySet<string> = new Set();
+        try {
+          left.push(...await runAsync(paths, async () => {
+            changed = await changedAsync(paths);
+            if (changed.size > 0)
+              throw new DiscardChangedException([...changed], this.done.size);
+          }));
+        } catch (error) {
+          if (!(error instanceof DiscardChangedException))
+            throw error;
+          left.push(...changed);
+          const unchanged = paths.filter(t => !changed.has(t));
+          if (unchanged.length > 0)
+            waiting.unshift(unchanged);
+        }
       }
       return left;
     });

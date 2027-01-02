@@ -236,12 +236,12 @@ export class GitWorkspaceComponent {
   }
 
   protected pullChosenAsync(): Promise<void> {
-    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.pullTargetsOf(this.chosenBehind());
+    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.targetsOf(this.chosenBehind());
     return this.writeAsync(Resources.pulledVerb, targets, () => this.bulk.pullAsync(targets));
   }
 
   protected newBranchInChosen(): void {
-    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.pullTargetsOf(this.chosenRows());
+    const targets: readonly GitBulkTarget[] = GitWorkspaceOverview.targetsOf(this.chosenRows());
     const dialog = this.dialogs.open(GitBulkBranchDialogComponent, ".name");
     dialog.componentRef?.setInput("repositories", targets.map(t => t.repository));
     dialog.componentInstance?.answered.subscribe(name => {

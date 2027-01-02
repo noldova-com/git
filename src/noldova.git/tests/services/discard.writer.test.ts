@@ -24,7 +24,6 @@ import { NameSharedException } from "../../src/exceptions/name-shared.exception.
 import { RestoreRunningException } from "../../src/exceptions/restore-running.exception.ts";
 import { StatusMovedException } from "../../src/exceptions/status-moved.exception.ts";
 import { StoredNameUnmatchedException } from "../../src/exceptions/stored-name-unmatched.exception.ts";
-import { WriteOutcomeUnknownException } from "../../src/exceptions/write-outcome-unknown.exception.ts";
 import type { IGitWrite } from "../../src/interfaces/i-git-write.ts";
 import { StepLog } from "../../src/models/step-log.ts";
 import { WriteCheckpoint } from "../../src/models/write-checkpoint.ts";
@@ -495,7 +494,7 @@ describe("DiscardWriter", () => {
       checkpoints.onCapture = async () => stop.abort();
       const write = new DiscardWriter(runner, ["a.txt"], new CheckpointStore(() => checkpoints), steps.logOf(0, 5, 5, 6, 6, 56));
 
-      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), WriteOutcomeUnknownException);
+      await assert.rejects(writes.runAsync(folders, status.fingerprint, write, null, stop.signal), { name: "AbortError" });
 
       assert.deepEqual([steps.lines, await git.contentAsync("a.txt")], [["Discard of 1 path: status 5 ms, names 1 ms, capture 50 ms."], "edited\n"]);
     });

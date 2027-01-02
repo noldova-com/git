@@ -15,8 +15,8 @@ import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { NotificationHandle, WindowException, WindowPartTokens } from "@noldova/desktop.window";
 import type { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import {
-  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
-  GitPushDestination, type GitRemote, GitRepositoryScan, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
+  type ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange, type FailureCode, FileState, GitBranches, GitBranchTip, type GitBranchTrack, type GitCode, GitCommandLog, GitCommitSignature, GitCommitSigning, GitDiff, GitFailure, GitHooks, type GitOperation, GitPrediction,
+  GitPushDestination, type GitRemote, GitRepositoryScan, GitSeenRepository, GitStatus, LineCounts, LineKind, PredictionOutcome, ScanEnd, SignatureState, SigningFormat, StatusEntry, type StatusUpstream
 } from "@noldova/git.protocol";
 import { onTestFinished } from "vitest";
 
@@ -53,6 +53,7 @@ export interface IFixtureStatusOptions {
   readonly fingerprint?: string;
   readonly uncheckedLfsFiles?: number;
   readonly fetchedAt?: string | null;
+  readonly repository?: string | null;
 }
 
 export class GitFixtures {
@@ -77,11 +78,21 @@ export class GitFixtures {
     return new GitStatus(Object.isUndefined(options.branch) ? "main" : options.branch,
       Object.isUndefined(options.head) ? "0123456789abcdef0123456789abcdef01234567" : options.head, upstream, entries,
       options.truncated ?? false, options.fingerprint ?? "f1", options.operation ?? null, options.remote ?? null,
-      options.uncheckedLfsFiles ?? 0, options.fetchedAt ?? null);
+      options.uncheckedLfsFiles ?? 0, options.fetchedAt ?? null, false, undefined, options.repository ?? null);
+  }
+
+  // The repository, branch and commit an action carries when it was asked for on `status()`.
+  public static seen(): JsonValue {
+    return GitSeenRepository.of(GitFixtures.status()).toJson();
+  }
+
+  public static remoteIdOf(index: number): string {
+    return index.toString(16).padStart(40, "0");
   }
 
   public static branches(current: string | null, branches: readonly string[], remoteBranches: readonly string[] = [], tracks: readonly GitBranchTrack[] = []): GitBranches {
-    return new GitBranches(current, branches, remoteBranches.map(t => t.slice(0, t.indexOf("/"))).filter((t, i, all) => all.indexOf(t) === i), remoteBranches, tracks);
+    return new GitBranches(current, branches, remoteBranches.map(t => t.slice(0, t.indexOf("/"))).filter((t, i, all) => all.indexOf(t) === i), remoteBranches, tracks, [], undefined,
+      remoteBranches.map((t, index) => new GitBranchTip(t, GitFixtures.remoteIdOf(index), "2026-11-23T10:00:00+01:00")));
   }
 
   public static diff(path: string, ...lines: readonly FixtureLine[]): GitDiff {

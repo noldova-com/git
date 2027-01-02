@@ -99,6 +99,7 @@ export class Resources {
   public static readonly pickDuringOperation: string = "A merge, rebase, cherry-pick or revert is in progress, or a file has conflicts, so the module doesn't start another. Finish or abort it first.";
   public static readonly pickStopped: string = "Git stopped on conflicts. Resolve them, stage the files and commit, or abort.";
   public static readonly pickEmpty: string = "That commit's change is already here, so there is nothing to apply. Nothing changed.";
+  public static readonly pickEmptyLeft: string = "That commit's change is already here, so there was nothing to apply. A cherry-pick is in progress. Skip or abort it.";
   public static readonly pullConflicts: string = "Finish the merge or other operation in progress, and resolve and stage its conflicts, before pulling.";
   public static readonly pullDiverged: string =
     "This branch and its upstream each have commits the other doesn't, so a pull can't fast-forward it. Merge or rebase it: in History, drag the upstream onto the branch.";
@@ -253,6 +254,7 @@ export class Resources {
   public static readonly showRefArguments: readonly string[] = ["show-ref", "--verify", "--quiet"];
   public static readonly refMissingExitCode: number = 1;
   public static readonly upstreamIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "@{upstream}^{commit}"];
+  public static readonly refIdArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(*objectname)"];
   public static readonly upstreamIdCommand: string = "rev-parse";
   public static readonly worktreeAddArguments: readonly string[] = ["worktree", "add", "--lock", "--reason", Resources.lockReason];
   public static readonly worktreeUnlockArguments: readonly string[] = ["worktree", "unlock"];
@@ -287,9 +289,10 @@ export class Resources {
   public static readonly behindPattern: RegExp = /\bbehind (\d+)/u;
   public static readonly currentBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly remotesArguments: readonly string[] = ["remote"];
-  public static readonly remoteBranchRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)"];
+  public static readonly allAddressesArguments: readonly string[] = ["remote", "--verbose"];
   public static readonly defaultRemoteArguments: readonly string[] = ["config", "--get", "checkout.defaultRemote"];
-  public static readonly remoteHeadsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00", "refs/remotes"];
+  public static readonly remoteHeadsArguments: readonly string[] = [
+    "for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)%09%(committerdate:unix)%00", "refs/remotes"];
   public static readonly remoteTracksArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"];
   public static readonly remoteTrackPattern: RegExp = /^refs\/remotes\/([^\t]+)(?:\t(\d+) (\d+))?$/v;
   public static readonly headCommitCheckArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
@@ -430,6 +433,7 @@ export class Resources {
   public static readonly tagsRef: string = "refs/tags";
   public static readonly nameField: string = "name";
   public static readonly idField: string = "id";
+  public static readonly objectField: string = "object";
   public static formatRefCount(count: number): string {
     return `--count=${count}`;
   }
@@ -480,6 +484,8 @@ export class Resources {
   public static readonly lockedAttribute: string = "locked";
   public static readonly prunableAttribute: string = "prunable";
   public static readonly switchCommand: string = "switch";
+  public static readonly createOption: string = "--create";
+  public static readonly trackOption: string = "--track";
   public static readonly overwrittenPathsPart: string = "the paths in the way";
   public static readonly overwrittenByCheckoutPattern: RegExp = /would be overwritten by checkout:\n((?:\t[^\n]*\n)+)/v;
   public static readonly checkedOutPattern: RegExp = /is already (?:used by worktree|checked out) at/v;
@@ -499,9 +505,13 @@ export class Resources {
   public static readonly trackedDiffArguments: readonly string[] = [...Resources.diffSettings, "--literal-pathspecs", "diff", ...Resources.diffFormatOptions, "--find-renames", "--no-relative"];
   public static readonly untrackedDiffArguments: readonly string[] = [...Resources.diffSettings, "diff", "--no-index", ...Resources.diffFormatOptions];
   public static readonly untrackedListArguments: readonly string[] = ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard"];
-  public static readonly remoteConfigArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(remote\\..+\\.url|branch\\..+\\.remote)$"];
+  public static readonly remoteConfigArguments: readonly string[] = ["config", "-z", "--get-regexp", "^(remote\\..+\\.(push)?url|branch\\..+\\.remote|url\\..+\\.(push)?insteadof)$"];
   public static readonly remoteKeyPrefix: string = "remote.";
   public static readonly urlKeySuffix: string = ".url";
+  public static readonly urlKeyPrefix: string = "url.";
+  public static readonly settingsCountVariable: string = "GIT_CONFIG_COUNT";
+  public static readonly settingKeyVariable: string = "GIT_CONFIG_KEY_";
+  public static readonly settingValueVariable: string = "GIT_CONFIG_VALUE_";
   public static readonly lineEndByte: number = 0x0a;
   public static readonly colonByte: number = 0x3a;
   public static readonly backslashByte: number = 0x5c;
@@ -577,7 +587,7 @@ export class Resources {
   public static readonly cleanArguments: readonly string[] = ["clean", "--force", "-d", "--quiet"];
   // Git takes each path here as that one path, and refuses a file where the index keeps a folder, or the other way round, so no other path of the index changes.
   public static readonly stageArguments: readonly string[] = [Resources.updateIndexCommand, "--add", "--remove", "--verbose", "-z", "--stdin"];
-  public static readonly stageDeletedArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "--verbose", "-z", "--stdin"];
+  public static readonly stageBeyondLinkArguments: readonly string[] = [Resources.updateIndexCommand, "--force-remove", "--verbose", "-z", "--stdin"];
   // Paths one git run stages: a stage of more runs in batches, each counted for progress as it ends.
   public static readonly stageBatchPaths: number = 2_500;
   public static readonly pathsFromInputArguments: readonly string[] = ["--pathspec-from-file=-", "--pathspec-file-nul"];
@@ -597,7 +607,7 @@ export class Resources {
   public static readonly pushHooks: readonly string[] = ["pre-push", Resources.referenceTransactionHook];
   public static readonly pushUrlArguments: readonly string[] = ["remote", "get-url", "--push", "--"];
   public static readonly pushUrlsArguments: readonly string[] = ["remote", "get-url", "--push", "--all", "--"];
-  public static readonly remoteUrlArguments: readonly string[] = ["remote", "get-url", "--"];
+  public static readonly remoteUrlArguments: readonly string[] = ["remote", "get-url", "--all", "--"];
   public static readonly countCommitsArguments: readonly string[] = ["rev-list", "--count", "HEAD"];
   public static readonly pushOptions: readonly string[] = ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"];
   public static readonly setConfigArguments: readonly string[] = ["config", "--"];
@@ -647,7 +657,6 @@ export class Resources {
   public static readonly includeUntrackedOption: string = "--include-untracked";
   public static readonly stashMessageOption: string = "--message";
   public static readonly stashWholeFolder: readonly string[] = ["--", "."];
-  public static readonly stashIdArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "refs/stash"];
   public static readonly stashPopArguments: readonly string[] = ["stash", "pop", "--index", "--quiet"];
   public static readonly stashLabel: string = "Stash";
   public static readonly stashApplyArguments: readonly string[] = ["stash", "apply", "--quiet"];
@@ -681,8 +690,10 @@ export class Resources {
   public static formatStashBaseArguments(id: string): readonly string[] {
     return ["rev-parse", "--verify", "--quiet", `${id}^1`];
   }
-  public static formatStashUntrackedParentArguments(id: string): readonly string[] {
-    return ["rev-parse", "--verify", "--quiet", `${id}^3`];
+  public static readonly untrackedStashParents: number = 3;
+  public static readonly stashParentCounts: readonly number[] = [2, Resources.untrackedStashParents];
+  public static formatStashParentsArguments(id: string): readonly string[] {
+    return ["rev-list", "--parents", "--max-count=1", id];
   }
   public static formatStashUntrackedArguments(id: string): readonly string[] {
     return ["ls-tree", "-r", "--name-only", "-z", `${id}^3`];
@@ -737,7 +748,10 @@ export class Resources {
   // How cp ends a line that says the disk, or the person's share of it, is full.
   public static readonly fullDiskPattern: RegExp = /: (?:No space left on device|(?:Dis[ck] )?quota exceeded)$/imu;
   public static readonly unsavableFileCodes: readonly string[] = ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"];
-  public static readonly rebaseFolders: readonly string[] = ["rebase-merge", "rebase-apply"];
+  public static readonly rebaseFolder: string = "rebase-merge";
+  public static readonly rebaseFolders: readonly string[] = [Resources.rebaseFolder, "rebase-apply"];
+  public static readonly sequencerFolder: string = "sequencer";
+  public static readonly operationFolders: readonly string[] = [...Resources.rebaseFolders, Resources.sequencerFolder];
   public static readonly headNameFile: string = "head-name";
   public static readonly amendFile: string = "amend";
   public static readonly headFile: string = "HEAD";
@@ -982,6 +996,7 @@ export class Resources {
   public static readonly snapshotRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads", "refs/tags"];
   public static readonly snapshotBranchArguments: readonly string[] = ["symbolic-ref", "--quiet", "HEAD"];
   public static readonly snapshotHeadArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+  public static readonly branchSettingsArguments: readonly string[] = ["config", "--local", "-z", "--get-regexp", "^branch\\."];
   public static readonly snapshotSettingsArguments: readonly string[] = ["config", "--local", "--name-only", "--get-regexp", "^branch\\."];
   public static readonly branchSettingsPrefix: string = "branch.";
   public static readonly settingsKeySeparator: string = ".";
@@ -1002,7 +1017,7 @@ export class Resources {
   public static readonly detachOption: string = "--detach";
   public static readonly updateRefsArguments: readonly string[] = ["update-ref", "--stdin"];
   public static readonly subjectArguments: readonly string[] = ["log", "-1", "--format=%s"];
-  public static readonly parentArguments: readonly string[] = ["rev-parse", "--verify", "--quiet", "HEAD^"];
+  public static readonly parentArguments: readonly string[] = ["rev-parse", "--verify", "--quiet"];
   public static readonly endOfArguments: string = "--";
   public static readonly refsLabel: string = "Refs";
   public static readonly deletedBranchSettingsNote: string = "The branch comes back at its commit, but its upstream and other settings were removed with it and don't come back.";
@@ -1200,6 +1215,36 @@ export class Resources {
 
   public static formatFolderUnreadable(folder: string): string {
     return `${folder} can't be read: your account doesn't have permission to open it.`;
+  }
+
+  public static formatRepositoryMovedMeanwhile(folder: string): string {
+    return `Another repository is in ${folder} now, so this stopped partway. Look at what changed before you try again.`;
+  }
+
+  public static formatStoppedPartway(done: string): string {
+    return `${done} The repository changed meanwhile, so this stopped partway. Look at what changed before you try again.`;
+  }
+
+  public static formatStagedSoFar(done: number, total: number): string {
+    return `${done} of ${Resources.formatCount(total, "file was", "files were")} staged.`;
+  }
+
+  public static formatPutBack(paths: readonly string[]): string {
+    const named = paths.slice(0, Resources.pathsNamed);
+    const more = paths.length > named.length ? ` and ${Resources.formatCount(paths.length - named.length, "other", "others")}` : "";
+    return `Put back as before the stash was applied: ${named.join(Resources.listSeparator)}${more}. Staged changes were left as they are.`;
+  }
+
+  public static readonly resolvedNotStaged: string = "The file has the chosen content, but it isn't marked as resolved.";
+  public static readonly headMovedBackOnly: string = "The checked-out branch is back where it was. Other branches and tags were left as they are.";
+  public static readonly settingsMoved: string = "The branch is there again, or its settings changed since.";
+
+  // What is in progress once a command failed, or null when that can't be read. A cherry-pick of a change that is already there can't be continued.
+  public static formatOperationLeft(command: string, left: OperationKind | null, isEmpty: boolean = false): string {
+    if (Object.isNull(left))
+      return `The ${command} failed. Couldn't check the repository's state. Refresh before you go on.`;
+    return isEmpty && left === OperationKind.CherryPick ? Resources.pickEmptyLeft
+      : `The ${command} failed, and a ${Resources.operationCommands[left]} is in progress. Continue or abort it yourself.`;
   }
 
   public static formatRepositoryMoved(folder: string): string {
@@ -1609,6 +1654,20 @@ export class Resources {
     return ["-c", `filter.${name}.clean=`, "-c", `filter.${name}.process=`, "-c", `filter.${name}.required=false`];
   }
 
+  public static formatUrlKey(remote: string): string {
+    return `remote.${remote}.url`;
+  }
+
+  public static formatPushUrlKey(remote: string): string {
+    return `remote.${remote}.pushurl`;
+  }
+
+  // Settings for one run of git, in its environment.
+  public static formatSettingsVariables(settings: readonly (readonly [key: string, value: string])[]): Readonly<Record<string, string>> {
+    return Object.fromEntries([[Resources.settingsCountVariable, String(settings.length)], ...settings.flatMap(([key, value], i) => [
+      [`${Resources.settingKeyVariable}${i}`, key], [`${Resources.settingValueVariable}${i}`, value]])]);
+  }
+
   public static formatBranchRemoteKey(branch: string): string {
     return `branch.${branch}.remote`;
   }
@@ -1824,6 +1883,10 @@ export class Resources {
 
   public static formatRange(from: string, to: string): string {
     return `${from}..${to}`;
+  }
+
+  public static formatParentRevision(id: string): string {
+    return `${id}^`;
   }
 
   public static formatSymmetricRange(from: string, to: string): string {

@@ -9,6 +9,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
+import type { GitRemote } from "@noldova/git.protocol";
+
 import type { ParsedStatus } from "../models/parsed-status.ts";
 import { Resources } from "../resources.ts";
 import { StatusMarks } from "./status-marks.ts";
@@ -21,5 +23,11 @@ export class StatusFingerprint {
       hash.update(mark);
 
     return hash.digest(Resources.hexEncoding);
+  }
+
+  // A write is based on the files as they were shown, in the repository, with the fetch address and the upstream's commit they were shown with, and at the same step of
+  // the same operation, or of none.
+  public static of(files: string, repository: string, remote: GitRemote | null, upstreamId: string | null, operation: string): string {
+    return createHash(Resources.digestAlgorithm).update(JSON.stringify([files, repository, remote?.location ?? null, upstreamId, operation])).digest(Resources.hexEncoding);
   }
 }

@@ -43,6 +43,7 @@ import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { PullWriter } from "../../src/services/pull.writer.ts";
 import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -54,10 +55,14 @@ import { WriteWorks } from "../fixtures/write-works.fixture.ts";
 
 class ThrowingRunner extends ProgramRunner {
   public error: unknown = null;
+  public onStarted: () => void = () => undefined;
 
   public override async runAsync(run: ProgramRun): Promise<ProgramResult> {
-    if (run.arguments[0] === "pull")
+    if (run.arguments[0] === "pull") {
+      await WriteGuard.requireAsync(run.compare);
+      this.onStarted();
       throw this.error;
+    }
     return await super.runAsync(run);
   }
 }
@@ -428,6 +433,17 @@ describe("PullWriter", () => {
     });
   });
 
+  test("starts no pull once the remote is gone, and fails as a status that moved", async () => {
+    await pulls.trackAsync();
+    const write = new PullWriter(runner, new CheckoutRisksReader(new HooksReader(runner, AppDatabases.none), new FilterOptionsReader(runner)));
+    const status = await new StatusReader(runner, AppDatabases.none).readAsync(folders);
+    await repository.runGitAsync(["remote", "remove", "origin"]);
+
+    await assert.rejects(write.runAsync(folders, status), (error: unknown) => error instanceof StatusMovedException && error.code === FailureCode.Stale);
+
+    assert.ok(!commands.some(t => t.startsWith("pull")));
+  });
+
   test("tells an unknown host key, a refused SSH key and a sign-in it can't give from the remote's real answers, as a push does", async () => {
     await pulls.trackAsync();
     await pulls.advanceRemoteAsync();
@@ -475,18 +491,23 @@ describe("PullWriter", () => {
     await assert.rejects(pulls.pullAsync(), failed);
   });
 
-  test("calls a pull stopped after it started of unknown outcome, and passes on any other failure to start it", async () => {
+  test("calls a pull stopped after it started of unknown outcome, but not one stopped right before, and passes on any other failure to start it", async () => {
     await pulls.trackAsync();
     const throwing = new ThrowingRunner(supervisor.context);
     const unknown = GitRefusals.of(WriteOutcomeUnknownException, FailureCode.Git, GitCode.OutcomeUnknown,
       "The write was cancelled or ran out of time after git started, so whether it happened is unknown. Read the status again before any retry.");
-    const stopping = new AbortController();
+    const early = new AbortController();
     runner.starting = command => {
       if (command.startsWith("pull"))
-        stopping.abort(new Error("stopped"));
+        early.abort(new Error("stopped"));
     };
+    const stopping = new AbortController();
+    throwing.onStarted = () => stopping.abort(new Error("stopped"));
+    throwing.error = new Error("stopped");
 
-    await assert.rejects(pulls.pullAsync(runner, stopping.signal), unknown);
+    await assert.rejects(pulls.pullAsync(runner, early.signal), (error: unknown) => !(error instanceof WriteOutcomeUnknownException));
+    await assert.rejects(pulls.pullAsync(throwing, stopping.signal), unknown);
+    throwing.onStarted = () => undefined;
     throwing.error = new ProgramTimedOutException("git", 120_000);
     await assert.rejects(pulls.pullAsync(throwing), unknown);
     throwing.error = new GitMissingException("git", new Error("spawn git ENOENT"));

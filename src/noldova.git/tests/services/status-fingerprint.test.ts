@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, test } from "vitest";
 
-import { FileState, StatusEntry } from "@noldova/git.protocol";
+import { FileState, GitRemote, RemoteTransport, StatusEntry } from "@noldova/git.protocol";
 
 import { ParsedStatus } from "../../src/models/parsed-status.ts";
 import { StatusFingerprint } from "../../src/services/status-fingerprint.ts";
@@ -59,6 +59,18 @@ describe("StatusFingerprint", () => {
 
     assert.equal(new Set(seen).size, 5);
     assert.equal(await readAsync(""), seen[4]);
+  });
+
+  test("moves with the files, the repository, the remote's addresses, the upstream's commit and the operation in progress, and with nothing else of the remote", () => {
+    const remoteAt = (location: string | null, host: string = "host.example"): GitRemote => new GitRemote("origin", host, "team/repo", RemoteTransport.Ssh, undefined, location);
+    const of = (files: string, repository: string, remote: GitRemote | null, upstreamId: string | null = "u1", operation: string = "none"): string =>
+      StatusFingerprint.of(files, repository, remote, upstreamId, operation);
+    const first = of("files", "r1", remoteAt("4f2a"));
+
+    assert.match(first, /^[0-9a-f]{64}$/v);
+    assert.equal(of("files", "r1", remoteAt("4f2a", "other.example")), first);
+    assert.equal(new Set([first, of("more", "r1", remoteAt("4f2a")), of("files", "r2", remoteAt("4f2a")), of("files", "r1", remoteAt("9c1e")), of("files", "r1", null),
+      of("files", "r1", remoteAt("4f2a"), "u2"), of("files", "r1", remoteAt("4f2a"), null), of("files", "r1", remoteAt("4f2a"), "u1", "merge")]).size, 8);
   });
 
   test("fails on a file it can't stat for a reason other than its absence, rather than reading it as missing", async () => {

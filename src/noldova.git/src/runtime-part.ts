@@ -73,6 +73,7 @@ import type { IGitWrite } from "./interfaces/i-git-write.ts";
 import type { INewRepositoryWrite } from "./interfaces/i-new-repository-write.ts";
 import type { IJsonAnswer } from "./interfaces/i-json-answer.ts";
 import type { IWriteParams } from "./interfaces/i-write-params.ts";
+import { ChosenRef } from "./models/chosen-ref.ts";
 import { GitPath } from "./models/git-path.ts";
 import { HomeFolder } from "./models/home-folder.ts";
 import type { RepositoryFolders } from "./models/repository-folders.ts";
@@ -399,6 +400,8 @@ export class RuntimePart implements IRuntimePart {
         return null;
       })
     });
+    const boundToAsync = async (params: IWriteParams, folders: RepositoryFolders): Promise<() => Promise<void>> =>
+      await repositories.boundToAsync(params.folder, folders, params.repository ?? params.seen?.repository ?? null);
     const registerWrite = <T extends IWriteParams>(
       name: string,
       parse: (payload: unknown) => T,
@@ -410,13 +413,14 @@ export class RuntimePart implements IRuntimePart {
           const params = parse(request.payload);
           const action = write(params);
           let answer: JsonValue = null;
-          await writes.runAsync(await repositories.readBoundAsync(params), params.basedOn, action, null, request.signal, (after, status, entry) => {
+          const folders = await repositories.readBoundAsync(params);
+          await writes.runAsync(folders, params.basedOn, action, null, request.signal, (after, status, entry) => {
             if (action instanceof DiscardWriter)
               answer = entry.toJson();
             if (action instanceof CommitWriter && !Object.isNull(after.branch) && after.branch === status.branch
               && after.head === after.refs.get(Resources.formatBranchRef(after.branch)))
               answer = after.head;
-          }, () => repositories.requireStillBoundAsync(params));
+          }, await boundToAsync(params, folders), params.seen ?? null);
           return answer;
         })
       });
@@ -435,9 +439,12 @@ export class RuntimePart implements IRuntimePart {
           ? null
           : (done: number, total: number): void => stageProgress.publishTo(request.connection, window, new GitStageProgress(progress, done, total).toJson());
         const cancel = new StageCancel(keyOf(request.connection, progress));
-        await stageCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readBoundAsync(params), params.basedOn,
-          new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
-          () => repositories.requireStillBoundAsync(params)));
+        await stageCancels.runAsync(cancel, async () => {
+          const folders = await repositories.readBoundAsync(params);
+          await writes.runAsync(folders, params.basedOn,
+            new StageWriter(runner, hooks, filters, GitPath.namedBy(params), params.all, onProgress, () => cancel.isCancelled, shownCheckOf(params, false)), null, request.signal, undefined,
+            await boundToAsync(params, folders));
+        });
         return null;
       })
     });
@@ -451,7 +458,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.unstageMethod, t => GitPathsParams.fromJson(t), t => new UnstageWriter(runner, hooks, GitPath.namedBy(t), t.all, shownCheckOf(t, true)));
     registerWrite(GitNames.discardMethod, t => GitPathsParams.fromJson(t), t => new DiscardWriter(runner, GitPath.namedBy(t), checkpoints, steps, t.all));
     registerWrite(GitNames.createBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchCreateWriter(runner, hooks, t.name, this.branches, null));
-    registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name));
+    registerWrite(GitNames.switchBranchMethod, t => GitBranchParams.fromJson(t), t => new BranchSwitchWriter(runner, risks, t.name, t.commit, t.remoteBranch));
     registerWrite(GitNames.commitMethod, t => GitCommitParams.fromJson(t), t => new CommitWriter(runner, hooks, t.message));
     registerWrite(GitNames.amendMethod, t => GitCommitParams.fromJson(t), t => new CommitWriter(runner, hooks, t.message, true));
     registerWrite(GitNames.pushMethod, t => GitPushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, null, t.destination));
@@ -459,13 +466,17 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.cherryPickMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.cherryPickMethod, t.id));
     registerWrite(GitNames.createBranchAtMethod, t => GitBranchAtParams.fromJson(t), t => new BranchAtWriter(runner, t.name, t.id));
     registerWrite(GitNames.renameBranchMethod, t => GitBranchRenameParams.fromJson(t),
-      t => new RefWriter(runner, GitNames.renameBranchMethod, [...Resources.renameBranchArguments, t.name, t.newName], Resources.branchCommand, new BranchExistsException(t.newName)));
-    registerWrite(GitNames.deleteBranchMethod, t => GitBranchParams.fromJson(t), t => new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, t.name], Resources.branchCommand, null));
+      t => new RefWriter(runner, GitNames.renameBranchMethod, [...Resources.renameBranchArguments, t.name, t.newName], Resources.branchCommand, new BranchExistsException(t.newName),
+        new ChosenRef(Resources.formatBranchRef(t.name), t.commit), [t.name, t.newName]));
+    registerWrite(GitNames.deleteBranchMethod, t => GitBranchParams.fromJson(t),
+      t => new RefWriter(runner, GitNames.deleteBranchMethod, [...Resources.deleteBranchArguments, t.name], Resources.branchCommand, null,
+        new ChosenRef(Resources.formatBranchRef(t.name), t.commit), [t.name]));
     registerWrite(GitNames.createTagMethod, t => GitTagAtParams.fromJson(t),
       t => new RefWriter(runner, GitNames.createTagMethod, [...Resources.createTagArguments, Resources.formatTagRef(t.name), t.id, Resources.noOldValue], Resources.updateRefCommand,
         new TagExistsException(t.name)));
     registerWrite(GitNames.deleteTagMethod, t => GitTagParams.fromJson(t),
-      t => new RefWriter(runner, GitNames.deleteTagMethod, [...Resources.deleteTagArguments, Resources.formatTagRef(t.name)], Resources.updateRefCommand, null));
+      t => new RefWriter(runner, GitNames.deleteTagMethod, [...Resources.deleteTagArguments, Resources.formatTagRef(t.name)], Resources.updateRefCommand, null,
+        new ChosenRef(Resources.formatTagRef(t.name), t.commit, true, t.object)));
     registerWrite(GitNames.stageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, t.hunks, false));
     registerWrite(GitNames.unstageLinesMethod, t => GitLinesParams.fromJson(t), t => new LinesWriter(runner, filters, t.path, t.lines, t.hunks, true));
     registerWrite(GitNames.stageChangeMethod, t => GitChangeParams.fromJson(t), t => new ChangeWriter(runner, databases, filters, t, false));
@@ -482,9 +493,11 @@ export class RuntimePart implements IRuntimePart {
           if (!Object.isNull(progress))
             undoProgress.publishTo(request.connection, window, new GitUndoProgress(progress).toJson());
         });
-        await undoCancels.runAsync(cancel, async () => writes.runAsync(await repositories.readAsync(params.folder), params.basedOn,
-          new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
-          AbortSignal.any([request.signal, cancel.signal])));
+        await undoCancels.runAsync(cancel, async () => {
+          const folders = await repositories.readAsync(params.folder);
+          await writes.runAsync(folders, params.basedOn, new UndoWriter(runner, databases, snapshots, journal, checkpoints, params.id, () => cancel.beginWriting()), null,
+            AbortSignal.any([request.signal, cancel.signal]), undefined, await boundToAsync(params, folders));
+        });
         return null;
       })
     });
@@ -497,7 +510,7 @@ export class RuntimePart implements IRuntimePart {
     });
     registerWrite(GitNames.resetMethod, t => GitResetParams.fromJson(t), t => new ResetWriter(runner, t.mode, t.id));
     registerWrite(GitNames.undoCommitMethod, t => GitUndoCommitParams.fromJson(t), () => new ResetWriter(runner, ResetMode.Soft, null));
-    registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected));
+    registerWrite(GitNames.forcePushMethod, t => GitForcePushParams.fromJson(t), t => new PushWriter(runner, hooks, this.branches, t.expected, t.destination));
     registerWrite(GitNames.resolveConflictMethod, t => GitResolveParams.fromJson(t),
       t => new ResolveConflictWriter(runner, databases, hooks, filters, t.path, t.resolution, t.text));
     registerWrite(GitNames.saveFileMethod, t => GitSaveFileParams.fromJson(t), t => new SaveFileWriter(copier, databases, t.path, t.text, t.expected));
@@ -513,7 +526,7 @@ export class RuntimePart implements IRuntimePart {
     registerWrite(GitNames.mergeMethod, t => GitPickParams.fromJson(t), t => new PickWriter(runner, hooks, GitNames.mergeMethod, t.id));
     registerWrite(GitNames.rebaseMethod, t => GitRebaseParams.fromJson(t), t => new RebaseWriter(runner, hooks, t.onto, t.steps, t.updateRefs));
     registerWrite(GitNames.fetchMethod, t => GitFetchParams.fromJson(t), t => new FetchWriter(runner, t.allRemotes));
-    registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, statuses, t.message, t.includeUntracked));
+    registerWrite(GitNames.stashMethod, t => GitStashParams.fromJson(t), t => new StashWriter(runner, t.message, t.includeUntracked));
     for (const method of [GitNames.stashApplyMethod, GitNames.stashPopMethod, GitNames.stashDropMethod])
       registerWrite(method, t => GitPickParams.fromJson(t), t => new StashEntryWriter(runner, databases, checkpoints, method, t.id));
     const cloneProgress = context.declareEvent(GitNames.cloneProgressEvent);

@@ -105,6 +105,21 @@ describe("Journal", () => {
     assert.deepEqual([journal.appliedOf(trimmed.id), journal.read("/r/.git").entries.map(t => t.id)], [null, [unread.id, other.id, "5"]]);
   });
 
+  test("keeps the commit that was checked out before a switch while its entry is kept, and nothing for a detached HEAD or another write", () => {
+    const journal = new Journal(clock, () => 3);
+    const main = { "refs/heads/main": a, "refs/heads/topic": b };
+    const trimmed = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("main", a, main), snapshot("topic", b, { ...main, "refs/heads/main": c }));
+    const removed = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("main", a, main), snapshot("topic", b, main));
+    const detached = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot(null, a, main), snapshot("topic", b, main));
+    const held = [trimmed, removed, detached].map(t => journal.returnOf(t.id));
+    journal.remove("/r/.git", removed.id);
+    const unborn = journal.record("/r/.git", "/r/.git", "git.switchBranch", UndoMode.Switch, snapshot("start", null, main), snapshot("topic", b, main));
+    const commit = journal.record("/r/.git", "/r/.git", "git.commit", UndoMode.Refs, snapshot("main", a, main), snapshot("main", b, { "refs/heads/main": b }));
+
+    assert.deepEqual(held, [a, a, null]);
+    assert.deepEqual([trimmed, removed, unborn, commit].map(t => journal.returnOf(t.id)), [null, null, null, null]);
+  });
+
   test("keeps as many writes as the setting asks, and 50 when it isn't a whole number from 1 to 500", () => {
     let limit: JsonValue = 10;
     const journal = new Journal(clock, () => limit);

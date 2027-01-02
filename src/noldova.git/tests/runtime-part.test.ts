@@ -442,10 +442,11 @@ describe("RuntimePart", () => {
 
   it("registers git.repositoryItems, which answers the repository's tags, stashes and submodules", async () => {
     await repository.runGitAsync(["tag", "v1"]);
+    const head = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
 
     const answer = await callAsync(GitNames.repositoryItemsMethod, { folder: repository.folder });
 
-    assert.deepEqual(answer, { tags: [{ name: "v1", id: (await repository.runGitAsync(["rev-parse", "HEAD"])).trim() }], stashes: [], submodules: [], truncated: false });
+    assert.deepEqual(answer, { tags: [{ name: "v1", id: head, object: head }], stashes: [], submodules: [], truncated: false });
   });
 
   it("registers git.commitDetail, which answers a commit's body and committer", async () => {
@@ -982,6 +983,27 @@ describe("RuntimePart", () => {
       const local = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
       await assert.rejects(writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected: local }), failure(DesktopCode.Conflict, FailureCode.Stale));
       assert.deepEqual((await repository.runGitAsync(["-C", remote, "rev-parse", "main", "other"])).trim().split("\n"), [expected, expected]);
+    });
+
+    it("force pushes only to the destination read before, and nothing anywhere once a push goes elsewhere", async () => {
+      const folder = repository.folder;
+      const remotes = ["remote.git", "other.git"].map(t => path.join(repository.root, t));
+      for (const remote of remotes)
+        await repository.runGitAsync(["clone", "--quiet", "--bare", folder, remote]);
+      await repository.runGitAsync(["remote", "add", "origin", String(remotes[0])]);
+      await repository.runGitAsync(["push", "--quiet", "-u", "origin", "main"]);
+      const expected = (await repository.runGitAsync(["rev-parse", "HEAD"])).trim();
+      await repository.runGitAsync(["commit", "--quiet", "--amend", "--allow-empty", "-m", "Local"]);
+      const { id: destination } = GitPushDestination.fromJson(await callAsync(GitNames.pushDestinationMethod, { folder, remote: "origin" }));
+      const headsAsync = (): Promise<readonly string[]> => Promise.all(remotes.map(async t => (await repository.runGitAsync(["-C", t, "rev-parse", "main"])).trim()));
+
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", String(remotes[1])]);
+      await assert.rejects(writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected, destination }), failure(DesktopCode.Conflict, FailureCode.Stale));
+      const refused = await headsAsync();
+      await repository.runGitAsync(["remote", "set-url", "--push", "origin", String(remotes[0])]);
+      await writeAsync(GitNames.forcePushMethod, { folder, basedOn: await basedOnAsync(), expected, destination });
+
+      assert.deepEqual([refused, await headsAsync()], [[expected, expected], [(await repository.runGitAsync(["rev-parse", "HEAD"])).trim(), expected]]);
     });
 
     const unauthorized = (error: unknown): boolean =>

@@ -10,7 +10,10 @@ import { Failure, FailureCode as DesktopCode } from "@noldova/desktop.protocol";
 import { type IPermissionRequest, MethodFailureException, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
+import { StoppedPartwayException } from "../exceptions/stopped-partway.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
@@ -20,20 +23,25 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { StatusPaths } from "../models/status-paths.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
+import { FilePresence } from "./file-presence.ts";
 import type { FilterOptionsReader } from "./filter-options.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
+import { IndexVersionsReader } from "./index-versions.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 import type { ShownFileCheck } from "./shown-file.check.ts";
+import { StatusMarks } from "./status-marks.ts";
+import { WriteGuard } from "./write-guard.ts";
 
 export class StageWriter implements IGitWrite {
   public readonly method: string = GitNames.stageMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   public hasWritten: boolean = false;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private static readonly PRESENT: GitArguments = new GitArguments(Resources.stageArguments);
-  private static readonly DELETED: GitArguments = new GitArguments(Resources.stageDeletedArguments);
+  private static readonly BEYOND_LINK: GitArguments = new GitArguments(Resources.stageBeyondLinkArguments);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
@@ -92,12 +100,16 @@ export class StageWriter implements IGitWrite {
       StageWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const paths = this.pathsOf(status);
     const deleted = StatusPaths.deletedIn(status);
-    // The deleted files go first, since a new one may take the place of a folder they were in.
+    const gone = paths.filter(t => deleted.has(t.raw));
+    const beyond = await StageWriter.beyondLinkAsync(folders.top, gone);
+    // The deleted files go first, since a new one may take the place of a folder they were in. Git takes each out only while it is gone, and stages one that is there again;
+    // one beyond a symbolic link, which git reads no file of, it takes out without a look.
     const batches = [
-      ...StageWriter.batchesOf(StageWriter.DELETED, paths.filter(t => deleted.has(t.raw))), ...StageWriter.batchesOf(StageWriter.PRESENT, paths.filter(t => !deleted.has(t.raw)))
+      ...StageWriter.batchesOf(StageWriter.BEYOND_LINK, beyond), ...StageWriter.batchesOf(StageWriter.PRESENT, gone.filter(t => !beyond.includes(t))),
+      ...StageWriter.batchesOf(StageWriter.PRESENT, paths.filter(t => !deleted.has(t.raw)))
     ];
     let done = 0;
     for (const [gitArguments, batch] of batches) {
@@ -108,14 +120,48 @@ export class StageWriter implements IGitWrite {
         throw new MethodFailureException(new Failure(DesktopCode.Cancelled, Resources.stageCancelled));
       if (signal?.aborted === true || this.isCancelled())
         return;
-      await this.stageAsync(folders, gitArguments, batch, done, paths.length, async () => {
-        await look();
-        await this.shown?.requireAsync(folders, status);
-      });
+      const before = done;
+      try {
+        await this.stageAsync(folders, gitArguments, batch, done, paths.length, async () => {
+          if (before > 0)
+            await this.requireStagedAsync(folders.top, batch, StatusMarks.of(status), signal);
+          if (gitArguments === StageWriter.BEYOND_LINK && (await StageWriter.beyondLinkAsync(folders.top, batch)).length < batch.length)
+            throw new StatusMovedException();
+          await this.shown?.requireAsync(folders, status);
+        });
+      } catch (error) {
+        throw before > 0 && error instanceof StatusMovedException ? new StoppedPartwayException(Resources.formatStagedSoFar(before, paths.length)) : error;
+      }
       this.hasWritten = true;
       done += batch.length;
       this.onProgress?.(done, paths.length);
     }
+  }
+
+  // The guard compares the branch, its commit, the operation in progress and the index before the first batch, which itself changes the index, so a later one compares
+  // what is staged for its own files. What a file holds may be newer than what was shown, as with `git add`: staging it loses nothing.
+  private async requireStagedAsync(top: string, batch: readonly GitPath[], marks: StatusMarks, signal?: AbortSignal): Promise<void> {
+    await WriteGuard.requireBaseAsync();
+    const versions = await new IndexVersionsReader(this.runner).readAsync(top, batch, signal);
+    if (batch.map(t => GitPath.keyOf(t.text, t.bytes)).some(t => marks.hasOtherVersion(t, versions.get(t))))
+      throw new StatusMovedException();
+  }
+
+  // The paths that lead through a symbolic link, as one that took the place of a folder git has files of.
+  private static async beyondLinkAsync(top: string, paths: readonly GitPath[]): Promise<readonly GitPath[]> {
+    const links = new Map<string, boolean>();
+    const beyond: GitPath[] = [];
+    for (const path of paths)
+      for (let end = path.raw.indexOf(Resources.posixSeparator); end >= 0; end = path.raw.indexOf(Resources.posixSeparator, end + 1)) {
+        const folder = path.raw.slice(0, end);
+        const isLink = links.get(folder) ?? (await FilePresence.entryAsync(GitPath.fromRaw(folder).fileIn(top)))?.isSymbolicLink() === true;
+        links.set(folder, isLink);
+        if (isLink) {
+          beyond.push(path);
+          break;
+        }
+      }
+    return beyond;
   }
 
   private static batchesOf(gitArguments: GitArguments, paths: readonly GitPath[]): readonly (readonly [GitArguments, readonly GitPath[]])[] {
@@ -125,7 +171,7 @@ export class StageWriter implements IGitWrite {
 
   // Stages one batch; git's --verbose writes a line for each path it stages, which counts the batch's progress as git goes.
   private async stageAsync(folders: RepositoryFolders, gitArguments: GitArguments, batch: readonly GitPath[], done: number, total: number,
-    look: () => Promise<void>): Promise<void> {
+    compare: () => Promise<void>): Promise<void> {
     let lines = 0;
     const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, StageWriter.LIMITS.forPaths(batch.length))
       .withInput(GitPath.toInput(batch))
@@ -133,7 +179,7 @@ export class StageWriter implements IGitWrite {
         lines += StageWriter.linesIn(chunk);
         this.onProgress?.(done + Math.min(lines, batch.length), total);
       })
-      .after(look);
+      .comparing(compare);
     const result = await this.runner.runAsync(run);
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.updateIndexCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });

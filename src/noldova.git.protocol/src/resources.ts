@@ -191,6 +191,10 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly basedOnField: string = "basedOn";
   public static readonly destinationField: string = "destination";
+  public static readonly seenField: string = "seen";
+  public static readonly upstreamIdField: string = "upstreamId";
+  public static readonly placesField: string = "places";
+  public static readonly locationField: string = "location";
   public static readonly allField: string = "all";
   public static readonly limitField: string = "limit";
   public static readonly commitsField: string = "commits";
@@ -283,6 +287,11 @@ export class Resources {
   public static readonly pushedField: string = "pushed";
   public static readonly updateRefsField: string = "updateRefs";
   public static readonly allRemotesField: string = "allRemotes";
+  public static readonly remoteBranchField: string = "remoteBranch";
+  public static readonly remoteTipsField: string = "remoteTips";
+  public static readonly objectField: string = "object";
+  public static readonly tippedRemoteBranchExpected: string = "one of the remotes' branches, each once";
+  public static readonly remoteBranchExpected: string = "a remote's branch of the name";
   public static readonly includeUntrackedField: string = "includeUntracked";
   public static readonly urlField: string = "url";
   public static readonly progressField: string = "progress";

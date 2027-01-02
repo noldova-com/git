@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { ConflictKind, FailureCode, FileState, GitBranchTrack, GitCode, GitRemote, GitRepositoryItems, GitStash, GitSubmodule, GitTag, GitWorktrees, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, GitBranches, GitBranchTip, GitBranchTrack, GitCode, GitRemote, GitRepositoryItems, GitStash, GitSubmodule, GitTag, GitWorktrees, RemoteTransport, StatusUpstream } from "@noldova/git.protocol";
 import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -378,7 +378,7 @@ describe("GitRepositoryComponent", () => {
     await requests.answerAsync("git.createBranch", null);
 
     expect([newBranch.disabled, cancelled]).toEqual([false, []]);
-    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1" }]);
+    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1", seen: GitFixtures.seen() }]);
   });
 
   it("fetches every remote from Fetch all on the status it read, holding the button while the fetch runs", async () => {
@@ -460,6 +460,7 @@ describe("GitRepositoryComponent", () => {
 
   describe("its branch and tag menus", () => {
     const id: string = "0123456789abcdef0123456789abcdef01234567";
+    const listed: JsonValue = new GitBranches("main", ["feature", "main"], [], [], [], [new GitBranchTip("feature", id, "2027-01-01T10:00:00+01:00")]).toJson();
 
     const renderWithAsync = async (extra: Readonly<Record<string, JsonValue | Error | (() => JsonValue | Error)>>): Promise<RenderedPanel> => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
@@ -492,7 +493,7 @@ describe("GitRepositoryComponent", () => {
     };
 
     it("offers switching, renaming and deleting a branch, but neither switching to nor deleting the current one, and deletes another", async () => {
-      const { element, context } = await renderWithAsync({ "git.deleteBranch": null });
+      const { element, context } = await renderWithAsync({ "git.deleteBranch": null, "git.branches": listed });
       const forMain: readonly boolean[] = (await menuOf(element.querySelector<HTMLElement>("button[title=main]") ?? element)).map(isOff);
       document.querySelector("[nol-menu-item]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
       await domAsync(() => Object.isNull(document.querySelector("[nol-menu-item]")));
@@ -501,7 +502,7 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => requested(context, "git.deleteBranch").length === 1);
 
       expect(forMain).toEqual([true, false, true]);
-      expect(requested(context, "git.deleteBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", basedOn: GitFixtures.status().fingerprint }]);
+      expect(requested(context, "git.deleteBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", basedOn: GitFixtures.status().fingerprint, commit: id }]);
     });
 
     it("renames a branch in a field in its row, as wide as the row, and keeps the field, posting Git's refusal as an error notification, when the name is taken", async () => {
@@ -601,7 +602,7 @@ describe("GitRepositoryComponent", () => {
     });
 
     it("renames a branch by its trimmed new name, closing the field, closes it without a request on Escape or an unchanged name, and keeps it for a blank one", async () => {
-      const { element, context } = await renderWithAsync({ "git.renameBranch": null });
+      const { element, context } = await renderWithAsync({ "git.renameBranch": null, "git.branches": listed });
       const field = (): HTMLInputElement | null => element.querySelector<HTMLInputElement>(".rename input");
       const row = (): HTMLElement => element.querySelector<HTMLElement>("button[title=feature]") ?? element;
       const submit = (): void => element.querySelector<HTMLFormElement>(".rename")?.requestSubmit();
@@ -624,7 +625,7 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => Object.isNull(field()) && requested(context, "git.renameBranch").length === 1);
 
       expect(stayed).toBe(true);
-      expect(requested(context, "git.renameBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", newName: "topic", basedOn: GitFixtures.status().fingerprint }]);
+      expect(requested(context, "git.renameBranch")).toEqual([{ folder: GitFixtures.folder, name: "feature", newName: "topic", basedOn: GitFixtures.status().fingerprint, commit: id }]);
     });
 
     it("deletes a tag from its row's menu", async () => {
@@ -635,7 +636,7 @@ describe("GitRepositoryComponent", () => {
       await choose(element.querySelector<HTMLElement>(".row.nested[title=v1]") ?? element, "Delete");
       await domAsync(() => requested(context, "git.deleteTag").length === 1);
 
-      expect(requested(context, "git.deleteTag")).toEqual([{ folder: GitFixtures.folder, name: "v1", basedOn: GitFixtures.status().fingerprint }]);
+      expect(requested(context, "git.deleteTag")).toEqual([{ folder: GitFixtures.folder, name: "v1", basedOn: GitFixtures.status().fingerprint, commit: id }]);
     });
 
     it("applies, pops and drops a stash from its row's menu by its commit, and opens Conflicts only when an apply leaves files in conflict", async () => {
@@ -671,10 +672,13 @@ describe("GitRepositoryComponent", () => {
       expect(context.callsOf("openDocument")).toEqual([["git.conflicts", GitFixtures.folder, "Conflicts: project"]]);
     });
 
-    it("switches to a pull request's source branch from its menu, on the status the panel read, and offers no switch to the current branch's own", async () => {
+    it.each(["origin", "second"])("switches to a pull request's source branch from its menu, on the status the panel read, and never to another remote's, with %s's branch listed, and offers no switch to the current branch's own", async listed => {
       const context: FakeWindowPartContext = new FakeWindowPartContext();
       const remote: GitRemote = new GitRemote("origin", "github.com", "example-owner/example-repository", RemoteTransport.Https);
-      new GitHeldRequests(context, [], { ...answers, "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.switchBranch": null });
+      new GitHeldRequests(context, [], {
+        ...answers, "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.switchBranch": null,
+        "git.branches": GitFixtures.branches("main", ["main"], ["origin/main", `${listed}/feature/graph`]).toJson()
+      });
       onTestFinished(GitPullRequests.provide(context, {
         claims: t => t.host === "github.com", hostName: "GitHub", signInPage: "git-github.account",
         listFor: () => signal(GitPullRequestList.ready([
@@ -696,7 +700,8 @@ describe("GitRepositoryComponent", () => {
       await choose(rows[0] ?? element, "Switch to branch");
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
-      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint }]]);
+      expect([forCurrent, requested(context, "git.switchBranch")]).toEqual([true, [{ folder: GitFixtures.folder, name: "feature/graph", basedOn: GitFixtures.status().fingerprint,
+        ...listed === "origin" ? { commit: GitFixtures.remoteIdOf(1) } : {}, remoteBranch: "origin/feature/graph" }]]);
     });
 
     it.each([[true, "action"], [false, "action"], [true, "double-click"], [false, "double-click"]])(
@@ -719,7 +724,7 @@ describe("GitRepositoryComponent", () => {
         await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
         expect([named, requested(context, "git.switchBranch")])
-          .toEqual([["Switch to branch team/colleague", false], [{ folder: GitFixtures.folder, name: "team/colleague", basedOn: GitFixtures.status().fingerprint }]]);
+          .toEqual([["Switch to branch team/colleague", false], [{ folder: GitFixtures.folder, name: "team/colleague", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/team/colleague" }]]);
       });
 
     it("offers Switch to branch in a remote branch's menu, and neither in the menu nor at the row's end for the current branch's own", async () => {
@@ -735,7 +740,7 @@ describe("GitRepositoryComponent", () => {
       await domAsync(() => requested(context, "git.switchBranch").length === 1);
 
       expect([forCurrent, actionForCurrent, requested(context, "git.switchBranch")])
-        .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint }]]);
+        .toEqual([[true], true, [{ folder: GitFixtures.folder, name: "next", basedOn: GitFixtures.status().fingerprint, commit: GitFixtures.remoteIdOf(1), remoteBranch: "origin/next" }]]);
     });
 
     it("keeps the current branch and posts why as an error notification when Git refuses a remote branch's switch", async () => {

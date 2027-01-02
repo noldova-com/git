@@ -15,7 +15,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, onTestFinished, test, vi } from "vitest";
 
-import { ConflictKind, FailureCode, FileState, type GitStatus, OperationKind, RemoteTransport, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
+import { ConflictKind, FailureCode, FileState, type GitRemote, type GitStatus, OperationKind, RemoteTransport, type StatusEntry, UntrustedSource } from "@noldova/git.protocol";
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import { ProgramTimedOutException } from "../../src/exceptions/program-timed-out.exception.ts";
@@ -26,6 +26,7 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { KeyQueue } from "../../src/services/key-queue.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
+import { RepositoryIdentity } from "../../src/services/repository-identity.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
@@ -37,6 +38,18 @@ import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 vi.mock(import("node:fs/promises"), { spy: true });
 
 describe("StatusReader", () => {
+  test("passes on a git status that runs out of time, and reads it no second time", async () => {
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    const late = new ProgramTimedOutException("git", 30_000);
+    const asked: string[] = [];
+    scripted.throwing = ["--porcelain=v2", late];
+    scripted.starting = command => asked.push(command);
+
+    await assert.rejects(new StatusReader(scripted, AppDatabases.none).readAsync(await repositories.readAsync(repository.folder)), (error: unknown) => error === late);
+
+    assert.equal(asked.filter(t => t.includes("--porcelain=v2")).length, 1);
+  });
+
   test("gives way with a check of a worktree to a read of it, which runs alone", async () => {
     const runner = new ProgramRunner(supervisor.context);
     const own = new StatusReader(runner, AppDatabases.none);
@@ -141,6 +154,9 @@ describe("StatusReader", () => {
 
   const headAsync = async (folder: string = repository.folder): Promise<string> => (await repository.runGitAsync(["-C", folder, "rev-parse", "HEAD"])).trim();
   const readAsync = async (folder: string = repository.folder): Promise<GitStatus> => await reader.readAsync(await repositories.readAsync(folder));
+  const identityAsync = async (folder: string = repository.folder): Promise<string> => await RepositoryIdentity.ofAsync(await repositories.readAsync(folder));
+  // What a person is shown of a remote; its mark of the addresses has its own test.
+  const partsOf = (remote: GitRemote | null): unknown => Object.isNull(remote) ? null : [remote.name, remote.host, remote.path, remote.transport];
   const states = (entries: readonly StatusEntry[]): string[][] => entries.map(t => [t.path, t.index, t.worktree]);
 
   test("reads a clean worktree on its branch", async () => {
@@ -148,8 +164,7 @@ describe("StatusReader", () => {
 
     assert.deepEqual(status.toJson(), {
       branch: "main", head: await headAsync(), upstream: null, entries: [], truncated: false, fingerprint: status.fingerprint, operation: null, remote: null,
-      uncheckedLfsFiles: 0,
-      fetchedAt: null
+      uncheckedLfsFiles: 0, fetchedAt: null, repository: await identityAsync()
     });
     assert.match(status.fingerprint, /^[0-9a-f]{64}$/v);
   });
@@ -190,7 +205,7 @@ describe("StatusReader", () => {
     const status = await readAsync(empty);
 
     assert.deepEqual(status.toJson(), { branch: "main", head: null, upstream: null, entries: [], truncated: false, fingerprint: status.fingerprint, operation: null, remote: null,
-      uncheckedLfsFiles: 0, fetchedAt: null });
+      uncheckedLfsFiles: 0, fetchedAt: null, repository: await identityAsync(empty) });
     assert.equal((await readAsync()).branch, null);
   });
 
@@ -204,7 +219,7 @@ describe("StatusReader", () => {
     const status = await readAsync(clone);
 
     assert.deepEqual(status.upstream?.toJson(), { name: "origin/main", ahead: 1, behind: 0, gone: false, id: (await repository.runGitAsync(["-C", remote, "rev-parse", "main"])).trim() });
-    assert.deepEqual(status.remote?.toJson(), { name: "origin", host: null, path: null, transport: RemoteTransport.File });
+    assert.deepEqual(partsOf(status.remote), ["origin", null, null, RemoteTransport.File]);
 
     await repository.runGitAsync(["-C", remote, "branch", "-m", "main", "renamed"]);
     await repository.runGitAsync(["-C", clone, "fetch", "--quiet", "--prune"]);
@@ -357,13 +372,13 @@ describe("StatusReader", () => {
 
   test("names the remote the branch works with, else the only remote, and none when it can't tell", async () => {
     await repository.runGitAsync(["remote", "add", "origin", "https://person:token-value@host.example/team/repo.git"]);
-    assert.deepEqual((await readAsync()).remote?.toJson(), { name: "origin", host: "host.example", path: "team/repo", transport: RemoteTransport.Https });
+    assert.deepEqual(partsOf((await readAsync()).remote), ["origin", "host.example", "team/repo", RemoteTransport.Https]);
 
     await repository.runGitAsync(["remote", "add", "fork", "git@example.com:person/git.git"]);
     assert.equal((await readAsync()).remote, null);
 
     await repository.runGitAsync(["config", "branch.main.remote", "fork"]);
-    assert.deepEqual((await readAsync()).remote?.toJson(), { name: "fork", host: "example.com", path: "person/git", transport: RemoteTransport.Ssh });
+    assert.deepEqual(partsOf((await readAsync()).remote), ["fork", "example.com", "person/git", RemoteTransport.Ssh]);
 
     await repository.runGitAsync(["config", "branch.main.remote", "gone"]);
     assert.equal((await readAsync()).remote, null);

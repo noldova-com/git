@@ -57,7 +57,7 @@ export class IndexRefresher {
   public async refreshAsync(folders: RepositoryFolders, signal: AbortSignal): Promise<boolean> {
     const mark = await IndexCopies.markAsync(folders.gitFolder);
     const [filters, off] = await Promise.all([this.filters.readAsync(folders.top, signal), this.hooks.readAsync(folders.top, signal)]);
-    if (Object.isNull(mark) || Object.isNull(off))
+    if (Object.isNull(mark) || mark === Resources.missingFingerprint || Object.isNull(off))
       return false;
     const folder = await this.folderAsync();
     await mkdir(folder, { recursive: true, mode: Resources.privateFolderMode });

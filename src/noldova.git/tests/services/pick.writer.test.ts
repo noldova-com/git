@@ -17,6 +17,7 @@ import { FailureCode, GitCode, GitNames, UntrustedSource } from "@noldova/git.pr
 
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
+import { OperationLeftException } from "../../src/exceptions/operation-left.exception.ts";
 import { PickDuringOperationException } from "../../src/exceptions/pick-during-operation.exception.ts";
 import { PickEmptyException } from "../../src/exceptions/pick-empty.exception.ts";
 import { PickStoppedException } from "../../src/exceptions/pick-stopped.exception.ts";
@@ -124,12 +125,22 @@ describe("PickWriter", () => {
     assert.throws(() => write.refuse(status), failsWith(PickDuringOperationException, GitCode.Conflict));
   });
 
-  test("aborts a pick that would change nothing and says so, leaving nothing in progress", async () => {
-    await assert.rejects((await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("HEAD"))),
-      failsWith(PickEmptyException, null));
+  test("leaves a cherry-pick that would change nothing in progress and names it", async () => {
+    await assert.rejects((await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.cherryPickMethod, await idOf("HEAD"))), (error: unknown) =>
+      error instanceof OperationLeftException && error.message === "That commit's change is already here, so there was nothing to apply. A cherry-pick is in progress. Skip or abort it.");
 
     assert.deepEqual([await existsAsync("CHERRY_PICK_HEAD"), await repository.runGitAsync(["status", "--porcelain=v1"]), await subjectsAsync(1)],
-      [false, "", ["Change a on main"]]);
+      [true, "", ["Change a on main"]]);
+  });
+
+  test("says that there is nothing to apply when a revert, which git leaves nothing of, would change nothing", async () => {
+    const reverted = await idOf("HEAD");
+    await (await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.revertMethod, reverted));
+    const head = await idOf("HEAD");
+
+    await assert.rejects((await readAsync()).runAsync(new PickWriter(runner, hooks, GitNames.revertMethod, reverted)), failsWith(PickEmptyException, null));
+
+    assert.deepEqual([await existsAsync("REVERT_HEAD"), await repository.runGitAsync(["status", "--porcelain=v1"]), await idOf("HEAD")], [false, "", head]);
   });
 
   test("fails with git's errors when local changes are in the way or the commit is unknown, and changes nothing", async () => {

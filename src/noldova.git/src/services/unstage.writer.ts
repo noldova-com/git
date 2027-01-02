@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { UnreadableOutputException } from "../exceptions/unreadable-output.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
@@ -28,6 +29,7 @@ import type { ShownFileCheck } from "./shown-file.check.ts";
 
 export class UnstageWriter implements IGitWrite {
   public readonly method: string = GitNames.unstageMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   public readonly isVouchable: boolean = true;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
@@ -84,7 +86,7 @@ export class UnstageWriter implements IGitWrite {
     this.input = await this.inputAsync(folders, status, signal);
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const input = this.input ?? await this.inputAsync(folders, status, signal);
     // With nothing left to write the file may still be another one than its diff showed, which the person is told.
     if (input.length === 0) {
@@ -92,10 +94,7 @@ export class UnstageWriter implements IGitWrite {
       return;
     }
     const run = ProgramRun.writeGit(Object.isNull(status.head) ? UnstageWriter.FIRST : UnstageWriter.ENTRIES, folders.top, folders.gitFolder, folders.commonGitFolder,
-      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).after(async () => {
-      await look();
-      await this.shown?.requireAsync(folders, status);
-    });
+      UnstageWriter.LIMITS.forPaths(this.pathsOf(status).length), signal).withInput(input).comparing(async () => await this.shown?.requireAsync(folders, status));
     UnstageWriter.requireDone(await this.runner.runAsync(run), Resources.updateIndexCommand);
   }
 

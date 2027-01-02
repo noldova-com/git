@@ -48,7 +48,7 @@ export class StatusPages {
     this.schedule();
 
     return new GitStatus(status.branch, status.head, status.upstream, page.entries, status.truncated, status.fingerprint, status.operation, status.remote,
-      status.uncheckedLfsFiles, status.fetchedAt, true);
+      status.uncheckedLfsFiles, status.fetchedAt, true, undefined, status.repository);
   }
 
   // A counted status of the fingerprint answers before an uncounted one: its pages serve a reader of either.

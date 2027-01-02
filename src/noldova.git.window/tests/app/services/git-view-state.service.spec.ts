@@ -16,7 +16,7 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   type DiffHunk,
   ConflictKind, ConflictResolution, DiffScope, DiffScopeKind, FailureCode, FileState, GitCode, GitCommitMessage, GitCommitSigning, GitConflict, type GitDiff, GitHooks, GitJournal, GitJournalEntry, GitMarkerCheck, GitOperation,
-  GitRemote, GitRepositoryScan, GitShownFile, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
+  GitPushDestination, GitRemote, GitRepositoryScan, GitShownFile, GitStatus, LineKind, OperationKind, RemoteTransport, ScanEnd, SigningFormat, StatusEntry, StatusUpstream, UndoMode
 } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -679,8 +679,13 @@ describe("GitViewStateService", () => {
       () => GitFixtures.status([], isAhead, { head: made, fingerprint: "after", remote }).toJson(), [GitFixtures.failedNotice("Push: project", "The repository changed.")], true],
     ["offers the force push for that repository", behind, () => GitFixtures.status([], isBehind, { head: made, fingerprint: "after", remote }).toJson(),
       [GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.", [new NotificationAction("Force push\u2026",
-        new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", "0".repeat(40), made, "after").toJson()))])], true],
+        new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", "0".repeat(40), made, "after", "to").toJson()))])], true],
     ["pushes nothing once its branch changed", null, () => GitFixtures.status([], isAhead, { head: made, branch: "other", remote }).toJson(),
+      [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
+    ["pushes nothing once another repository came in its place", null, () => GitFixtures.status([], isAhead, { head: made, remote, repository: "r2" }).toJson(),
+      [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
+    ["pushes nothing once its remote's address changed", null,
+      () => GitFixtures.status([], isAhead, { head: made, remote: new GitRemote("origin", "example.com", "team/project", RemoteTransport.Https, undefined, "other") }).toJson(),
       [GitFixtures.warnedNotice("Push: project", "The branch, upstream or changes moved. Nothing was pushed. Check the Git view before pushing again.")], false],
     ["says that the commit isn't pushed when its status can't be read", null, () => GitFixtures.failure(FailureCode.TimedOut),
       [GitFixtures.warnedNotice("Push: project", "The commit is made, but not pushed yet. Show project in the Git view to push it.")], false]
@@ -847,7 +852,7 @@ describe("GitViewStateService", () => {
     await creating;
 
     expect(asked).toEqual(["project", "project"]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")).toEqual([["git.createBranch", expect.objectContaining({ folder, name: "topic", basedOn: "f1" })]]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.createBranch")).toEqual([["git.createBranch", { folder, name: "topic", basedOn: "f1", seen: GitFixtures.seen() }]]);
   });
 
   it.each([["in the history's repository", "/work/parent/child"], ["around it", "/work"], ["that is that repository itself", "/work/parent"]])(
@@ -1629,8 +1634,8 @@ describe("GitViewStateService", () => {
     const context = new FakeWindowPartContext();
     const id = "89abcdef0123456789abcdef0123456789abcdef";
     const upstream = new StatusUpstream("origin/main", 1, 0, false, id);
-    const remote = new GitRemote("origin", "github.com", "example-owner/site", RemoteTransport.Https);
-    const other = new GitRemote("origin", "github.com", "example-owner/other", RemoteTransport.Https);
+    const remote = new GitRemote("origin", "github.com", "example-owner/site", RemoteTransport.Https, undefined, "l1");
+    const other = new GitRemote("origin", "github.com", "example-owner/other", RemoteTransport.Https, undefined, "l2");
     const initial = GitFixtures.status([], upstream, { remote });
     let status = initial;
     let committed: string | null = id;
@@ -1663,7 +1668,7 @@ describe("GitViewStateService", () => {
     let push: JsonValue | Error = behind;
     GitFixtures.answerWith(context, {
       ...GitFixtures.watching, "git.push": () => push, "git.forcePush": null,
-      "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id), { fingerprint: "f9" }).toJson()
+      "git.status": GitFixtures.status([], new StatusUpstream("origin/main", 1, 2, false, id), { fingerprint: "f9", remote }).toJson()
     });
     const { state } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
@@ -1673,14 +1678,14 @@ describe("GitViewStateService", () => {
     pushed.push(await state.pushAsync());
     push = GitFixtures.lost("The runtime stopped.");
     pushed.push(await state.pushAsync());
-    const isForced: boolean = await state.forcePushAsync(new GitForcePushOffer(folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f9"));
+    const isForced: boolean = await state.forcePushAsync(new GitForcePushOffer(folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f9", "to"));
     const forcePush: NotificationAction = new NotificationAction("Force push\u2026",
-      new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f9").toJson()));
+      new CommandRun(QualifiedName.parse("git.forcePushChanges"), new GitForcePushOffer(folder, "main", "origin/main", id, "0123456789abcdef0123456789abcdef01234567", "f9", "to").toJson()));
 
     expect([pushed, isForced, state.failure()]).toEqual([[false, false, false], true, null]);
     expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.", [forcePush])],
       [GitFixtures.failedNotice("Push: project", "The remote refused the push.")], [GitFixtures.failedNotice("Push: project", "The runtime stopped.")]]);
-    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.forcePush")).toEqual([["git.forcePush", { folder, expected: id, basedOn: "f9" }]]);
+    expect(context.callsOf("requestAsync").filter(t => t[0] === "git.forcePush")).toEqual([["git.forcePush", { folder, expected: id, basedOn: "f9", destination: "to" }]]);
   });
 
   it("posts a Fetch action, never a Force push, when the remote refused a push for commits the last fetch hadn't seen", async () => {
@@ -1701,10 +1706,48 @@ describe("GitViewStateService", () => {
     expect(context.callsOf("requestAsync").filter(t => t[0] === "git.fetch")).toEqual([["git.fetch", { folder, basedOn: "f9" }]]);
   });
 
+  it("offers a Fetch, not a Force push, when where the refused push would have gone can't be read", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.push": behind, "git.pushDestination": GitFixtures.failure(FailureCode.TimedOut),
+      "git.status": GitFixtures.status([], isBehind, { remote }).toJson()
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    await state.pushAsync();
+
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.",
+      [new NotificationAction("Fetch", new CommandRun(QualifiedName.parse("git.fetchChanges"), { folder }))])]]);
+  });
+
+  it("carries where the refused push would have gone into the force push, and says so when the runtime refuses it since that changed meanwhile", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let destination: string = "first";
+    GitFixtures.answerWith(context, {
+      ...GitFixtures.watching, "git.push": behind, "git.pushDestination": () => new GitPushDestination(destination).toJson(),
+      "git.forcePush": GitFixtures.failure(FailureCode.Stale, null, "The address this repository pushes to changed."),
+      "git.status": GitFixtures.status([], isBehind, { remote }).toJson()
+    });
+    const { state } = start(context);
+    await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
+
+    await state.pushAsync();
+    destination = "second";
+    const offer: GitForcePushOffer = new GitForcePushOffer(folder, "main", "origin/main", "0".repeat(40), "0123456789abcdef0123456789abcdef01234567", "f1", "first");
+    const isForced: boolean = await state.forcePushAsync(offer);
+
+    expect([isForced, context.callsOf("requestAsync").filter(t => t[0] === "git.forcePush").map(t => t[1])])
+      .toEqual([false, [{ folder, expected: "0".repeat(40), basedOn: "f1", destination: "first" }]]);
+    expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Push: project", "The branch is behind its upstream.",
+      [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"), offer.toJson()))])],
+    [GitFixtures.failedNotice("Force push", "The address this repository pushes to changed.")]]);
+  });
+
   it("leases the force push for the folder the push ran in, also when its refusal arrives after the view left that folder", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     const upstream: StatusUpstream = new StatusUpstream("origin/main", 1, 2, false, "89abcdef0123456789abcdef0123456789abcdef");
-    const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], { ...GitFixtures.watching, "git.status": GitFixtures.status([], upstream).toJson() });
+    const held: GitHeldRequests = new GitHeldRequests(context, ["git.push"], { ...GitFixtures.watching, "git.status": GitFixtures.status([], upstream, { remote }).toJson() });
     const behind: Error = GitFixtures.failure(FailureCode.Git, GitCode.PushBehind, "The branch is behind its upstream.");
     const { state, chosen } = start(context);
     await GitFixtures.untilAsync(() => state.phase() === GitViewPhase.Ready);
@@ -1720,7 +1763,7 @@ describe("GitViewStateService", () => {
     await push;
     const noticeOf = (title: string, ranIn: string): unknown => GitFixtures.failedNotice(title, "The branch is behind its upstream.",
       [new NotificationAction("Force push\u2026", new CommandRun(QualifiedName.parse("git.forcePushChanges"),
-        new GitForcePushOffer(ranIn, "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef01234567", "f1").toJson()))]);
+        new GitForcePushOffer(ranIn, "main", "origin/main", "89abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef01234567", "f1", "to").toJson()))]);
 
     expect(context.callsOf("postNotificationAsync")).toEqual([[noticeOf("Push: project", folder)], [noticeOf("Push: other", "/work/other")]]);
   });

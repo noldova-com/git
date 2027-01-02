@@ -5,19 +5,20 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { isDeepStrictEqual } from "node:util";
+
 import "@noldova/context.core";
 import { type IPermissionDetail, type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
-import { GitNames, type GitRemote, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
+import { FailureCode, GitNames, type GitRemote, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
 import { CredentialsNeededException } from "../exceptions/credentials-needed.exception.ts";
 import { ForcePushNoUpstreamException } from "../exceptions/force-push-no-upstream.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
-import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
+import { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { HostKeyUnknownException } from "../exceptions/host-key-unknown.exception.ts";
 import { KeyRefusedException } from "../exceptions/key-refused.exception.ts";
 import { NothingToPushException } from "../exceptions/nothing-to-push.exception.ts";
 import { PushBehindException } from "../exceptions/push-behind.exception.ts";
-import { PushDestinationMovedException } from "../exceptions/push-destination-moved.exception.ts";
 import { PushDetachedException } from "../exceptions/push-detached.exception.ts";
 import { PushNoRemoteException } from "../exceptions/push-no-remote.exception.ts";
 import { PushRemoteAheadException } from "../exceptions/push-remote-ahead.exception.ts";
@@ -37,11 +38,13 @@ import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Required } from "../models/required.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
+import { BranchSettingsReader } from "./branch-settings.reader.ts";
 import type { HooksReader } from "./hooks.reader.ts";
 import { LogReader } from "./log.reader.ts";
 import { MethodFailures } from "./method-failures.ts";
 import type { ProgramRunner } from "./program-runner.ts";
-import { PushDestinationReader } from "./push-destination.reader.ts";
+import { RefIdReader } from "./ref-id.reader.ts";
+import { RemoteBinding } from "./remote-binding.ts";
 import type { SessionBranches } from "./session-branches.ts";
 
 export class PushWriter implements IGitWrite {
@@ -53,6 +56,8 @@ export class PushWriter implements IGitWrite {
   private readonly runner: ProgramRunner;
   private readonly hooks: HooksReader;
   private readonly branches: SessionBranches;
+  private readonly refs: RefIdReader;
+  private readonly settings: BranchSettingsReader;
   private readonly expected: string | null;
   private readonly destination: string | null;
 
@@ -60,6 +65,8 @@ export class PushWriter implements IGitWrite {
     this.runner = runner;
     this.hooks = hooks;
     this.branches = branches;
+    this.refs = new RefIdReader(runner);
+    this.settings = new BranchSettingsReader(runner);
     this.expected = expected;
     this.destination = destination;
   }
@@ -123,16 +130,18 @@ export class PushWriter implements IGitWrite {
     const { branch, head, remote } = PushWriter.targetOf(status);
     const lease = Object.isNull(this.expected) ? [] : [Resources.formatLeaseOption(branch, this.expected)];
     const gitArguments = new GitArguments([...Resources.pushOptions, ...lease, Resources.endOfArguments, remote.name, Resources.formatRefspec(head, branch)]);
-    // Read last, since the status's fingerprint doesn't hold the addresses a push goes to.
-    if (!Object.isNull(this.destination) && (await new PushDestinationReader(this.runner).readAsync(folders.top, remote.name, signal)).id !== this.destination)
-      throw new PushDestinationMovedException();
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal));
+    const settings = Object.isNull(status.upstream) ? await this.settings.readAsync(folders.top, branch, signal) : [];
+    const bound = await new RemoteBinding(this.runner).pushAsync(folders.top, remote, this.destination, signal);
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.LIMITS, signal)
+      .withVariables(bound));
     if (result.exit.code !== 0)
       throw PushWriter.failureOf(result);
     if (!Object.isNull(status.upstream))
       return;
-    await this.configureAsync(folders, Resources.formatBranchRemoteKey(branch), remote.name, signal);
-    await this.configureAsync(folders, Resources.formatBranchMergeKey(branch), Resources.formatBranchRef(branch), signal);
+    const key = Resources.formatBranchRemoteKey(branch);
+    await this.configureAsync(folders, branch, settings, key, remote.name, signal);
+    const named = [...settings.filter(t => !t.startsWith(`${key}${Resources.lineEnd}`)), `${key}${Resources.lineEnd}${remote.name}`];
+    await this.configureAsync(folders, branch, named, Resources.formatBranchMergeKey(branch), Resources.formatBranchRef(branch), signal);
   }
 
   private static targetOf(status: GitStatus): PushTarget {
@@ -151,9 +160,18 @@ export class PushWriter implements IGitWrite {
     return new PushTarget(branch, head, remote, tracked, Object.isNull(tracked) ? Resources.formatNotOnRemote(remote.name) : [Resources.formatExcludedRemoteRef(tracked.name)]);
   }
 
-  private async configureAsync(folders: RepositoryFolders, key: string, value: string, signal?: AbortSignal): Promise<void> {
+  // The branch may be gone or have an upstream by the time the push is through, so its settings have to be the ones from before it.
+  private async configureAsync(folders: RepositoryFolders, branch: string, settings: readonly string[], key: string, value: string, signal?: AbortSignal): Promise<void> {
+    const requireSettingsAsync = async (): Promise<void> => {
+      const [target, now] = await Promise.all([this.refs.readAsync(folders.top, Resources.formatBranchRef(branch), signal), this.settings.readAsync(folders.top, branch, signal)]);
+      if (Object.isNull(target) || !isDeepStrictEqual(now.toSorted(), settings.toSorted()))
+        throw new StatusMovedException();
+    };
     const gitArguments = new GitArguments([...Resources.setConfigArguments, key, value]);
-    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal));
+    const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, PushWriter.READ_LIMITS, signal)
+      .comparing(requireSettingsAsync)).catch((error: unknown) => {
+        throw error instanceof GitFailureException && error.code !== FailureCode.TimedOut ? new UpstreamNotSetException({ text: error.message, source: UntrustedSource.Repository }) : error;
+      });
     if (result.exit.code !== 0)
       throw new UpstreamNotSetException(PushWriter.untrusted(result.errors));
   }

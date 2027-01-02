@@ -402,11 +402,11 @@ describe("GitWorkspaceComponent", () => {
     const reads: number = screen.folders("git.status").length;
 
     screen.click(".pull-chosen");
-    await screen.untilAsync(() => screen.has(".result") && screen.folders("git.status").length >= reads + 4);
+    await screen.untilAsync(() => screen.has(".result") && screen.folders("git.status").length >= reads + 2);
 
     expect([hidden, alone, labels]).toEqual([false, [["arrow_downward Pull 0", "call_split New branch in 1"], "true"], ["arrow_downward Pull 2", "call_split New branch in 4"]]);
     expect([screen.folders("git.pull"), [...screen.folders("git.status").slice(reads)].sort(), screen.texts(".result p")])
-      .toEqual([["/work/a", "/work/c"], ["/work/a", "/work/a", "/work/c", "/work/c"], ["Pulled a and c."]]);
+      .toEqual([["/work/a", "/work/c"], ["/work/a", "/work/c"], ["Pulled a and c."]]);
   });
 
   it("asks for a branch name Git takes before creating it in every chosen repository, skipping one that has it, and says how each ended", async () => {
@@ -1124,12 +1124,12 @@ describe("GitWorkspaceComponent", () => {
     screen.click(".across .conflicted button");
     const before: number = screen.folders("git.status").length;
     screen.click(".across .behind button");
-    await screen.untilAsync(() => screen.has(".across .result") && screen.folders("git.status").length >= before + 2);
+    await screen.untilAsync(() => screen.has(".across .result") && screen.folders("git.status").length > before);
 
     expect(runs).toEqual(["smart_toy a · Blame gutter own worktree"]);
     expect([...new Set(reported.map(t => t instanceof Error ? t.message : ""))]).toEqual(["The agents module failed."]);
     expect(screen.context.callsOf("openDocument").at(-1)).toEqual(["git.history", "/work/b", "Git: b", { imageGlyph: "account_tree" }]);
-    expect([screen.folders("git.pull"), screen.folders("git.status").slice(before), screen.texts(".across .result")]).toEqual([["/work/a"], ["/work/a", "/work/a"], ["Pulled a."]]);
+    expect([screen.folders("git.pull"), screen.folders("git.status").slice(before), screen.texts(".across .result")]).toEqual([["/work/a"], ["/work/a"], ["Pulled a."]]);
   });
 
   it("shows a branch's pull request stacked on another open one in its host's list, and the stack under Needs you", async () => {

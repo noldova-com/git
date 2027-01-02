@@ -32,7 +32,7 @@ export class GitStatusMoves {
     }
 
     return new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote,
-      status.uncheckedLfsFiles, status.fetchedAt);
+      status.uncheckedLfsFiles, status.fetchedAt, false, undefined, status.repository);
   }
 
   // Tells apart files whose paths read the same because they aren't UTF-8.

@@ -93,39 +93,11 @@ describe("GitWorkspaceOverview", () => {
     expect(runs.map(t => t.hasOwnWorktree)).toEqual([false, true, false, true]);
   });
 
-  it("names what a push would push in each repository, without an upstream for one that has none or isn't read, and what a pull would pull", () => {
-    const upstream: StatusUpstream = new StatusUpstream("origin/feature/kit", 1, 0, false);
-    const shared: GitSharedBranch = new GitSharedBranch("feature/kit", [rowOf("/work/ui", "feature/kit", upstream), rowOf("/work/git", "feature/kit"), unread("/work/term")]);
+  it("gives each row's folder, name and shown status to a write across them, and no status for one that isn't read", () => {
+    const ui: GitWorkspaceRow = rowOf("/work/ui", "feature/kit", new StatusUpstream("origin/feature/kit", 1, 0, false));
 
-    expect(GitWorkspaceOverview.pushTargetsOf(shared).map(t => [t.folder, t.repository, t.branch, t.upstream, GitWorkspaceOverview.placeOf(t.remote)]))
-      .toEqual([["/work/ui", "ui", "feature/kit", "origin/feature/kit", "github.com/example-owner/git"], ["/work/git", "git", "feature/kit", null, "github.com/example-owner/git"],
-        ["/work/term", "term", "feature/kit", null, null]]);
-    expect(GitWorkspaceOverview.pullTargetsOf([rowOf("/work/a", "main")]).map(t => [t.folder, t.repository, t.branch, t.upstream, t.remote])).toEqual([["/work/a", "a", "main", null, null]]);
-  });
-
-  it("pushes to the upstream only when it is on the branch's remote, as a push does, and names none otherwise", () => {
-    const local: GitWorkspaceRow = rowOf("/work/local", "feature/kit", new StatusUpstream("main", 1, 0, false));
-
-    expect([GitWorkspaceOverview.pushUpstreamOf("origin/feature/kit", remote), GitWorkspaceOverview.pushUpstreamOf("main", remote),
-      GitWorkspaceOverview.pushUpstreamOf("upstream/feature/kit", remote), GitWorkspaceOverview.pushUpstreamOf("origin/feature/kit", null),
-      GitWorkspaceOverview.pushUpstreamOf(null, remote)]).toEqual(["origin/feature/kit", null, null, null, null]);
-    expect(GitWorkspaceOverview.pushTargetsOf(new GitSharedBranch("feature/kit", [local])).map(t => t.upstream)).toEqual([null]);
-  });
-
-  it("takes two reads for the same remote only when its name, host, path and transport all match, or neither has one", () => {
-    const changed: readonly GitRemote[] = [new GitRemote("fork", "github.com", "example-owner/git", RemoteTransport.Https),
-      new GitRemote("origin", "gitlab.com", "example-owner/git", RemoteTransport.Https), new GitRemote("origin", "github.com", "example-owner/site", RemoteTransport.Https),
-      new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Ssh)];
-
-    expect([GitWorkspaceOverview.isSameRemote(new GitRemote("origin", "github.com", "example-owner/git", RemoteTransport.Https), remote),
-      GitWorkspaceOverview.isSameRemote(null, null), GitWorkspaceOverview.isSameRemote(remote, null), GitWorkspaceOverview.isSameRemote(null, remote)])
-      .toEqual([true, true, false, false]);
-    expect(changed.map(t => GitWorkspaceOverview.isSameRemote(t, remote))).toEqual([false, false, false, false]);
-  });
-
-  it("names where a remote is only when the status gives its host and path", () => {
-    expect([GitWorkspaceOverview.placeOf(remote), GitWorkspaceOverview.placeOf(null), GitWorkspaceOverview.placeOf(new GitRemote("origin", null, "a/b", RemoteTransport.Ssh)),
-      GitWorkspaceOverview.placeOf(new GitRemote("origin", "example.com", null, RemoteTransport.Ssh))]).toEqual(["github.com/example-owner/git", null, null, null]);
+    expect(GitWorkspaceOverview.targetsOf([ui, unread("/work/term")]).map(t => [t.folder, t.repository, t.status, t.destination]))
+      .toEqual([["/work/ui", "ui", ui.summary()?.status, null], ["/work/term", "term", null, null]]);
   });
 
   it("tells how a bulk write ended, a line for the ones written, then each skipped and each failed", () => {

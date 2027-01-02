@@ -24,6 +24,10 @@ describe("GitForcePushParams", () => {
 
     assert.deepEqual(params.toJson(), { folder: "/home/a/repo", expected: id, basedOn: "print" });
     assert.deepEqual(GitForcePushParams.fromJson(JSON.parse(JSON.stringify(params.toJson()))), params);
+    const bound = new GitForcePushParams("/home/a/repo", id, "print", undefined, "to");
+    assert.deepEqual([params.destination, Object.hasOwn(params.toJson(), "destination"), bound.destination], [null, false, "to"]);
+    assert.deepEqual(GitForcePushParams.fromJson(JSON.parse(JSON.stringify(bound.toJson()))), bound);
+    assert.throws(() => GitForcePushParams.fromJson({ folder: "/r", expected: id, basedOn: "p", destination: "" }), expected("$.destination", "a text that isn't empty"));
   });
 
   it("refuses a relative folder, an expected commit that isn't a full id and an empty fingerprint, naming its path", () => {

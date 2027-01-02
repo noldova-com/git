@@ -14,6 +14,7 @@ import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
@@ -43,6 +44,10 @@ export class BranchCreateWriter implements IGitWrite {
 
   public refuse(): void {}
 
+  public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
+    return RefSnapshot.isSwitch(before, after, this.name, before.head);
+  }
+
   public async requestAsync(folders: RepositoryFolders, _status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
     const hooks = await this.hooks.readAsync(folders.top, Resources.checkoutHooks, signal);
     if (!Object.isNull(hooks) && hooks.length === 0)
@@ -56,9 +61,10 @@ export class BranchCreateWriter implements IGitWrite {
       BranchCreateWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const onRemote = Object.isNull(this.session) ? false : await this.isOnRemoteAsync(folders.top, signal);
-    const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name]);
+    // The commit the person saw by its id, so a HEAD that moves after the last comparison still gives the branch they asked for.
+    const gitArguments = new GitArguments([...Resources.createBranchArguments, this.name, ...Object.isNull(status.head) ? [] : [status.head]]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, BranchCreateWriter.LIMITS, signal));
     if (result.exit.code !== 0)
       throw BranchCreateWriter.failure(Resources.formatGitCommand(gitArguments.options), result.errors);

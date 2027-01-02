@@ -119,7 +119,7 @@ export class GitBranchCardComponent {
     if (item.kind === GitBranchMenuKind.Create)
       void this.state.createBranchAsync(item.name);
     else if (!item.isCurrent)
-      void this.state.switchBranchAsync(item.name);
+      void this.state.switchBranchAsync(item.name, item.kind === GitBranchMenuKind.Remote ? item.title : null);
   }
 
   protected push(): void {

@@ -864,6 +864,7 @@ export class Resources {
   public static readonly forcePushHeadField: string = "head";
   public static readonly forcePushBasedOnField: string = "basedOn";
   public static readonly forcePushExpectedField: string = "expected";
+  public static readonly forcePushDestinationField: string = "destination";
   public static readonly pushTitle: string = "Git: Push";
   public static readonly pushKey: string = "Mod+P";
   public static readonly stashCommand: string = "git.stashChanges";
@@ -1071,6 +1072,9 @@ export class Resources {
   public static readonly tagNameLabel: string = "New tag name";
   public static readonly switchLabel: string = "Switch to branch";
 
+  public static formatRemoteBranch(remote: string, branch: string): string {
+    return `${remote}/${branch}`;
+  }
   public static formatSwitchToBranch(name: string): string {
     return `${Resources.switchLabel} ${name}`;
   }
@@ -1402,6 +1406,8 @@ export class Resources {
   public static readonly forcePushLabel: string = "Force push";
   public static readonly switchMergeTitle: string = "Switch and merge?";
   public static readonly switchMergeLabel: string = "Switch and merge";
+  public static readonly dropMovedMessage: string =
+    "Nothing was merged, because the repository changed after you dropped the branch. Look at the history and try again.";
   public static readonly recentActionNames: Readonly<Record<string, string>> = {
     "git.stage": "Stage", "git.unstage": "Unstage", "git.discard": "Discard", "git.createBranch": "Create a branch", "git.switchBranch": "Switch branch",
     "git.commit": "Commit", "git.amend": "Amend the last commit", "git.push": "Push", "git.pull": "Pull", "git.cherryPick": "Cherry-pick", "git.revert": "Revert",
@@ -1527,6 +1533,18 @@ export class Resources {
 
   public static formatSwitchMergeText(source: string, target: string): string {
     return `Git first switches to ${target}, then merges ${source} into it. You stay on ${target} afterwards.`;
+  }
+
+  public static formatSwitchMergeMoved(target: string): string {
+    return `Git switched to ${target} but merged nothing, because ${target} changed meanwhile. Look at the history and try again.`;
+  }
+
+  public static formatSwitchMergeRepositoryChanged(target: string): string {
+    return `Git switched to ${target} but merged nothing, because the repository changed meanwhile. Look at the history and try again.`;
+  }
+
+  public static formatSwitchMergeFilesChanged(target: string): string {
+    return `Git switched to ${target} but merged nothing, because files changed meanwhile. Commit or stash your changes and try again.`;
   }
 
   public static formatSwitchMergeChanges(target: string): string {
@@ -1870,8 +1888,10 @@ export class Resources {
   public static readonly pushedVerb: string = "Pushed";
   public static readonly pulledVerb: string = "Pulled";
   public static readonly bulkNoUpstream: string = "it has no upstream on its remote";
-  public static readonly bulkBranchChanged: string = "its branch, upstream or remote changed since you confirmed";
-  public static readonly bulkNotBehind: string = "it is no longer only behind its upstream";
+  public static readonly bulkAddressUnread: string = "the address it pushes to couldn't be read";
+  public static readonly bulkPushMoved: string = "its branch, last commit, upstream or remote changed since you confirmed";
+  public static readonly bulkPullChanged: string = "its branch, last commit, upstream or remote changed since you chose Pull";
+  public static readonly bulkBaseChanged: string = "it isn't on the branch and commit the page showed when you chose New branch";
   public static readonly stackIcon: IconName = "stacks";
   public static readonly bulkBranchNameRefused: string = "Git doesn't take that branch name";
   public static readonly newBranchIcon: IconName = "call_split";
@@ -1954,8 +1974,10 @@ export class Resources {
 
   public static readonly pushAllText: string = "Each push sends the branch to its upstream as the toolbar's Push does, never forced, with the repository's hooks; a failure stops only its own repository.";
 
-  public static formatPushTarget(repository: string, branch: string, upstream: string, remote: string | null): string {
-    return `${repository}: ${branch} to ${upstream}${Object.isNull(remote) ? "" : ` on ${remote}`}`;
+  // The places are where the push goes, which can differ from where a fetch comes from; an empty one has no host to name.
+  public static formatPushTarget(repository: string, branch: string, upstream: string, places: readonly string[]): string {
+    const named: readonly string[] = places.map(t => t.length === 0 ? "an address without a host name" : t);
+    return `${repository}: ${branch} to ${upstream}${named.length === 0 ? "" : ` on ${named.join(" and ")}`}`;
   }
 
   public static formatPushSkipped(repository: string, branch: string): string {
@@ -1964,6 +1986,10 @@ export class Resources {
 
   public static formatRemotePrefix(remote: string): string {
     return `${remote}/`;
+  }
+
+  public static formatPushUnread(repository: string): string {
+    return `${repository}: skipped, since the address it pushes to couldn't be read`;
   }
 
   public static formatBulkBranchExists(name: string): string {

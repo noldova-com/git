@@ -6,30 +6,37 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { isDeepStrictEqual } from "node:util";
+
 import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { FileState, GitNames, type GitStatus, RebaseAction, type RebaseStep, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { PickDuringOperationException } from "../exceptions/pick-during-operation.exception.ts";
 import { RebasePlanMovedException } from "../exceptions/rebase-plan-moved.exception.ts";
 import { RebaseChangesInTheWayException } from "../exceptions/rebase-changes-in-the-way.exception.ts";
 import { RebaseStoppedException } from "../exceptions/rebase-stopped.exception.ts";
+import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
 import type { ProgramResult } from "../models/program-result.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { TodoGroup } from "../models/todo-group.ts";
 import { WritePermission } from "../models/write-permission.ts";
 import { Resources } from "../resources.ts";
 import type { HooksReader } from "./hooks.reader.ts";
+import { LeftOperation } from "./left-operation.ts";
 import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class RebaseWriter implements IGitWrite {
   public readonly method: string = GitNames.rebaseMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Keep;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.listOutputBytes, Resources.gitReadMilliseconds);
@@ -40,6 +47,8 @@ export class RebaseWriter implements IGitWrite {
   private readonly onto: string;
   private readonly steps: readonly RebaseStep[];
   private readonly updateRefs: boolean;
+  // The other branches on its steps' commits, which the rebase moves along.
+  private moved: readonly string[] = [];
 
   public constructor(runner: ProgramRunner, hooks: HooksReader, onto: string, steps: readonly RebaseStep[], updateRefs: boolean) {
     this.runner = runner;
@@ -55,6 +64,10 @@ export class RebaseWriter implements IGitWrite {
     const changed = status.entries.filter(t => !RebaseWriter.UNCHANGED.has(t.index) || !RebaseWriter.UNCHANGED.has(t.worktree)).map(t => t.path);
     if (changed.length > 0)
       throw new RebaseChangesInTheWayException(changed);
+  }
+
+  public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
+    return RefSnapshot.haveMovedOnly(before, after, [before.branch, ...this.moved]);
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
@@ -79,24 +92,29 @@ export class RebaseWriter implements IGitWrite {
   }
 
   public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
-    await this.requireRangeAsync(folders.top, signal);
-    const todo = await this.todoAsync(folders, status.branch, signal);
+    await this.requireRangeAsync(folders.top, String(status.head), signal);
+    const stacked = await this.readStackedAsync(folders.top, status.branch, signal);
+    this.moved = this.steps.flatMap(t => stacked.get(t.id) ?? []).map(t => t.slice(Resources.branchRefsPrefix.length));
+    const todo = await this.todoAsync(folders, stacked, signal);
     const options = [...Resources.rebaseArguments, ...this.updateRefs ? [Resources.rebaseUpdateRefsOption] : []];
     const gitArguments = new GitArguments(options, [this.onto]).withSettings([...Resources.sequenceEditorSettings, ...Resources.acceptEditorSettings]);
     const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, RebaseWriter.LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(Buffer.from(todo, Resources.utf8Encoding)));
+    const result = await this.runner.runAsync(run.withInput(Buffer.from(todo, Resources.utf8Encoding)).comparing(async () => {
+      // The list names the stacked branches by the commits they were at as it was made.
+      if (!isDeepStrictEqual(await this.readStackedAsync(folders.top, status.branch, signal), stacked))
+        throw new StatusMovedException();
+    }));
     if (result.exit.code === 0)
       return;
     const output = { text: `${result.output.toString(Resources.utf8Encoding)}${result.errors.toString(Resources.utf8Encoding)}`, source: UntrustedSource.Repository };
     if (Resources.pickConflictPattern.test(output.text))
       throw new RebaseStoppedException(output);
-    const abort = new GitArguments([Resources.rebaseCommand, Resources.abortOption]);
-    await this.runner.runAsync(ProgramRun.writeGit(abort, folders.top, folders.gitFolder, folders.commonGitFolder, RebaseWriter.LIMITS, signal));
+    await LeftOperation.requireNoneAsync(folders.gitFolder, Resources.rebaseCommand, output);
     throw new GitFailedException(Resources.rebaseCommand, output);
   }
 
-  private async requireRangeAsync(top: string, signal?: AbortSignal): Promise<void> {
-    const gitArguments = new GitArguments(Resources.rebaseRangeArguments, [Resources.formatSymmetricRange(this.onto, Resources.headRevision)]);
+  private async requireRangeAsync(top: string, head: string, signal?: AbortSignal): Promise<void> {
+    const gitArguments = new GitArguments(Resources.rebaseRangeArguments, [Resources.formatSymmetricRange(this.onto, head)]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, RebaseWriter.READ_LIMITS, signal));
     RebaseWriter.requireSuccess(Resources.revListCommand, result);
     const range = result.output.toString(Resources.utf8Encoding).split(Resources.lineEnd).filter(t => t.length > 0).toSorted();
@@ -105,8 +123,7 @@ export class RebaseWriter implements IGitWrite {
       throw new RebasePlanMovedException();
   }
 
-  private async todoAsync(folders: RepositoryFolders, branch: string | null, signal?: AbortSignal): Promise<string> {
-    const stacked = this.updateRefs ? await this.readStackedAsync(folders.top, branch, signal) : new Map<string, string[]>();
+  private async todoAsync(folders: RepositoryFolders, stacked: ReadonlyMap<string, readonly string[]>, signal?: AbortSignal): Promise<string> {
     const lines: string[] = [];
     let group: TodoGroup | null = null;
     const close = async (): Promise<void> => {
@@ -138,12 +155,15 @@ export class RebaseWriter implements IGitWrite {
   private async commitMessageAsync(folders: RepositoryFolders, id: string, message: string, signal?: AbortSignal): Promise<string> {
     const gitArguments = new GitArguments([...Resources.commitTreeArguments, id, Resources.formatTreeRevision(id)]);
     const run = ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, RebaseWriter.LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(Buffer.from(message, Resources.utf8Encoding)));
+    const result = await this.runner.runAsync(run.withInput(Buffer.from(message, Resources.utf8Encoding)).preparing());
     RebaseWriter.requireSuccess(Resources.commitTreeCommand, result);
     return result.output.toString(Resources.utf8Encoding).trim();
   }
 
-  private async readStackedAsync(top: string, branch: string | null, signal?: AbortSignal): Promise<Map<string, string[]>> {
+  // The other branches at each commit, by its id, which move with it when the person asked for that.
+  private async readStackedAsync(top: string, branch: string | null, signal?: AbortSignal): Promise<ReadonlyMap<string, readonly string[]>> {
+    if (!this.updateRefs)
+      return new Map();
     const result = await this.runner.runAsync(ProgramRun.readGit(new GitArguments(Resources.branchRefTipsArguments), top, RebaseWriter.READ_LIMITS, signal));
     RebaseWriter.requireSuccess(Resources.forEachRefCommand, result);
     const current = Object.isNull(branch) ? null : Resources.formatBranchRef(branch);

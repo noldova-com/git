@@ -102,7 +102,7 @@ LICENSE file in the root directory of this source tree.
       <nol-git-agents [folder]="path" />
 
       @if (status()?.remote; as remote) {
-        <nol-git-pull-requests [folder]="path" [remote]="remote" [current]="current()" [canSwitch]="switchable() !== null" (switchTo)="switchTo(path, $event)" />
+        <nol-git-pull-requests [folder]="path" [remote]="remote" [current]="current()" [canSwitch]="switchable() !== null" (switchTo)="switchTo(path, $event, resources.formatRemoteBranch(remote.name, $event))" />
       }
 
       <nol-section-header [label]="resources.remotesLabel" [uppercase]="true" [collapsible]="true" [caretPosition]="caretStart" [expanded]="isOpen(resources.remotesLabel)"
@@ -124,7 +124,7 @@ LICENSE file in the root directory of this source tree.
             @let local = localNameOf(row.branch);
             <div class="remote">
               <button type="button" class="row" [class.sel]="isViewed(row.branch, true)" [style.--git-remote-inset.rem]="indentOf(row)" [title]="row.key"
-                (click)="view(path, row.branch, true)" (dblclick)="switchTo(path, local)" [nolContextMenuTriggerFor]="remoteMenu">
+                (click)="view(path, row.branch, true)" (dblclick)="switchTo(path, local, row.branch)" [nolContextMenuTriggerFor]="remoteMenu">
                 <svg class="octicon" viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="resources.branchIconPath" /></svg><span class="grow">{{ row.name }}</span>
                 @let remoteCounts = remoteCountsOf(row.branch);
                 @if (remoteCounts.ahead > 0) {
@@ -136,12 +136,12 @@ LICENSE file in the root directory of this source tree.
               </button>
               <span class="actions">
                 <button type="button" nol-icon-button class="switch" [icon]="resources.switchIcon" [label]="resources.formatSwitchToBranch(local)" [nolTooltip]="resources.switchLabel"
-                  [disabled]="switchable() === null || local === current()" (click)="switchTo(path, local)"></button>
+                  [disabled]="switchable() === null || local === current()" (click)="switchTo(path, local, row.branch)"></button>
               </span>
             </div>
             <ng-template #remoteMenu>
               <nol-menu>
-                <button nol-menu-item [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="switchable() === null || local === current()" (triggered)="switchTo(path, local)"></button>
+                <button nol-menu-item [label]="resources.switchLabel" [icon]="resources.switchIcon" [disabled]="switchable() === null || local === current()" (triggered)="switchTo(path, local, row.branch)"></button>
               </nol-menu>
             </ng-template>
           }
@@ -161,7 +161,7 @@ LICENSE file in the root directory of this source tree.
           <ng-template #tagMenu>
             @if (switchable(); as status) {
               <nol-menu>
-                <button nol-menu-item [label]="resources.deleteLabel" [icon]="resources.deleteIcon" (triggered)="deleteTag(path, tag.name, status)"></button>
+                <button nol-menu-item [label]="resources.deleteLabel" [icon]="resources.deleteIcon" (triggered)="deleteTag(path, tag, status)"></button>
               </nol-menu>
             }
           </ng-template>

@@ -9,6 +9,7 @@ import "@noldova/context.core";
 import { type IPermissionRequest, PermissionDetailKind, PermissionOption, ToolRisk } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, ResetMode, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { ResetDuringOperationException } from "../exceptions/reset-during-operation.exception.ts";
 import { ResetNoCommitException } from "../exceptions/reset-no-commit.exception.ts";
@@ -25,6 +26,7 @@ import { LogReader } from "./log.reader.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class ResetWriter implements IGitWrite {
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.longWriteMilliseconds);
   private static readonly READ_LIMITS: ProgramLimits = new ProgramLimits(Resources.lineOutputBytes, Resources.gitReadMilliseconds);
   private static readonly OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
@@ -54,7 +56,7 @@ export class ResetWriter implements IGitWrite {
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
-    const target = await this.targetAsync(folders.top, signal);
+    const target = await this.targetAsync(folders.top, status, signal);
     const subject = await this.readAsync(new GitArguments([...Resources.subjectArguments, Resources.endOfOptions, target]), folders.top, signal);
     const shortId = target.slice(0, Resources.shortIdLength);
     return WritePermission.create(
@@ -66,21 +68,24 @@ export class ResetWriter implements IGitWrite {
       ResetWriter.OPTIONS);
   }
 
-  public async runAsync(folders: RepositoryFolders, _status: GitStatus, signal?: AbortSignal): Promise<void> {
-    const target = await this.targetAsync(folders.top, signal);
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
+    const target = await this.targetAsync(folders.top, status, signal);
     const gitArguments = new GitArguments([...Resources.resetArguments, Resources.resetOptionOf(this.undo), target]);
     const result = await this.runner.runAsync(ProgramRun.writeGit(gitArguments, folders.top, folders.gitFolder, folders.commonGitFolder, ResetWriter.LIMITS, signal));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.resetCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }
 
-  private async targetAsync(top: string, signal?: AbortSignal): Promise<string> {
+  // Without a commit it goes to the parent of the one the status was read on, never of whatever is checked out now.
+  private async targetAsync(top: string, status: GitStatus, signal?: AbortSignal): Promise<string> {
     if (!Object.isNull(this.id))
       return this.id;
-    const gitArguments = new GitArguments(Resources.parentArguments);
+    const gitArguments = new GitArguments([...Resources.parentArguments, Resources.formatParentRevision(String(status.head))]);
     const result = await this.runner.runAsync(ProgramRun.readGit(gitArguments, top, ResetWriter.READ_LIMITS, signal));
-    if (result.exit.code !== 0)
+    if (result.exit.code === Resources.refMissingExitCode)
       throw new UndoCommitRootException();
+    if (result.exit.code !== 0)
+      throw new GitFailedException(Resources.revParseCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
     return result.output.toString(Resources.utf8Encoding).replace(Resources.lineEndPattern, "");
   }
 

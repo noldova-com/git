@@ -53,6 +53,13 @@ describe("PushDestinationReader", () => {
     assert.ok(marks.every(t => /^[0-9a-f]{64}$/u.test(t)));
   });
 
+  test("shows each address a push goes to by its host and path, and one without a host by nothing", async () => {
+    await repository.runGitAsync(["remote", "set-url", "--push", "origin", "https://person:hidden@example.com:8443/team/two.git"]);
+    await repository.runGitAsync(["remote", "set-url", "--push", "--add", "origin", repository.folder]);
+
+    assert.deepEqual((await reader.readAsync(repository.folder, "origin")).places, ["example.com:8443/team/two", ""]);
+  });
+
   test("tells two remotes with the same address apart, and fails for one that isn't there", async () => {
     await repository.runGitAsync(["remote", "add", "copy", "https://person:hidden@example.com/team/one.git"]);
 

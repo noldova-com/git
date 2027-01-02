@@ -7,7 +7,7 @@
  */
 
 import { type BigIntStats, constants } from "node:fs";
-import { type FileHandle, lstat, open, rename } from "node:fs/promises";
+import { type FileHandle, lstat, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -30,17 +30,20 @@ export class WholeFileWriter {
     this.copier = copier;
   }
 
-  // The handle is open for reading and writing on the target, whose state was read before its current content was. `look` is done right before the file changes,
+  // The handle is open for reading and writing on the target, whose state was read before its current content was. `compare` is done right before the file changes,
   // with only the check of the file itself after it, and refuses the save when it fails.
   public async writeAsync(folders: RepositoryFolders, handle: FileHandle, target: string, read: BigIntStats, current: Buffer, next: Buffer,
-    look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+    compare: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     // A move would part a file from its other hard links, so one that has any is written in place.
-    if (read.nlink === 1n && await this.replaceAsync(folders, target, read, next, look))
+    const seen = read.nlink === 1n ? await this.replaceAsync(folders, target, read, current, next, compare) : read;
+    if (Object.isNull(seen))
       return;
     const kept = await UnfinishedSave.keepAsync(this.copier, folders, target, current, next);
     try {
-      await look();
-      await WholeFileWriter.requireUnchangedAsync(target, read);
+      await compare();
+      // The file keeps its mode, so one that is another than when it was last looked at is someone else's change too.
+      if ((await WholeFileWriter.requireUnchangedAsync(target, seen, current)).mode !== seen.mode)
+        throw new FileChangedException();
     } catch (error) {
       await kept.removeAsync();
       throw error;
@@ -49,27 +52,29 @@ export class WholeFileWriter {
     await kept.removeAsync();
   }
 
-  // False when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
+  // Null once it is done, or the file as it was last seen when the system can't make a copy that keeps what the file has, or can't put it in the file's place, as from a git folder on another disk.
   // The copy is made in the git folder, where nobody commits it and the next run finds it when the app ends before the save does.
   // A full disk, or a copy that can't be filled whole, refuses the save here, while the file is untouched.
-  private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, next: Buffer, look: () => Promise<void>): Promise<boolean> {
+  private async replaceAsync(folders: RepositoryFolders, target: string, read: BigIntStats, current: Buffer, next: Buffer,
+    compare: () => Promise<void>): Promise<BigIntStats | null> {
     const folder = path.join(folders.gitFolder, UnfinishedSave.nameOf(Resources.saveCopyPrefix));
     const copy = path.join(folder, path.basename(target));
     try {
       if (!await this.copier.copyAsync(target, copy) || !await WholeFileWriter.fillAsync(copy, read, next))
-        return false;
-      await look();
+        return read;
+      await compare();
       // The copy has the mode and the one link the file had when it was read, so a file that got others since is written in place, which keeps them.
-      if (!WholeFileWriter.hasSameMetadata(await WholeFileWriter.requireUnchangedAsync(target, read), read))
-        return false;
+      const now = await WholeFileWriter.requireUnchangedAsync(target, read, current);
+      if (!WholeFileWriter.hasSameMetadata(now, read))
+        return now;
       await rename(copy, target);
-      return true;
+      return null;
     } catch (error) {
       if (FilePresence.isDiskFull(error))
         throw new SaveFailedException(error);
       if (!FilePresence.isUnreadable(error))
         throw error;
-      return false;
+      return read;
     } finally {
       await this.copier.removeAsync(folder);
     }
@@ -101,11 +106,20 @@ export class WholeFileWriter {
     return now.ctimeNs === read.ctimeNs && now.mode === read.mode && now.nlink === read.nlink;
   }
 
-  private static async requireUnchangedAsync(target: string, read: BigIntStats): Promise<BigIntStats> {
-    const now = await lstat(target, { bigint: true }).catch(() => null);
-    if (Object.isNull(now) || now.dev !== read.dev || now.ino !== read.ino || now.size !== read.size || now.mtimeNs !== read.mtimeNs)
+  // Its bytes are compared too, since a program can write others of the same length and put the file's time back.
+  private static async requireUnchangedAsync(target: string, read: BigIntStats, current: Buffer): Promise<BigIntStats> {
+    const statAsync = async (): Promise<BigIntStats> => {
+      const now = await lstat(target, { bigint: true }).catch(() => null);
+      if (Object.isNull(now) || !now.isFile() || now.dev !== read.dev || now.ino !== read.ino || now.size !== read.size || now.mtimeNs !== read.mtimeNs)
+        throw new FileChangedException();
+      return now;
+    };
+    // What is no file any more may never end a read, as a pipe, so it is looked at before too.
+    await statAsync();
+    const bytes = await readFile(target).catch(() => null);
+    if (bytes?.equals(current) !== true)
       throw new FileChangedException();
-    return now;
+    return await statAsync();
   }
 
   private static async overwriteAsync(handle: FileHandle, kept: UnfinishedSave, current: Buffer, next: Buffer): Promise<void> {

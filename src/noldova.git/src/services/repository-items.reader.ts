@@ -38,14 +38,15 @@ export class RepositoryItemsReader {
       Resources.forEachRefCommand, signal));
     return RepositoryItemsReader.kept(lines, line => {
       const [name = "", peeled = "", id = ""] = line.split(Resources.nulCharacter);
-      return GitTag.fromJson({ [Resources.nameField]: name, [Resources.idField]: peeled.length > 0 ? peeled : id });
+      return GitTag.fromJson({ [Resources.nameField]: name, [Resources.idField]: peeled.length > 0 ? peeled : id, [Resources.objectField]: id });
     });
   }
 
   private async stashesAsync(top: string, signal?: AbortSignal): Promise<KeptItems<GitStash>> {
     const exists = await this.runner.runAsync(ProgramRun.readGit(RepositoryItemsReader.HAS_STASH, top, RepositoryItemsReader.LIMITS, signal));
-    if (exists.exit.code !== 0)
+    if (exists.exit.code === Resources.refMissingExitCode)
       return new KeptItems<GitStash>([], false);
+    RepositoryItemsReader.requireSuccess(exists, Resources.revParseCommand);
     const lines = RepositoryItemsReader.linesOf(await this.runAsync(top,
       new GitArguments([...Resources.stashListArguments, Resources.formatMaxCount(Resources.repositoryItemsLimit + 1), Resources.stashRef]), Resources.stashListCommand, signal));
     let index = 0;

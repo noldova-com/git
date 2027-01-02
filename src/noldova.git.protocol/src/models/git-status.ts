@@ -28,7 +28,8 @@ export class GitStatus {
     Resources.remoteField,
     Resources.uncheckedLfsFilesField,
     Resources.fetchedAtField,
-    Resources.moreField
+    Resources.moreField,
+    Resources.repositoryField
   ];
 
   public readonly branch: string | null;
@@ -42,6 +43,7 @@ export class GitStatus {
   public readonly uncheckedLfsFiles: number;
   public readonly fetchedAt: string | null;
   public readonly more: boolean;
+  public readonly repository: string | null;
 
   public constructor(
     branch: string | null,
@@ -55,7 +57,8 @@ export class GitStatus {
     uncheckedLfsFiles: number = 0,
     fetchedAt: string | null = null,
     more: boolean = false,
-    reader?: JsonReader) {
+    reader?: JsonReader,
+    repository: string | null = null) {
     if (!Object.isNull(branch))
       FieldCheck.requireText(branch, Resources.branchField, reader);
     if (!Object.isNull(head))
@@ -66,6 +69,8 @@ export class GitStatus {
       FieldCheck.fail(Resources.fetchedAtField, Resources.dateTimeExpected, reader);
     if (more && entries.length === 0)
       FieldCheck.fail(Resources.moreField, Resources.moreExpected, reader);
+    if (!Object.isNull(repository))
+      FieldCheck.requireText(repository, Resources.repositoryField, reader);
 
     this.branch = branch;
     this.head = head;
@@ -78,6 +83,7 @@ export class GitStatus {
     this.uncheckedLfsFiles = uncheckedLfsFiles;
     this.fetchedAt = fetchedAt;
     this.more = more;
+    this.repository = repository;
   }
 
   public static fromJson(value: unknown, path?: string): GitStatus {
@@ -95,7 +101,8 @@ export class GitStatus {
       reader.readInteger(Resources.uncheckedLfsFilesField),
       reader.readNullableString(Resources.fetchedAtField),
       reader.hasField(Resources.moreField) && reader.readBoolean(Resources.moreField),
-      reader);
+      reader,
+      reader.readOptionalString(Resources.repositoryField) ?? null);
   }
 
   public toJson(): JsonObject {
@@ -110,7 +117,8 @@ export class GitStatus {
       [Resources.remoteField]: this.remote?.toJson() ?? null,
       [Resources.uncheckedLfsFilesField]: this.uncheckedLfsFiles,
       [Resources.fetchedAtField]: this.fetchedAt,
-      ...this.more ? { [Resources.moreField]: true } : {}
+      ...this.more ? { [Resources.moreField]: true } : {},
+      ...Object.isNull(this.repository) ? {} : { [Resources.repositoryField]: this.repository }
     };
   }
 }

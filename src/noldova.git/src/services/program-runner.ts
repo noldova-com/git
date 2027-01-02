@@ -32,6 +32,7 @@ import { Resources } from "../resources.ts";
 import type { CommandLog } from "./command-log.ts";
 import { IndexCopies } from "./index-copies.ts";
 import { RunLanes } from "./run-lanes.ts";
+import { WriteGuard } from "./write-guard.ts";
 import { WriteQueue } from "./write-queue.ts";
 
 export class ProgramRunner {
@@ -57,23 +58,22 @@ export class ProgramRunner {
   public async runAsync(run: ProgramRun): Promise<ProgramResult> {
     const commonGitFolder = run.commonGitFolder;
     if (Object.isNull(commonGitFolder))
-      return await this.startAsync(run);
+      return await this.launchAsync(run, await this.settingsOfAsync(run));
     return await this.writes.runAsync(commonGitFolder, async () => {
-      await run.before?.();
+      // The settings may take a run of git to read, so they are read before the last comparison.
+      const settings = await this.settingsOfAsync(run);
+      if (run.access === Access.Write)
+        await WriteGuard.requireAsync(run.compare, run.isPreparing);
       const finish = run.isLogged ? this.commands?.start(commonGitFolder, run.arguments) : undefined;
       let exitCode: number | null = null;
       try {
-        const result = await this.startAsync(run);
+        const result = await this.launchAsync(run, settings);
         exitCode = result.exit.code;
         return result;
       } finally {
         finish?.(exitCode);
       }
     });
-  }
-
-  private async startAsync(run: ProgramRun): Promise<ProgramResult> {
-    return await this.launchAsync(run, await this.settingsOfAsync(run));
   }
 
   // Reads once per working folder whether the person's configuration sets core.fscache to false, on purpose, as for a network share, and then leaves it as they set it.

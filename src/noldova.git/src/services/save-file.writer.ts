@@ -23,6 +23,7 @@ import type { AppDatabases } from "./app-databases.ts";
 import type { FileCopier } from "./file-copier.ts";
 import { FilePresence } from "./file-presence.ts";
 import { WholeFileWriter } from "./whole-file.writer.ts";
+import { WriteGuard } from "./write-guard.ts";
 import { WorktreeFile } from "./worktree-file.ts";
 
 export class SaveFileWriter implements IGitWrite {
@@ -52,19 +53,19 @@ export class SaveFileWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders, _status?: GitStatus, _signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, _status?: GitStatus, _signal?: AbortSignal): Promise<void> {
     const target = await SaveFileWriter.targetAsync(folders, this.file);
     if (await this.databases.includesAsync(target))
       throw new FileNotSavableException(Resources.databaseNotSavable);
     const handle = await SaveFileWriter.openAsync(target);
     try {
-      await this.saveAsync(folders, handle, target, look);
+      await this.saveAsync(folders, handle, target);
     } finally {
       await handle.close();
     }
   }
 
-  private async saveAsync(folders: RepositoryFolders, handle: FileHandle, target: string, look: () => Promise<void>): Promise<void> {
+  private async saveAsync(folders: RepositoryFolders, handle: FileHandle, target: string): Promise<void> {
     const [opened, entry] = await Promise.all([handle.stat({ bigint: true }), lstat(target, { bigint: true })]);
     if (!entry.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino)
       throw new FileNotSavableException();
@@ -76,7 +77,7 @@ export class SaveFileWriter implements IGitWrite {
     const bytes = Buffer.from(FileText.hasBom(current) ? `${Resources.byteOrderMark}${text}` : text, Resources.utf8Encoding);
     if (bytes.length > Resources.fileTextBytes)
       throw new FileNotSavableException(Resources.fileTooLargeToSave);
-    await this.files.writeAsync(folders, handle, target, opened, content, bytes, look);
+    await this.files.writeAsync(folders, handle, target, opened, content, bytes, () => WriteGuard.requireAsync());
   }
 
   private static async targetAsync(folders: RepositoryFolders, file: string): Promise<string> {

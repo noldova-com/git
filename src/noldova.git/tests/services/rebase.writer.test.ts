@@ -186,7 +186,7 @@ describe("RebaseWriter", () => {
     assert.equal(Resources.formatRebaseChangesInTheWay(["a.txt", "b.txt"], 4), "You have changes to a.txt, b.txt and 2 others, so the rebase didn't start. Commit or stash them first.");
   });
 
-  test("aborts a rebase git refuses, and fails with git's errors, as it does when making a message's commit or reading the branches fails", async () => {
+  test("fails with git's errors when git refuses a rebase and leaves none in progress, as it does when making a message's commit or reading the branches fails", async () => {
     const commands: string[] = [];
     runner.starting = command => commands.push(command);
     const failsWith = (command: string) => (error: unknown): boolean =>
@@ -197,7 +197,7 @@ describe("RebaseWriter", () => {
     runner.failing = "--interactive";
     runner.failingCode = 128;
     await assert.rejects((await readAsync()).runAsync((await writerAsync([{ revision: "feature~3", action: RebaseAction.Pick, message: null }, ...rest]))), failsWith("rebase"));
-    assert.ok(commands.some(t => t.endsWith("rebase --abort")), commands.join("\n"));
+    assert.deepEqual(commands.filter(t => t.endsWith("--abort")), []);
     runner.failing = "commit-tree";
     await assert.rejects((await readAsync()).runAsync((await writerAsync([{ revision: "feature~3", action: RebaseAction.Reword, message: "Add b again" }, ...rest]))), failsWith("commit-tree"));
     runner.failing = "for-each-ref --format=%(objectname) %(refname) refs/heads";

@@ -75,4 +75,19 @@ describe("GitBranches", () => {
       { name: "ProtocolFieldException", field: "$.tips.0.id" });
     assert.throws(() => GitBranches.fromJson({ current: null, branches: [], remotes: [], remoteBranches: [], tracks: [] }), { name: "JsonException", path: "$.tips" });
   });
+
+  it("keeps the commit each remote's branch points at, reads them back, and refuses a tip that names no remote's branch or a branch twice", () => {
+    const [main, next, at] = ["a".repeat(40), "b".repeat(40), "2026-11-23T10:00:00+01:00"];
+    const branches = new GitBranches("main", ["main"], ["origin"], ["origin/main", "origin/next"], [], [], undefined, [new GitBranchTip("origin/main", main, at), new GitBranchTip("origin/next", next, at)]);
+    const json = branches.toJson();
+
+    assert.deepEqual([json["remoteTips"], new GitBranches("main", ["main"], [], []).remoteTips],
+      [[{ branch: "origin/main", id: main, committedAt: at }, { branch: "origin/next", id: next, committedAt: at }], []]);
+    assert.deepEqual(GitBranches.fromJson(JSON.parse(JSON.stringify(json))), branches);
+    assert.throws(() => GitBranches.fromJson({ ...json, remoteTips: [{ branch: "main", id: main, committedAt: at }] }),
+      { name: "ProtocolFieldException", field: "$.remoteTips.0", message: "The field $.remoteTips.0 is invalid: expected one of the remotes' branches, each once." });
+    assert.throws(() => GitBranches.fromJson({ ...json, remoteTips: ["a", "b"].map(t => ({ branch: "origin/main", id: t.repeat(40), committedAt: at })) }),
+      { name: "ProtocolFieldException", field: "$.remoteTips.1" });
+    assert.throws(() => GitBranches.fromJson({ ...json, remoteTips: [{ branch: "origin/main", id: "abc", committedAt: at }] }), { name: "ProtocolFieldException", field: "$.remoteTips.0.id" });
+  });
 });

@@ -254,7 +254,7 @@ describe("BranchSwitchWriter", () => {
     assert.equal((await repository.runGitAsync(["rev-parse", "--abbrev-ref", "feature@{upstream}"])).trim(), "upstream/feature");
   });
 
-  test("refuses an agent's switch to a name no remote has, or several have with no checkout.defaultRemote naming one, which git itself refuses", async () => {
+  test("refuses a switch to a name no remote has, or several have with no checkout.defaultRemote naming one, before it asks and before git runs", async () => {
     await repository.runGitAsync(["update-ref", "refs/remotes/stray/feature", "HEAD"]);
     const { folders, status } = await readAsync();
     const write = (name: string): BranchSwitchWriter => new BranchSwitchWriter(runner, risks, name);
@@ -262,7 +262,7 @@ describe("BranchSwitchWriter", () => {
       && error.message === "There is no branch named feature here or on a remote, so there is nothing to switch to. Check the name, or fetch first.";
 
     await assert.rejects(write("feature").requestAsync(folders, status, call), none);
-    await assert.rejects(write("feature").runAsync(folders, status), GitFailedException);
+    await assert.rejects(write("feature").runAsync(folders, status), none);
     await repository.runGitAsync(["remote", "add", "origin", repository.folder]);
     await repository.runGitAsync(["remote", "add", "upstream", repository.folder]);
     await assert.rejects(write("feature").requestAsync(folders, status, call), none);
@@ -273,7 +273,7 @@ describe("BranchSwitchWriter", () => {
     await assert.rejects(write("feature").requestAsync(folders, status, call), (error: unknown) => error instanceof SwitchRemoteAmbiguousException && error.branch === "feature"
       && error.code === FailureCode.Refused && Object.isNull(error.gitCode) && error.remotes.join() === "origin,upstream"
       && error.message === "The remotes origin, upstream each have a branch named feature, and checkout.defaultRemote names none of them, so git can't tell which one a new branch would track. Set checkout.defaultRemote, or create the branch from the remote branch you want.");
-    await assert.rejects(write("feature").runAsync(folders, status), GitFailedException);
+    await assert.rejects(write("feature").runAsync(folders, status), SwitchRemoteAmbiguousException);
     assert.equal(await currentAsync(), "main");
   });
 
@@ -291,12 +291,12 @@ describe("BranchSwitchWriter", () => {
       && error.output?.source === UntrustedSource.Repository;
     scripted.failingCode = 128;
 
-    scripted.failing = "show-ref";
-    await assert.rejects(request(), failsWith(GitFailedException, FailureCode.Unavailable, null, "git show-ref --verify failed; its output comes with the failure as untrusted text."));
+    for (const ref of ["refs/heads/feature", "refs/remotes/upstream/feature"]) {
+      scripted.failing = ref;
+      await assert.rejects(request(), failsWith(GitFailedException, FailureCode.Unavailable, null, "git for-each-ref failed; its output comes with the failure as untrusted text."));
+    }
     scripted.failing = "remote";
     await assert.rejects(request(), failed("remote"));
-    scripted.failing = "for-each-ref";
-    await assert.rejects(request(), failed("for-each-ref --format=%(refname)"));
     scripted.failing = "checkout.defaultRemote";
     await assert.rejects(request(), failed("config --get"));
     scripted.failing = null;
@@ -331,7 +331,10 @@ describe("BranchSwitchWriter", () => {
     await assert.rejects((await readAsync()).runAsync(new BranchSwitchWriter(runner, risks, "next")), failsWith(BranchCheckedOutException, FailureCode.Git, GitCode.BranchCheckedOut,
       "next is checked out in another worktree, so git didn't switch to it."));
 
-    await assert.rejects((await readAsync()).runAsync(new BranchSwitchWriter(runner, risks, "missing")), failsWith(GitFailedException, FailureCode.Unavailable, null,
+    await repository.runGitAsync(["branch", "another"]);
+    const scripted = new ScriptedRunnerFixture(supervisor.context);
+    scripted.failing = "switch another";
+    await assert.rejects((await readAsync()).runAsync(new BranchSwitchWriter(scripted, risks, "another")), failsWith(GitFailedException, FailureCode.Unavailable, null,
       "git switch failed; its output comes with the failure as untrusted text."));
   });
 });

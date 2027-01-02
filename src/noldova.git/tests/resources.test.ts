@@ -100,6 +100,9 @@ describe("Resources", () => {
     assert.equal(Resources.formatUnsafeRepository("/work"),
       "Git refuses the repository at /work, since another user owns it. If you trust it, add it to safe.directory in your git configuration; the module never does.");
     assert.equal(Resources.formatGitFailed("status"), "git status failed; its output comes with the failure as untrusted text.");
+    assert.equal(Resources.formatOperationLeft("rebase", OperationKind.Rebase, true), "The rebase failed, and a rebase is in progress. Continue or abort it yourself.");
+    assert.equal(Resources.formatOperationLeft("cherry-pick", OperationKind.CherryPick), "The cherry-pick failed, and a cherry-pick is in progress. Continue or abort it yourself.");
+    assert.equal(Resources.formatOperationLeft("cherry-pick", OperationKind.Rebase, true), "The cherry-pick failed, and a rebase is in progress. Continue or abort it yourself.");
     assert.equal(Resources.formatRefreshFailed("/work", "boom"), "Couldn't refresh the status of the worktree at /work: boom");
     assert.equal(Resources.formatWatchFailed("/work/.git", "boom"),
       "Couldn't watch /work/.git, so the module checks the worktree for changes every few seconds instead: boom");
@@ -259,7 +262,8 @@ describe("Resources", () => {
     assert.deepEqual([Resources.aheadPattern.exec("ahead 3, behind 2")?.[1], Resources.behindPattern.exec("ahead 3, behind 2")?.[1]], ["3", "2"]);
     assert.deepEqual(Resources.currentBranchArguments, ["symbolic-ref", "--quiet", "HEAD"]);
     assert.deepEqual(Resources.remotesArguments, ["remote"]);
-    assert.deepEqual(Resources.remoteHeadsArguments, ["for-each-ref", "--format=%(refname)%00", "refs/remotes"]);
+    assert.deepEqual(Resources.remoteHeadsArguments,
+      ["for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)%09%(committerdate:unix)%00", "refs/remotes"]);
     assert.deepEqual(Resources.remoteTracksArguments, ["for-each-ref", "--format=%(refname)%09%(ahead-behind:HEAD)%00", "refs/remotes"]);
     assert.deepEqual(Resources.headCommitCheckArguments, ["rev-parse", "--verify", "--quiet", "HEAD"]);
     assert.equal(Resources.noCommitExitCode, 1);
@@ -368,7 +372,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.trackedDiffArguments, [...Resources.diffSettings, "--literal-pathspecs", "diff", ...Resources.diffFormatOptions, "--find-renames", "--no-relative"]);
     assert.deepEqual(Resources.untrackedDiffArguments, [...Resources.diffSettings, "diff", "--no-index", ...Resources.diffFormatOptions]);
     assert.deepEqual(Resources.untrackedListArguments, ["--literal-pathspecs", "ls-files", "-z", "--others", "--exclude-standard"]);
-    assert.deepEqual(Resources.remoteConfigArguments, ["config", "-z", "--get-regexp", "^(remote\\..+\\.url|branch\\..+\\.remote)$"]);
+    assert.deepEqual(Resources.remoteConfigArguments, ["config", "-z", "--get-regexp", "^(remote\\..+\\.(push)?url|branch\\..+\\.remote|url\\..+\\.(push)?insteadof)$"]);
     assert.equal(Resources.remoteKeyPrefix, "remote.");
     assert.equal(Resources.urlKeySuffix, ".url");
     assert.equal(Resources.lineEndByte, 0x0a);
@@ -408,7 +412,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.unstageArguments, ["update-index", "-z", "--index-info"]);
     assert.deepEqual(Resources.unstageFirstArguments, ["update-index", "--force-remove", "-z", "--stdin"]);
     assert.deepEqual(Resources.stageArguments, ["update-index", "--add", "--remove", "--verbose", "-z", "--stdin"]);
-    assert.deepEqual(Resources.stageDeletedArguments, ["update-index", "--force-remove", "--verbose", "-z", "--stdin"]);
+    assert.deepEqual(Resources.stageBeyondLinkArguments, ["update-index", "--force-remove", "--verbose", "-z", "--stdin"]);
     assert.equal(Resources.addCommand, "add");
     assert.deepEqual(Resources.createBranchArguments, ["switch", "--no-track", "--create"]);
     assert.deepEqual(Resources.remoteBranchArguments, ["for-each-ref", "--count=1", "--format=%(refname)"]);
@@ -423,7 +427,7 @@ describe("Resources", () => {
     assert.deepEqual(Resources.pushHooks, ["pre-push", Resources.referenceTransactionHook]);
     assert.deepEqual(Resources.pushUrlArguments, ["remote", "get-url", "--push", "--"]);
     assert.deepEqual(Resources.pushUrlsArguments, ["remote", "get-url", "--push", "--all", "--"]);
-    assert.deepEqual(Resources.remoteUrlArguments, ["remote", "get-url", "--"]);
+    assert.deepEqual(Resources.remoteUrlArguments, ["remote", "get-url", "--all", "--"]);
     assert.deepEqual(Resources.countCommitsArguments, ["rev-list", "--count", "HEAD"]);
     assert.deepEqual(Resources.pushOptions, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"]);
     assert.deepEqual(Resources.setConfigArguments, ["config", "--"]);
@@ -446,8 +450,8 @@ describe("Resources", () => {
     assert.equal(Resources.lineCountFileBytes, 1024 * 1024);
     assert.equal(Resources.lineCountTotalBytes, 32 * 1024 * 1024);
     assert.deepEqual(Resources.missingFileCodes, ["ENOENT", "ENOTDIR"]);
-    assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashUntrackedParentArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
-      [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-parse", "--verify", "--quiet", "abc^3"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
+    assert.deepEqual([Resources.formatStashBaseArguments("abc"), Resources.formatStashParentsArguments("abc"), Resources.formatStashUntrackedArguments("abc")],
+      [["rev-parse", "--verify", "--quiet", "abc^1"], ["rev-list", "--parents", "--max-count=1", "abc"], ["ls-tree", "-r", "--name-only", "-z", "abc^3"]]);
     assert.deepEqual(Resources.unwritableFileCodes, ["EACCES", "EPERM", "EROFS", "ENOENT"]);
     assert.deepEqual(Resources.fullDiskCodes, ["ENOSPC", "EDQUOT"]);
     assert.deepEqual(Resources.unsavableFileCodes, ["ENOENT", "ENOTDIR", "ELOOP", "EISDIR"]);
@@ -649,5 +653,13 @@ describe("Resources", () => {
       Resources.formatRevertedLabel("abc1234")], ["onto main", "your commit abc1234", "commit abc1234", "revert of abc1234"]);
     assert.deepEqual([Resources.formatResolveTitle("a.txt", "deleting it"), Resources.formatContinueTitle("rebase"), Resources.formatAbortTitle("merge"),
       Resources.formatSkipTitle("revert")], ["Resolve a.txt with deleting it", "Continue the rebase", "Abort the merge", "Skip this commit of the revert"]);
+  });
+
+  test("name up to five of the files an undo put back and count the others", () => {
+    const text = (count: number): string => Resources.formatPutBack(["a", "b", "c", "d", "e", "f", "g"].slice(0, count));
+
+    assert.deepEqual([text(2), text(6), text(7)], ["Put back as before the stash was applied: a, b. Staged changes were left as they are.",
+      "Put back as before the stash was applied: a, b, c, d, e and 1 other. Staged changes were left as they are.",
+      "Put back as before the stash was applied: a, b, c, d, e and 2 others. Staged changes were left as they are."]);
   });
 });

@@ -22,6 +22,7 @@ import {
 } from "@noldova/desktop.runtime";
 import { FailureCode, GitCode, GitNames, GitRefMove, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../../src/enums/write-comparison.ts";
 import { GitFailedException } from "../../src/exceptions/git-failed.exception.ts";
 import type { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
 import { NothingStagedException } from "../../src/exceptions/nothing-staged.exception.ts";
@@ -47,6 +48,7 @@ import { RefSnapshotReader } from "../../src/services/ref-snapshot.reader.ts";
 import { RepositoryIdentity } from "../../src/services/repository-identity.ts";
 import { RepositoryReader } from "../../src/services/repository.reader.ts";
 import { StatusReader } from "../../src/services/status.reader.ts";
+import { WriteGuard } from "../../src/services/write-guard.ts";
 import { WriteRunner } from "../../src/services/write.runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
@@ -66,6 +68,7 @@ class RecordingWrite implements IGitWrite {
   public onPrepare: () => Promise<void> = () => Promise.resolve();
   public hasWritten: boolean = false;
   public isVouchable: boolean = false;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
 
   public constructor(...requests: (IPermissionRequest | null)[]) {
     this.requests = requests;
@@ -86,6 +89,7 @@ class RecordingWrite implements IGitWrite {
   }
 
   public async runAsync(_folders: RepositoryFolders, status: GitStatus): Promise<void> {
+    await WriteGuard.requireAsync();
     this.ran.push(status);
     await this.onRun();
     if (!Object.isNull(this.failure))
@@ -258,10 +262,10 @@ describe("WriteRunner", () => {
     assert.deepEqual([bound, gone, replaced].map(t => t.ran.length), [1, 0, 0]);
   });
 
-  test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder", async () => {
+  test("runs a write and records it without an undo of the index when the snapshot before or after it can't make its hooks folder or its copy of the index", async () => {
     const file = path.join(repository.root, "file");
     await writeFile(file, "");
-    for (const [failing, name] of [[1, "first.txt"], [2, "second.txt"]] as const) {
+    for (const [failing, name, reads] of [[1, "first.txt", 3], [2, "second.txt", 4], [3, "third.txt", 3], [4, "fourth.txt", 4]] as const) {
       let folderReads = 0;
       const context = { getWorkFolderAsync: async () => ++folderReads === failing ? path.join(file, "work") : await supervisor.context.getWorkFolderAsync() };
       const recorded = new Journal();
@@ -273,7 +277,7 @@ describe("WriteRunner", () => {
 
       await staging.runAsync(folders, (await statuses.readAsync(folders)).fingerprint, stage, null);
 
-      assert.equal(folderReads, 2);
+      assert.equal(folderReads, reads);
       assert.equal((await repository.runGitAsync(["ls-files", "--", name])).trim(), name);
       assert.deepEqual(recorded.read(folders.commonGitFolder).entries.map(t => [t.undo, t.indexBefore, t.indexAfter]), [[UndoMode.None, null, null]]);
     }

@@ -35,6 +35,15 @@ describe("GitTag", () => {
     assert.throws(() => new GitTag("v1", "v1"), expected("id", "a full hexadecimal object id"));
   });
 
+  it("keeps the object it names itself only when that was read, and refuses a shortened one", () => {
+    const object = "b".repeat(40);
+    const tag = new GitTag("v1", id, undefined, object);
+
+    assert.deepEqual([tag.object, new GitTag("v1", id).object, tag.toJson()], [object, null, { name: "v1", id, object }]);
+    assert.deepEqual(GitTag.fromJson(JSON.parse(JSON.stringify(tag.toJson()))), tag);
+    assert.throws(() => GitTag.fromJson({ name: "v1", id, object: "abc" }), expected("$.object", "a full hexadecimal object id"));
+  });
+
   it("refuses a missing id and a field it doesn't define", () => {
     assert.throws(() => GitTag.fromJson({ name: "v1" }), { name: "JsonException", path: "$.id" });
     assert.throws(() => GitTag.fromJson({ name: "v1", id, more: 1 }), expected("$.more", "none, since the model doesn't define it"));

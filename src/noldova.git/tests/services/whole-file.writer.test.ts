@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { type FileHandle, link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, type FileHandle, link, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -132,10 +132,43 @@ describe("WholeFileWriter", () => {
     }
   });
 
+  test("refuses a file another program wrote with as many bytes, whose time it put back", async () => {
+    for (const isCopying of [true, false]) {
+      await writeFile(target, "old\n");
+      await utimes(target, 1_700_000_000, 1_700_000_000);
+      await assert.rejects(writeAsync(isCopying, async () => {
+        await writeFile(target, "new\n");
+        await utimes(target, 1_700_000_000, 1_700_000_000);
+      }), t => t instanceof FileChangedException);
+
+      assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["new\n", []]);
+    }
+  });
+
+  test("refuses a write in place of a file whose mode changed since it was last looked at", async () => {
+    const writer = new WholeFileWriter(new FakeCopier(new MissingProgram(), false));
+
+    await assert.rejects(writer.writeAsync(folders, handle, target, await handle.stat({ bigint: true }), Buffer.from("old\n"), Buffer.from("changed\n"), () => chmod(target, 0o400)),
+      t => t instanceof FileChangedException);
+    // A read-only file can't be removed on Windows.
+    await chmod(target, 0o600);
+
+    assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
+  });
+
   test("refuses a file that is gone by the time it would be replaced", async () => {
     await assert.rejects(writeAsync(true, () => rm(target)), t => t instanceof FileChangedException);
 
     assert.deepEqual(await leftAsync(), []);
+  });
+
+  test("refuses a file that can't be read again right before it would be replaced", async () => {
+    await assert.rejects(writeAsync(true, () => {
+      vi.mocked(readFile).mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO", syscall: "read" }));
+      return Promise.resolve();
+    }), t => t instanceof FileChangedException);
+
+    assert.deepEqual([await readFile(target, "utf8"), await leftAsync()], ["old\n", []]);
   });
 
   test("puts the old content back when a write in place stops midway, and says the save failed", async () => {

@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { type GitChangeParams, GitNames, type GitStatus, UndoMode } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { FileChangedException } from "../exceptions/file-changed.exception.ts";
 import type { GitFailureException } from "../exceptions/git-failure.exception.ts";
 import { LinesRefusedException } from "../exceptions/lines-refused.exception.ts";
@@ -29,6 +30,7 @@ import type { ProgramRunner } from "./program-runner.ts";
 // Puts one side's lines of a change in the place of the other's in the index, and leaves every other line of it as it is.
 export class ChangeWriter implements IGitWrite {
   public readonly method: string;
+  public readonly comparison: WriteComparison = WriteComparison.Index;
   public readonly undo: UndoMode = UndoMode.Index;
   private readonly patcher: IndexPatcher;
   private readonly texts: FileTextsReader;
@@ -49,7 +51,7 @@ export class ChangeWriter implements IGitWrite {
     return null;
   }
 
-  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void> {
     const originalPath = this.staged ? StatusPaths.originalOf(status, this.change.path) : null;
     const { rows } = await this.patcher.readAsync(folders.top, this.staged, signal, originalPath);
     const [before, after] = [ChangeWriter.sideOf(rows, Resources.removedMark), ChangeWriter.sideOf(rows, Resources.addedMark)];
@@ -64,7 +66,7 @@ export class ChangeWriter implements IGitWrite {
     if (Object.isNull(written) || written === FileText.withoutBom(index))
       throw new LinesRefusedException(Resources.changeNotFound);
     const hunk = TextHunk.of(index, FileText.hasBom(index) ? `${Resources.byteOrderMark}${written}` : written, Resources.utf8Encoding);
-    await this.patcher.applyAsync(folders, hunk, signal, look);
+    await this.patcher.applyAsync(folders, hunk, signal);
   }
 
   // The texts git compares aren't the ones the person saw: either the file has changed since, or it still shows them and a filter gives git other lines.

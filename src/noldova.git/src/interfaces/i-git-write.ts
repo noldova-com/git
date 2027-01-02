@@ -5,9 +5,12 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import type { GitStatus, UndoMode } from "@noldova/git.protocol";
 
+import type { WriteComparison } from "../enums/write-comparison.ts";
+import type { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import type { StepTimes } from "../models/step-times.ts";
 import type { IWriteCheckpoint } from "./i-write-checkpoint.ts";
@@ -24,10 +27,16 @@ export interface IGitWrite {
   /** True when the write may take the status the change monitor vouches for, in place of reading it again: one the undo journal can put back. */
   readonly isVouchable?: boolean;
 
+  /** What the write compares once more right before it changes anything: the whole status, unless it says that less is enough. */
+  readonly comparison?: WriteComparison;
+
   refuse(status: GitStatus): void;
 
   /** False when the write checks what it changes itself, so a status that moved elsewhere in the repository doesn't refuse it. */
   isBasedOnStatus?(folders: RepositoryFolders): boolean;
+
+  /** Whether the local branches that differ between the two are all ones the write may change, without which it has no undo: by default, the one that was checked out. */
+  isOwn?(before: RefSnapshot, after: RefSnapshot): boolean;
 
   requestAsync(folders: RepositoryFolders, status: GitStatus, call: IWriteCall, signal?: AbortSignal): Promise<IPermissionRequest | null>;
 
@@ -35,8 +44,8 @@ export interface IGitWrite {
   prepareAsync?(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 
   /**
-   * Writes. `look` looks up once more which repository the folder is in and fails when it isn't the one the caller named; a write that waits for anything of its own
-   * calls it again right before it changes the repository or a file.
+   * Writes. Everything that takes time comes first. Right before each run of git that changes the repository, the program runner compares what the person saw and the
+   * repository once more through `WriteGuard`, and a write that changes files itself calls that right before it does; until it has passed once, nothing counts as sent.
    */
-  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal, look?: () => Promise<void>): Promise<void>;
+  runAsync(folders: RepositoryFolders, status: GitStatus, signal?: AbortSignal): Promise<void>;
 }

@@ -70,6 +70,7 @@ import {
   type RebaseStep,
   GitPushDestination,
   GitPushDestinationParams,
+  GitSeenRepository,
   GitPushParams,
   GitResolveParams,
   GitSaveFileParams, type GitShownFile,
@@ -78,6 +79,7 @@ import {
   GitStatusEntriesParams,
   GitStatusParams,
   GitTagAtParams,
+  type GitTag,
   GitTagParams,
   GitUndoCancelParams,
   GitUndoParams,
@@ -311,12 +313,25 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.unstageChangeMethod, GitRuntimeClient.changeParamsOf(folder, path, change, basedOn, repository).toJson());
   }
 
-  public async createBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
+  public async createBranchAsync(folder: string, name: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.createBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, null, seen).toJson());
   }
 
-  public async switchBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
+  public async switchBranchAsync(folder: string, name: string, basedOn: string, commit: string | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.switchBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit).toJson());
+  }
+
+  // Switches to a branch of the list the person saw, held to its commit there: the local one of the name, or else the remote's they chose, such as `origin/topic`, also one
+  // the list hasn't, which the runtime part then looks for or refuses.
+  public async switchListedBranchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null = null): Promise<void> {
+    const remote: string | null = remoteBranch === name || listed?.branches.includes(name) === true ? null : remoteBranch;
+    const commit: string | null = Object.isNull(remote) ? GitRuntimeClient.tipOf(listed, name) : listed?.remoteTips.find(t => t.branch === remote)?.id ?? null;
+    await this.context.requestAsync(GitNames.switchBranchMethod,
+      new GitBranchParams(folder, name, basedOn, undefined, commit, null, remote).toJson());
+  }
+
+  public static tipOf(listed: GitBranches | null, name: string): string | null {
+    return listed?.tips.find(t => t.branch === name)?.id ?? null;
   }
 
   public async commitAsync(folder: string, message: string, basedOn: string): Promise<string | null> {
@@ -329,16 +344,16 @@ export class GitRuntimeClient {
     return Object.isString(result) ? result : null;
   }
 
-  public async pushAsync(folder: string, basedOn: string, destination: string | null = null): Promise<void> {
-    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn, undefined, destination).toJson());
+  public async pushAsync(folder: string, basedOn: string, destination: string | null = null, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.pushMethod, new GitPushParams(folder, basedOn, undefined, destination, seen).toJson());
   }
 
   public async undoCommitAsync(folder: string, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.undoCommitMethod, new GitUndoCommitParams(folder, basedOn).toJson());
   }
 
-  public async forcePushAsync(folder: string, expected: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.forcePushMethod, new GitForcePushParams(folder, expected, basedOn).toJson());
+  public async forcePushAsync(folder: string, expected: string, basedOn: string, destination: string | null): Promise<void> {
+    await this.context.requestAsync(GitNames.forcePushMethod, new GitForcePushParams(folder, expected, basedOn, undefined, destination).toJson());
   }
 
   public async stashAsync(folder: string, message: string | null, includeUntracked: boolean, basedOn: string): Promise<void> {
@@ -349,28 +364,28 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.fetchMethod, new GitFetchParams(folder, basedOn, allRemotes).toJson());
   }
 
-  public async pullAsync(folder: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.pullMethod, new GitPullParams(folder, basedOn).toJson());
+  public async pullAsync(folder: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.pullMethod, new GitPullParams(folder, basedOn, undefined, seen).toJson());
   }
 
   public async createBranchAtAsync(folder: string, name: string, id: string, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.createBranchAtMethod, new GitBranchAtParams(folder, name, id, basedOn).toJson());
   }
 
-  public async renameBranchAsync(folder: string, name: string, newName: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.renameBranchMethod, new GitBranchRenameParams(folder, name, newName, basedOn).toJson());
+  public async renameBranchAsync(folder: string, name: string, newName: string, basedOn: string, commit: string | null): Promise<void> {
+    await this.context.requestAsync(GitNames.renameBranchMethod, new GitBranchRenameParams(folder, name, newName, basedOn, undefined, commit).toJson());
   }
 
-  public async deleteBranchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.deleteBranchMethod, new GitBranchParams(folder, name, basedOn).toJson());
+  public async deleteBranchAsync(folder: string, name: string, basedOn: string, commit: string | null): Promise<void> {
+    await this.context.requestAsync(GitNames.deleteBranchMethod, new GitBranchParams(folder, name, basedOn, undefined, commit).toJson());
   }
 
   public async createTagAsync(folder: string, name: string, id: string, basedOn: string): Promise<void> {
     await this.context.requestAsync(GitNames.createTagMethod, new GitTagAtParams(folder, name, id, basedOn).toJson());
   }
 
-  public async deleteTagAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.deleteTagMethod, new GitTagParams(folder, name, basedOn).toJson());
+  public async deleteTagAsync(folder: string, tag: GitTag, basedOn: string): Promise<void> {
+    await this.context.requestAsync(GitNames.deleteTagMethod, new GitTagParams(folder, tag.name, basedOn, undefined, tag.id, tag.object).toJson());
   }
 
   public async applyStashAsync(folder: string, id: string, basedOn: string): Promise<void> {
@@ -389,8 +404,8 @@ export class GitRuntimeClient {
     await this.context.requestAsync(GitNames.cherryPickMethod, new GitPickParams(folder, id, basedOn).toJson());
   }
 
-  public async mergeAsync(folder: string, id: string, basedOn: string): Promise<void> {
-    await this.context.requestAsync(GitNames.mergeMethod, new GitPickParams(folder, id, basedOn).toJson());
+  public async mergeAsync(folder: string, id: string, basedOn: string, seen: GitSeenRepository | null = null): Promise<void> {
+    await this.context.requestAsync(GitNames.mergeMethod, new GitPickParams(folder, id, basedOn, undefined, seen).toJson());
   }
 
   public async revertAsync(folder: string, id: string, basedOn: string): Promise<void> {
@@ -594,6 +609,6 @@ export class GitRuntimeClient {
     }
 
     return status.more ? new GitStatus(status.branch, status.head, status.upstream, entries, status.truncated, status.fingerprint, status.operation, status.remote,
-      status.uncheckedLfsFiles, status.fetchedAt) : status;
+      status.uncheckedLfsFiles, status.fetchedAt, false, undefined, status.repository) : status;
   }
 }

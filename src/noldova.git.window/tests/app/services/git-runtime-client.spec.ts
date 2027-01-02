@@ -10,9 +10,9 @@ import { LineChange } from "@noldova/code.editor.diff";
 import type { JsonValue } from "@noldova/context.json";
 import {
   ClonePhase, ConflictKind, ConflictResolution, DiffHunk, DiffLine, DiffScope, DiffScopeKind, FailureCode, FileState, GitAvatar, GitBranches,
-  GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
+  GitBranchTip, GitBranchTrack, GitCloneProgress, GitCommitPath, GitCommitPaths, GitCommitSigning, GitConflict, GitDiff, GitFailure, GitFileTexts, GitHooks,
   GitJournal, GitMarkerCheck, GitPrediction, GitPushDestination, GitRebaseCheck, GitRebaseCommit, GitRebasePlan, GitRebaseStepCheck, GitRemoteTracks, GitRepositoryScan,
-  GitStageProgress, GitStatus, GitStatusEntries, GitStatusEntriesParams, GitUndoProgress, LineKind, OperationKind, PredictionAction,
+  GitStageProgress, GitStatus, GitStatusEntries, GitStatusEntriesParams, GitTag, GitUndoProgress, LineKind, OperationKind, PredictionAction,
   PredictionOutcome, RebaseAction, RebaseCheckOutcome, RebaseStep, ScanEnd, SigningFormat
 } from "@noldova/git.protocol";
 import { FailureCode as DesktopCode } from "@noldova/desktop.protocol";
@@ -285,22 +285,51 @@ describe("GitRuntimeClient", () => {
     expect(String(context.callsOf("log")[0]?.[0])).toMatch(/^The Git view ignored an undo's progress event it could not read: ProtocolFieldException: The field \$\.progress /u);
   });
 
-  it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on", async () => {
+  it("sends a branch's rename and delete and a tag's create and delete with the fingerprint each was based on, and the commit it was shown at where there is one", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { "git.renameBranch": null, "git.deleteBranch": null, "git.createTag": null, "git.deleteTag": null });
     const client: GitRuntimeClient = new GitRuntimeClient(context);
     const id: string = "0123456789abcdef0123456789abcdef01234567";
 
-    await client.renameBranchAsync(folder, "old", "new", "f1");
-    await client.deleteBranchAsync(folder, "done", "f2");
+    await client.renameBranchAsync(folder, "old", "new", "f1", id);
+    await client.deleteBranchAsync(folder, "done", "f2", null);
     await client.createTagAsync(folder, "v1", id, "f3");
-    await client.deleteTagAsync(folder, "v1", "f4");
+    await client.deleteTagAsync(folder, new GitTag("v1", id, undefined, "b".repeat(40)), "f4");
 
     expect(context.callsOf("requestAsync")).toEqual([
-      ["git.renameBranch", { folder, name: "old", newName: "new", basedOn: "f1" }],
+      ["git.renameBranch", { folder, name: "old", newName: "new", basedOn: "f1", commit: id }],
       ["git.deleteBranch", { folder, name: "done", basedOn: "f2" }],
       ["git.createTag", { folder, name: "v1", id, basedOn: "f3" }],
-      ["git.deleteTag", { folder, name: "v1", basedOn: "f4" }]
+      ["git.deleteTag", { folder, name: "v1", basedOn: "f4", commit: id, object: "b".repeat(40) }]
+    ]);
+  });
+
+  it("switches to a listed branch at the commit it was listed with, and to the remote's branch that was chosen when the list has no local one of the name", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { "git.switchBranch": null });
+    const client: GitRuntimeClient = new GitRuntimeClient(context);
+    const id: string = "0123456789abcdef0123456789abcdef01234567";
+    const listed: GitBranches = new GitBranches("main", ["listed", "main"], ["origin", "second"], ["origin/elsewhere", "second/elsewhere", "second/listed", "stray"], [],
+      [new GitBranchTip("listed", id, "2027-01-01T10:00:00+01:00")], undefined,
+      [["origin/elsewhere", "a"], ["second/elsewhere", "b"], ["second/listed", "c"], ["stray", "d"]].map(([t = "", u = ""]) => new GitBranchTip(t, u.repeat(40), "2027-01-01T10:00:00+01:00")));
+    const unread: GitBranches = new GitBranches("main", ["main"], ["origin"], ["origin/elsewhere"]);
+
+    await client.switchListedBranchAsync(folder, "listed", "f1", listed, "second/listed");
+    await client.switchListedBranchAsync(folder, "elsewhere", "f1", listed, "second/elsewhere");
+    await client.switchListedBranchAsync(folder, "elsewhere", "f1", unread, "origin/elsewhere");
+    await client.switchListedBranchAsync(folder, "stray", "f1", listed, "stray");
+    await client.switchListedBranchAsync(folder, "gone", "f1", listed, "origin/gone");
+    await client.switchListedBranchAsync(folder, "unlisted", "f1", null);
+    await client.switchListedBranchAsync(folder, "unlisted", "f1", null, "origin/unlisted");
+
+    expect(context.callsOf("requestAsync")).toEqual([
+      ["git.switchBranch", { folder, name: "listed", basedOn: "f1", commit: id }],
+      ["git.switchBranch", { folder, name: "elsewhere", basedOn: "f1", commit: "b".repeat(40), remoteBranch: "second/elsewhere" }],
+      ["git.switchBranch", { folder, name: "elsewhere", basedOn: "f1", remoteBranch: "origin/elsewhere" }],
+      ["git.switchBranch", { folder, name: "stray", basedOn: "f1" }],
+      ["git.switchBranch", { folder, name: "gone", basedOn: "f1", remoteBranch: "origin/gone" }],
+      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1" }],
+      ["git.switchBranch", { folder, name: "unlisted", basedOn: "f1", remoteBranch: "origin/unlisted" }]
     ]);
   });
 
@@ -351,7 +380,7 @@ describe("GitRuntimeClient", () => {
     await client.switchBranchAsync(folder, "main", "f4");
     await client.commitAsync(folder, "Fix it", "f5");
     await client.pushAsync(folder, "f6");
-    await client.forcePushAsync(folder, "0123456789abcdef0123456789abcdef01234567", "f6");
+    await client.forcePushAsync(folder, "0123456789abcdef0123456789abcdef01234567", "f6", "to");
     await client.fetchAsync(folder, "f6");
     await client.fetchAsync(folder, "f6", true);
     await client.stashAsync(folder, "Lanes", false, "f6");
@@ -376,7 +405,7 @@ describe("GitRuntimeClient", () => {
       ["git.switchBranch", { folder, name: "main", basedOn: "f4" }],
       ["git.commit", { folder, message: "Fix it", basedOn: "f5" }],
       ["git.push", { folder, basedOn: "f6" }],
-      ["git.forcePush", { folder, expected: "0123456789abcdef0123456789abcdef01234567", basedOn: "f6" }],
+      ["git.forcePush", { folder, expected: "0123456789abcdef0123456789abcdef01234567", basedOn: "f6", destination: "to" }],
       ["git.fetch", { folder, basedOn: "f6" }],
       ["git.fetch", { folder, basedOn: "f6", allRemotes: true }],
       ["git.stash", { folder, message: "Lanes", includeUntracked: false, basedOn: "f6" }],

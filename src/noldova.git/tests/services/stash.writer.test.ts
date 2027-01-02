@@ -83,14 +83,14 @@ class StashRepository {
   }
 
   public async stashAsync(message: string | null, includeUntracked: boolean): Promise<GitJournalEntry> {
-    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashWriter(this.runner, this.statuses, message, includeUntracked), null);
+    await this.writes.runAsync(this.folders, await this.fingerprintAsync(), new StashWriter(this.runner, message, includeUntracked), null);
     const entry: GitJournalEntry | undefined = this.journal.read(this.folders.commonGitFolder).entries.at(-1);
     assert.ok(!Object.isUndefined(entry));
     return entry;
   }
 
   public async stashDirectlyAsync(): Promise<void> {
-    await new StashWriter(this.runner, this.statuses, null, true).runAsync(this.folders, await this.statuses.readAsync(this.folders));
+    await new StashWriter(this.runner, null, true).runAsync(this.folders, await this.statuses.readAsync(this.folders));
   }
 
   public async undoAsync(entry: GitJournalEntry): Promise<void> {
@@ -182,7 +182,7 @@ describe("StashWriter", () => {
     assert.deepEqual([await stashes.statusAsync(), (await stashes.stashListAsync()).length, untracked.method, untracked.undo, untracked.checkpoint, untracked.paths,
       tracked.undo],
       ["", 2, GitNames.stashMethod, UndoMode.Stash, await stashes.stashIdAsync(), [], UndoMode.Stash]);
-    assert.equal(await new StashWriter(runner, statuses, null, false).requestAsync(), null);
+    assert.equal(await new StashWriter(runner, null, false).requestAsync(), null);
   });
 
   test("refuses a folder without changes, or with only untracked files while they are left out, without running git stash", async () => {
@@ -283,7 +283,7 @@ describe("StashWriter", () => {
     const status = await statuses.readAsync(folders);
     const cut = new GitStatus(status.branch, status.head, status.upstream, status.entries, true, status.fingerprint, status.operation, status.remote);
 
-    assert.throws(() => new StashWriter(runner, statuses, null, true).refuse(cut), (error: unknown) => error instanceof StashUnlistedException && error.code === FailureCode.Refused);
+    assert.throws(() => new StashWriter(runner, null, true).refuse(cut), (error: unknown) => error instanceof StashUnlistedException && error.code === FailureCode.Refused);
   });
 
   test.each<[string, string[], string]>([
@@ -297,8 +297,6 @@ describe("StashWriter", () => {
     await repository.writeAsync("new.txt", "new\n");
     const status = await statuses.readAsync(folders);
     const scripted = new ScriptedRunnerFixture(supervisor.context);
-    const commands: string[] = [];
-    scripted.starting = command => commands.push(command);
     vi.spyOn(scripted, "runAsync").mockImplementationOnce(async run => {
       if (change.length > 0)
         await repository.runGitAsync(change);
@@ -311,10 +309,10 @@ describe("StashWriter", () => {
       return await runner.runAsync(run);
     });
 
-    await assert.rejects(new StashWriter(scripted, statuses, null, false).runAsync(folders, status), StatusMovedException);
+    await assert.rejects(writes.runAsync(folders, status.fingerprint, new StashWriter(scripted, null, false), null), StatusMovedException);
 
-    assert.deepEqual([commands.filter(t => t.includes("stash push")), await stashes.stashListAsync(), await readFile(path.join(repository.folder, file), "utf8")],
-      [[], [], file === "new.txt" ? "new\n" : "work\n"]);
+    assert.deepEqual([await stashes.stashListAsync(), await readFile(path.join(repository.folder, file), "utf8")],
+      [[], file === "new.txt" ? "new\n" : "work\n"]);
   });
 
   test("goes over the changes a fixed number of times, however many there are", async () => {
@@ -327,13 +325,9 @@ describe("StashWriter", () => {
         return Reflect.get(target, key, receiver);
       }
     });
-    const scripted = new ScriptedRunnerFixture(supervisor.context);
-    scripted.failing = "stash push";
     const many = new GitStatus(status.branch, status.head, status.upstream, entries, false, status.fingerprint, status.operation, status.remote);
 
-    vi.spyOn(statuses, "readUncountedAsync").mockResolvedValueOnce(many);
-
-    await assert.rejects(new StashWriter(scripted, statuses, null, false).runAsync(folders, many), GitFailedException);
+    await assert.rejects(new StashWriter(runner, null, false).runAsync(folders, many), NothingToStashException);
 
     assert.ok(reads < count * 10, `${reads} reads`);
   });

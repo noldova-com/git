@@ -113,7 +113,7 @@ describe("StatusParser", () => {
     assert.deepEqual([status.entries.length, status.entries.at(-1)?.path, status.truncated], [25_000, "f24999.txt", false]);
   });
 
-  test("keeps the version the index holds of each file changed in the working folder, or none for one git add -N marked", () => {
+  test("keeps the version the index holds of each file and submodule changed in the working folder, or none for one git add -N marked", () => {
     const status = StatusParser.parse(output(
       `1 .M N... 100644 100755 100644 ${HEAD} ${ID} a file.txt`,
       `1 M. N... 100644 100644 100644 ${HEAD} ${ID} staged.txt`,
@@ -126,7 +126,7 @@ describe("StatusParser", () => {
       "? new.txt"
     ), false);
 
-    assert.deepEqual([...status.versions], [["a file.txt", `H 100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `H 100644 ${ID} 0`]]);
+    assert.deepEqual([...status.versions], [["a file.txt", `H 100755 ${ID} 0`], ["marked.txt", null], ["moved.txt", null], ["renamed.txt", `H 100644 ${ID} 0`], ["module", `H 160000 ${ID} 0`]]);
   });
 
   test("keeps the versions of each stage the index holds of a file in conflict", () => {

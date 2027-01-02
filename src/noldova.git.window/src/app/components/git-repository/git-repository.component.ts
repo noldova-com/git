@@ -199,7 +199,7 @@ export class GitRepositoryComponent {
     return GitBranchMenuItem.localNameOf(branch, this.remotes());
   }
 
-  protected switchTo(folder: string, name: string): void {
+  protected switchTo(folder: string, name: string, remoteBranch: string | null = null): void {
     if (name === this.current())
       return;
     // The rows that ask for a switch show only once the status is read, so no status to switch from means a write runs.
@@ -208,11 +208,13 @@ export class GitRepositoryComponent {
       this.sayRunning(Resources.switchBranchTitle);
       return;
     }
-    void this.switchAsync(folder, name, status.fingerprint);
+    void this.switchAsync(folder, name, status.fingerprint, this.branches(), remoteBranch);
   }
 
-  private async switchAsync(folder: string, name: string, basedOn: string): Promise<void> {
-    await GitPendingSwitch.runAsync(folder, name, async () => { await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchBranchAsync(folder, name, basedOn)); });
+  private async switchAsync(folder: string, name: string, basedOn: string, listed: GitBranches | null, remoteBranch: string | null): Promise<void> {
+    await GitPendingSwitch.runAsync(folder, name, async () => {
+      await this.writeAsync(folder, Resources.switchBranchTitle, () => this.client.switchListedBranchAsync(folder, name, basedOn, listed, remoteBranch));
+    });
   }
 
   protected startRename(branch: string): void {
@@ -238,14 +240,15 @@ export class GitRepositoryComponent {
       this.sayRunning(Resources.renameBranchTitle);
       return;
     }
-    if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint)))
+    const commit: string | null = GitRuntimeClient.tipOf(this.branches(), branch);
+    if (await this.writeAsync(folder, Resources.renameBranchTitle, () => this.client.renameBranchAsync(folder, branch, name, status.fingerprint, commit)))
       this.renaming.set(null);
   }
 
   protected async newBranchAsync(folder: string, status: GitStatus): Promise<void> {
     await new GitWriteTarget(folder, status).askAsync(t => GitNewBranch.askAsync(this.dialogs, Resources.formatHistoryTitle(t.folder)), (asked, name) => {
-      const { folder: at, basedOn }: GitWriteTarget = asked.renewed(GitWriteTarget.of(this.folder(), this.status()));
-      return this.writeAsync(at, Resources.createBranchTitle, () => this.client.createBranchAsync(at, name, basedOn));
+      const { folder: at, basedOn, seen }: GitWriteTarget = asked;
+      return this.writeAsync(at, Resources.createBranchTitle, () => this.client.createBranchAsync(at, name, basedOn, seen));
     });
   }
 
@@ -254,10 +257,11 @@ export class GitRepositoryComponent {
   }
 
   protected deleteBranch(folder: string, branch: string, status: GitStatus): void {
-    void this.writeAsync(folder, Resources.deleteBranchTitle, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint));
+    const commit: string | null = GitRuntimeClient.tipOf(this.branches(), branch);
+    void this.writeAsync(folder, Resources.deleteBranchTitle, () => this.client.deleteBranchAsync(folder, branch, status.fingerprint, commit));
   }
 
-  protected deleteTag(folder: string, tag: string, status: GitStatus): void {
+  protected deleteTag(folder: string, tag: GitTag, status: GitStatus): void {
     void this.writeAsync(folder, Resources.deleteTagTitle, () => this.client.deleteTagAsync(folder, tag, status.fingerprint));
   }
 

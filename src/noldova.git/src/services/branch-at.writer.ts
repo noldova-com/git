@@ -9,18 +9,21 @@
 import type { IPermissionRequest } from "@noldova/desktop.runtime";
 import { GitNames, type GitStatus, UndoMode, UntrustedSource } from "@noldova/git.protocol";
 
+import { WriteComparison } from "../enums/write-comparison.ts";
 import { BranchExistsException } from "../exceptions/branch-exists.exception.ts";
 import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
 import { ProgramRun } from "../models/program-run.ts";
+import { RefSnapshot } from "../models/ref-snapshot.ts";
 import type { RepositoryFolders } from "../models/repository-folders.ts";
 import { Resources } from "../resources.ts";
 import type { ProgramRunner } from "./program-runner.ts";
 
 export class BranchAtWriter implements IGitWrite {
   public readonly method: string = GitNames.createBranchAtMethod;
+  public readonly comparison: WriteComparison = WriteComparison.Head;
   public readonly undo: UndoMode = UndoMode.Refs;
   private static readonly LIMITS: ProgramLimits = new ProgramLimits(Resources.writeOutputBytes, Resources.indexWriteMilliseconds);
   private readonly runner: ProgramRunner;
@@ -34,6 +37,10 @@ export class BranchAtWriter implements IGitWrite {
   }
 
   public refuse(): void {}
+
+  public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
+    return RefSnapshot.haveMovedOnly(before, after, [this.name]);
+  }
 
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;

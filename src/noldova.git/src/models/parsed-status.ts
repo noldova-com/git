@@ -34,8 +34,10 @@ export class ParsedStatus {
     remote: GitRemote | null,
     uncheckedLfsFiles: number,
     upstreamId: string | null,
-    fetchedAt: string | null): GitStatus {
+    fetchedAt: string | null,
+    repository: string | null = null): GitStatus {
     const upstream = Object.isNull(this.upstream) ? null : new StatusUpstream(this.upstream.name, this.upstream.ahead, this.upstream.behind, this.upstream.gone, upstreamId);
-    return new GitStatus(this.branch, this.head, upstream, entries, this.truncated, fingerprint, operation, remote, uncheckedLfsFiles, fetchedAt);
+    return new GitStatus(this.branch, this.head, upstream, entries, this.truncated, fingerprint, operation, remote, uncheckedLfsFiles, fetchedAt, false, undefined,
+      repository);
   }
 }

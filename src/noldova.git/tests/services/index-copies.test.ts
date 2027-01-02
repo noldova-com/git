@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -37,6 +37,7 @@ describe("IndexCopies", () => {
   afterEach(async () => {
     vi.mocked(access).mockReset();
     vi.mocked(rm).mockReset();
+    vi.mocked(stat).mockReset();
     await rm(gitFolder, { recursive: true, force: true });
   });
 
@@ -62,7 +63,26 @@ describe("IndexCopies", () => {
     await rm(path.join(gitFolder, "index"));
     await readAsync();
 
-    assert.deepEqual([read, await IndexCopies.markAsync(gitFolder)], [[null, file, null, null], null]);
+    assert.deepEqual(read, [null, file, null, null]);
+  });
+
+  test("tells no index from one that can't be read, which is never known to be the same", async () => {
+    const index = path.join(gitFolder, "index");
+    const before = await IndexCopies.markAsync(gitFolder);
+    await rm(index);
+    const gone = await IndexCopies.markAsync(gitFolder);
+    const isStillGone = await IndexCopies.isStillAsync(gitFolder, gone);
+    await mkdir(index);
+    const unread = await IndexCopies.markAsync(gitFolder);
+
+    assert.ok(!Object.isNull(before) && !Object.isNull(gone) && before !== gone);
+    assert.deepEqual([isStillGone, unread, await IndexCopies.isStillAsync(gitFolder, unread), await IndexCopies.isStillAsync(gitFolder, gone)], [true, null, false, false]);
+  });
+
+  test("marks an index the system can't look up as one that can't be read, not as none", async () => {
+    vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error("EIO"), { code: "EIO", syscall: "stat" }));
+
+    assert.equal(await IndexCopies.markAsync(gitFolder), null);
   });
 
   test("reads the index itself when the copy is gone or can't be looked for", async () => {

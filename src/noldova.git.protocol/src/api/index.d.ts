@@ -1222,6 +1222,12 @@ export declare class GitBranches {
   public readonly tips: readonly GitBranchTip[];
 
   /**
+   * The commit each of `remoteBranches` points at, in git's order, without one that points at no commit; empty when they weren't read; untrusted. Its JSON form leaves the
+   * field out when empty.
+   */
+  public readonly remoteTips: readonly GitBranchTip[];
+
+  /**
    * Creates the branches.
    * @param current The checked-out branch, or `null`; not empty.
    * @param branches The local branches; none empty.
@@ -1230,7 +1236,8 @@ export declare class GitBranches {
    * @param tracks How far branches are from their upstreams; each one of `branches`; none by default.
    * @param tips The commit each local branch points at; each one of `branches`, each branch once; none by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the current branch, a branch or a remote is empty, a remote branch is a name git refuses, a track names no local branch, or a tip names no local branch or one twice.
+   * @param remoteTips The commit each of `remoteBranches` points at; each one of `remoteBranches`, each branch once; none by default.
+   * @throws {ProtocolFieldException} When the current branch, a branch or a remote is empty, a remote branch is a name git refuses, a track names no local branch, a tip names no local branch or one twice, or a remote tip names no remote's branch or one twice.
    * @example
    * ```ts
    * import { GitBranches } from "@noldova/git.protocol";
@@ -1238,7 +1245,7 @@ export declare class GitBranches {
    * ```
    */
   public constructor(current: string | null, branches: readonly string[], remotes: readonly string[], remoteBranches: readonly string[], tracks?: readonly GitBranchTrack[],
-    tips?: readonly GitBranchTip[], reader?: JsonReader);
+    tips?: readonly GitBranchTip[], reader?: JsonReader, remoteTips?: readonly GitBranchTip[]);
 
   /**
    * Reads the branches from their JSON form.
@@ -1256,7 +1263,7 @@ export declare class GitBranches {
   public static fromJson(value: unknown, path?: string): GitBranches;
 
   /**
-   * Writes the branches' JSON form, with the fields `current`, `branches`, `remotes`, `remoteBranches`, `tracks` and `tips`.
+   * Writes the branches' JSON form, with the fields `current`, `branches`, `remotes`, `remoteBranches`, `tracks` and `tips`, and `remoteTips` when there are any.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -1684,13 +1691,20 @@ export declare class GitRemote {
   public readonly transport: RemoteTransport;
 
   /**
+   * Where a fetch from the remote goes, as a mark that says only whether it is still the same place: a hash of the remote's name, of its addresses after
+   * the person's `insteadOf` settings and of the settings that send a push elsewhere, which holds no address itself. `null` when it wasn't read; its JSON form leaves the field out then.
+   */
+  public readonly location: string | null;
+
+  /**
    * Creates the remote.
    * @param name The remote's name; not empty.
    * @param host The host, or `null`; a bare host name, not empty.
    * @param path The repository's path on the host, or `null`; not empty, without a scheme, userinfo, a query, a fragment, a leading `/` or an empty, `.` or `..` segment.
    * @param transport How git reaches the remote.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the name is empty, the host is empty or holds `@`, `:`, `/`, `?`, `#` or a space,
+   * @param location The mark of where a fetch goes; not empty, or `null`, the default.
+   * @throws {ProtocolFieldException} When the name or the location is empty, the host is empty or holds `@`, `:`, `/`, `?`, `#` or a space,
    * or the path is empty, holds `://`, `@`, `?` or `#`, starts with `/`, or has an empty, `.` or `..` segment between `/` or `\` separators, `%2e` counting as a dot.
    * @example
    * ```ts
@@ -1698,7 +1712,7 @@ export declare class GitRemote {
    * export const remote: GitRemote = new GitRemote("origin", "host.example", "team/repo", RemoteTransport.Https);
    * ```
    */
-  public constructor(name: string, host: string | null, path: string | null, transport: RemoteTransport, reader?: JsonReader);
+  public constructor(name: string, host: string | null, path: string | null, transport: RemoteTransport, reader?: JsonReader, location?: string | null);
 
   /**
    * Reads the remote from its JSON form.
@@ -1716,7 +1730,7 @@ export declare class GitRemote {
   public static fromJson(value: unknown, path?: string): GitRemote;
 
   /**
-   * Writes the remote's JSON form, with the fields `name`, `host`, `path` and `transport`.
+   * Writes the remote's JSON form, with the fields `name`, `host`, `path` and `transport`, and `location` when it was read.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -1868,7 +1882,7 @@ export declare class GitStatus {
   public readonly truncated: boolean;
 
   /**
-   * What the runtime read the status from, which changes when HEAD, the index or a changed path does; a write takes the fingerprint its caller
+   * What the runtime read the status from, which changes when HEAD, the index, a changed path, the repository at the folder or the address its remote fetches from does; a write takes the fingerprint its caller
    * showed and fails as `Stale` when it has moved.
    */
   public readonly fingerprint: string;
@@ -1899,6 +1913,13 @@ export declare class GitStatus {
   public readonly more: boolean;
 
   /**
+   * The repository the status was read in, as a mark that says only whether it is still the same one: a hash of the paths of its top folder and git folder and of
+   * the folders' own device and file numbers, as {@link GitFileTexts.repository} has it. Another repository put at the same path has another mark, also on the
+   * same branch and commit. `null` when it wasn't read; its JSON form leaves the field out then.
+   */
+  public readonly repository: string | null;
+
+  /**
    * Creates the status.
    * @param branch The branch, or `null`; not empty.
    * @param head HEAD's full id, or `null`.
@@ -1912,7 +1933,8 @@ export declare class GitStatus {
    * @param fetchedAt When the repository last fetched, as an ISO 8601 date and time with its offset, or `null`, the default.
    * @param more Whether more changed paths follow; `false` by default.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the branch or the fingerprint is empty, HEAD isn't a full object id, the unchecked count isn't a whole number
+   * @param repository The mark of the repository; not empty, or `null`, the default.
+   * @throws {ProtocolFieldException} When the branch, the fingerprint or the repository is empty, HEAD isn't a full object id, the unchecked count isn't a whole number
    * of zero or more, the fetch time isn't an ISO 8601 date and time, or `more` is true with no entries.
    * @example
    * ```ts
@@ -1932,7 +1954,8 @@ export declare class GitStatus {
     uncheckedLfsFiles?: number,
     fetchedAt?: string | null,
     more?: boolean,
-    reader?: JsonReader);
+    reader?: JsonReader,
+    repository?: string | null);
 
   /**
    * Reads the status from its JSON form.
@@ -1953,12 +1976,142 @@ export declare class GitStatus {
 
   /**
    * Writes the status's JSON form, with the fields `branch`, `head`, `upstream`, `entries`, `truncated`, `fingerprint`, `operation`, `remote`, `uncheckedLfsFiles` and `fetchedAt`,
-   * and `more` when it is true.
+   * `more` when it is true, and `repository` when it was read.
    * @returns The JSON object.
    * @example
    * ```ts
    * import { GitStatus, type JsonObject } from "@noldova/git.protocol";
    * export const json: JsonObject = new GitStatus(null, null, null, [], false, "4f2a", null, null).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A repository as the person saw it when they chose an action on it, which the action's call carries: the runtime compares every part with the repository as it is
+ * right before it runs git, in the write's own turn, and refuses the call as `Stale` when one is another or can't be read anymore.
+ * @example
+ * ```ts
+ * import { GitPullParams, GitSeenRepository, type GitStatus } from "@noldova/git.protocol";
+ * export function pullOf(folder: string, status: GitStatus): GitPullParams {
+ *   return new GitPullParams(folder, status.fingerprint, undefined, GitSeenRepository.withRemoteOf(status));
+ * }
+ * ```
+ */
+export declare class GitSeenRepository {
+  /**
+   * The repository's mark, as {@link GitStatus.repository} has it, or `null` when the status had none.
+   */
+  public readonly repository: string | null;
+
+  /**
+   * The branch that was checked out, or `null` when HEAD was detached.
+   */
+  public readonly branch: string | null;
+
+  /**
+   * The full id of the branch's last commit, or `null` before the first one.
+   */
+  public readonly head: string | null;
+
+  /**
+   * The branch's upstream, such as `origin/main`, or `null` for an action that doesn't use it; then neither `upstreamId` nor `location` is compared.
+   */
+  public readonly upstream: string | null;
+
+  /**
+   * The upstream's commit, or `null` when it had none.
+   */
+  public readonly upstreamId: string | null;
+
+  /**
+   * The mark of the remote's addresses, as {@link GitRemote.location} has it, or `null` when the status had none.
+   */
+  public readonly location: string | null;
+
+  /**
+   * Creates the record.
+   * @param repository The repository's mark, or `null`; not empty.
+   * @param branch The branch, or `null`; not empty.
+   * @param head The last commit's full id, or `null`.
+   * @param upstream The upstream, or `null`, the default; not empty.
+   * @param upstreamId The upstream's commit, or `null`, the default.
+   * @param location The mark of the remote's addresses, or `null`, the default; not empty.
+   * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @throws {ProtocolFieldException} When a text is empty, or a commit isn't a full object id.
+   * @example
+   * ```ts
+   * import { GitSeenRepository } from "@noldova/git.protocol";
+   * export const seen: GitSeenRepository = new GitSeenRepository("7d1f", "main", "0123456789abcdef0123456789abcdef01234567");
+   * ```
+   */
+  public constructor(repository: string | null, branch: string | null, head: string | null, upstream?: string | null, upstreamId?: string | null,
+    location?: string | null, reader?: JsonReader);
+
+  /**
+   * Takes what an action on the branch itself uses, such as a merge or a new branch: the repository, the branch and its commit.
+   * @param status The status the person saw.
+   * @returns The record.
+   * @example
+   * ```ts
+   * import { GitSeenRepository, type GitStatus } from "@noldova/git.protocol";
+   * export function seenOf(status: GitStatus): GitSeenRepository {
+   *   return GitSeenRepository.of(status);
+   * }
+   * ```
+   */
+  public static of(status: GitStatus): GitSeenRepository;
+
+  /**
+   * Takes what an action with the remote uses, such as a pull or a push: also the upstream, its commit and the remote's addresses.
+   * @param status The status the person saw.
+   * @returns The record.
+   * @example
+   * ```ts
+   * import { GitSeenRepository, type GitStatus } from "@noldova/git.protocol";
+   * export function seenOf(status: GitStatus): GitSeenRepository {
+   *   return GitSeenRepository.withRemoteOf(status);
+   * }
+   * ```
+   */
+  public static withRemoteOf(status: GitStatus): GitSeenRepository;
+
+  /**
+   * Reads the record from its JSON form.
+   * @param value The parsed JSON value, untrusted.
+   * @param path The record's path in error messages; `$` by default.
+   * @returns The record.
+   * @throws {JsonException} When the value isn't an object, or a field is missing or of the wrong type; it comes from `@noldova/context.json`.
+   * @throws {ProtocolFieldException} When the value holds an unknown field, or a field's value is invalid.
+   * @example
+   * ```ts
+   * import { GitSeenRepository } from "@noldova/git.protocol";
+   * export const seen: GitSeenRepository = GitSeenRepository.fromJson({ repository: "7d1f", branch: "main", head: null, upstream: null, upstreamId: null, location: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): GitSeenRepository;
+
+  /**
+   * Answers whether the repository is still as the person saw it, in every part the record holds.
+   * @param status The repository's status now.
+   * @returns Whether nothing the record holds is another now.
+   * @example
+   * ```ts
+   * import type { GitSeenRepository, GitStatus } from "@noldova/git.protocol";
+   * export function hasMoved(seen: GitSeenRepository, status: GitStatus): boolean {
+   *   return !seen.isStill(status);
+   * }
+   * ```
+   */
+  public isStill(status: GitStatus): boolean;
+
+  /**
+   * Writes the record's JSON form, with the fields `repository`, `branch`, `head`, `upstream`, `upstreamId` and `location`.
+   * @returns The JSON object.
+   * @example
+   * ```ts
+   * import { GitSeenRepository, type JsonObject } from "@noldova/git.protocol";
+   * export const json: JsonObject = new GitSeenRepository(null, "main", null).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -3147,20 +3300,43 @@ export declare class GitBranchParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the branch must still be at, or `null`, for no check. `git.switchBranch` and `git.deleteBranch` take it: the call fails as `Stale` with nothing
+   * written when the branch is at another commit or gone. With `remoteBranch` it is that branch's commit. Its JSON form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
+   * The repository as the person saw it when they chose the action, or `null`. With it the call is held to what it names in place of the whole status, so files that
+   * changed since don't matter: it fails as `Stale`, with nothing written, when any part of it is another now. Its JSON form leaves the field out when `null`.
+   */
+  public readonly seen: GitSeenRepository | null;
+
+  /**
+   * The remote's branch the person chose while no local one had the name, `<remote>/<name>` such as `origin/topic`, or `null`. Only `git.switchBranch` takes it: it
+   * makes the local branch from that one, whatever other remotes have, and fails as `Stale`, with nothing written, when that one is gone or there is a local branch of
+   * the name by then. Its JSON form leaves the field out when `null`.
+   */
+  public readonly remoteBranch: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param name The branch's name; one git accepts, 1 to 255 characters, not starting with `-`.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, the name is one
-   * `git check-ref-format --branch` refuses, starts with `-` or is longer than 255 characters, or the fingerprint is empty.
+   * @param commit The full id of the commit the branch must be at, or `null`, the default.
+   * @param seen The repository as the person saw it, or `null`, the default.
+   * @param remoteBranch The remote's branch to make the local one from, one git accepts that ends with `/` and the name, or `null`, the default.
+   * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, the commit isn't a full object id, the name is one
+   * `git check-ref-format --branch` refuses, starts with `-` or is longer than 255 characters, the fingerprint is empty, or the remote's branch isn't one of the name.
    * @example
    * ```ts
    * import { GitBranchParams } from "@noldova/git.protocol";
    * export const params: GitBranchParams = new GitBranchParams("C:\\work\\repo", "main", "4f2a");
    * ```
    */
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null, seen?: GitSeenRepository | null,
+    remoteBranch?: string | null);
 
   /**
    * Answers whether the parameters take the name, by the rules {@link GitBranchParams.name} lists, so a caller can check a name before it asks.
@@ -3190,7 +3366,7 @@ export declare class GitBranchParams {
   public static fromJson(value: unknown, path?: string): GitBranchParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit`, `seen` and `remoteBranch` when there is one.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3287,10 +3463,17 @@ export declare class GitPullParams {
   public readonly basedOn: string;
 
   /**
+   * The repository as the person saw it when they chose the action, or `null`. With it the call is held to what it names in place of the whole status, so files that
+   * changed since don't matter: it fails as `Stale`, with nothing written, when any part of it is another now. Its JSON form leaves the field out when `null`.
+   */
+  public readonly seen: GitSeenRepository | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param seen The repository as the person saw it, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the fingerprint is empty.
    * @example
    * ```ts
@@ -3298,7 +3481,7 @@ export declare class GitPullParams {
    * export const params: GitPullParams = new GitPullParams("C:\\work\\repo", "4f2a");
    * ```
    */
-  public constructor(folder: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, basedOn: string, reader?: JsonReader, seen?: GitSeenRepository | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -3344,9 +3527,17 @@ export declare class GitPushDestination {
   public readonly id: string;
 
   /**
+   * Each address a push goes to, in git's order, as its host, with a port it names, and its path, such as `github.com/team/repo`, never with userinfo, a query or
+   * a folder of this computer: an empty text stands for an address that has nothing to show. Empty when the runtime gave none, and then left out of the JSON form;
+   * untrusted.
+   */
+  public readonly places: readonly string[];
+
+  /**
    * Creates the destination.
    * @param id The mark; not empty.
    * @param reader The reader the value came from, so an error names the field by its path; omitted for a value that didn't come from JSON.
+   * @param places Each address's place, an empty text for one with nothing to show; none by default.
    * @throws {ProtocolFieldException} When the mark is empty.
    * @example
    * ```ts
@@ -3354,7 +3545,7 @@ export declare class GitPushDestination {
    * export const destination: GitPushDestination = new GitPushDestination("9c1e");
    * ```
    */
-  public constructor(id: string, reader?: JsonReader);
+  public constructor(id: string, reader?: JsonReader, places?: readonly string[]);
 
   /**
    * Reads the destination from its JSON form.
@@ -3372,7 +3563,7 @@ export declare class GitPushDestination {
   public static fromJson(value: unknown, path?: string): GitPushDestination;
 
   /**
-   * Writes the destination's JSON form, with the field `id`.
+   * Writes the destination's JSON form, with the field `id`, and `places` when it has any.
    * @returns The JSON object.
    * @example
    * ```ts
@@ -3468,11 +3659,18 @@ export declare class GitPushParams {
   public readonly destination: string | null;
 
   /**
+   * The repository as the person saw it when they chose the action, or `null`. With it the call is held to what it names in place of the whole status, so files that
+   * changed since don't matter: it fails as `Stale`, with nothing written, when any part of it is another now. Its JSON form leaves the field out when `null`.
+   */
+  public readonly seen: GitSeenRepository | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute, at most 4096 characters.
    * @param basedOn The status's fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
    * @param destination The mark of the destination read earlier, not empty, or null, the default, for none.
+   * @param seen The repository as the person saw it, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute or is too long, or the fingerprint or the mark is empty.
    * @example
    * ```ts
@@ -3480,7 +3678,7 @@ export declare class GitPushParams {
    * export const params: GitPushParams = new GitPushParams("C:\\work\\repo", "4f2a");
    * ```
    */
-  public constructor(folder: string, basedOn: string, reader?: JsonReader, destination?: string | null);
+  public constructor(folder: string, basedOn: string, reader?: JsonReader, destination?: string | null, seen?: GitSeenRepository | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4517,15 +4715,22 @@ export declare class GitBranchRenameParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the branch was shown at, or `null`, for no check. The call fails as `Stale` with nothing written when the branch is at another commit or gone. Its JSON
+   * form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param name The branch's name; a valid branch name.
    * @param newName The new name; a valid branch name.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param commit The full id of the commit the branch was shown at, or `null`, the default.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, name: string, newName: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, newName: string, basedOn: string, reader?: JsonReader, commit?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4538,7 +4743,7 @@ export declare class GitBranchRenameParams {
   public static fromJson(value: unknown, path?: string): GitBranchRenameParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name`, `newName` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name`, `newName` and `basedOn`, and `commit` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -4626,14 +4831,28 @@ export declare class GitTagParams {
   public readonly basedOn: string;
 
   /**
+   * The commit the tag was shown at, or `null`, for no check. The call fails as `Stale` with nothing written when the tag is at another commit or gone. Its JSON
+   * form leaves the field out when `null`.
+   */
+  public readonly commit: string | null;
+
+  /**
+   * The object the tag named itself as it was shown, or `null`, for no check: an annotated tag's own, and the commit for a lightweight tag, which has none of its own. The
+   * call fails as `Stale` with nothing written when the tag names another object, also when that is another tag at the same commit. Its JSON form leaves the field out when `null`.
+   */
+  public readonly object: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param name The tag's name; a valid ref name, by the rules of a branch's.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param commit The full id of the commit the tag was shown at, or `null`, the default.
+   * @param object The full id of the tag's own object as it was shown, or `null`, the default.
    * @throws {ProtocolFieldException} When a value breaks its rule above.
    */
-  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, name: string, basedOn: string, reader?: JsonReader, commit?: string | null, object?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4646,7 +4865,7 @@ export declare class GitTagParams {
   public static fromJson(value: unknown, path?: string): GitTagParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `name` and `basedOn`, and `commit` and `object` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -4678,14 +4897,21 @@ export declare class GitPickParams {
   public readonly basedOn: string;
 
   /**
+   * The repository as the person saw it when they chose the action, or `null`. With it the call is held to what it names in place of the whole status, so files that
+   * changed since don't matter: it fails as `Stale`, with nothing written, when any part of it is another now. Its JSON form leaves the field out when `null`.
+   */
+  public readonly seen: GitSeenRepository | null;
+
+  /**
    * Creates the parameters.
    * @param folder The folder; absolute.
    * @param id The commit's full id.
    * @param basedOn The status fingerprint; not empty.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param seen The repository as the person saw it, or `null`, the default.
    * @throws {ProtocolFieldException} When the folder isn't absolute, the id isn't a full object id, or the fingerprint is empty.
    */
-  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, id: string, basedOn: string, reader?: JsonReader, seen?: GitSeenRepository | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -4903,13 +5129,20 @@ export declare class GitTag {
   public readonly id: string;
 
   /**
+   * The full id of the object the tag names itself: an annotated tag's own, and the commit, the same as `id`, for a lightweight tag, which has none of its own; `null` when
+   * it wasn't read. Its JSON form leaves the field out when `null`.
+   */
+  public readonly object: string | null;
+
+  /**
    * Creates the tag.
    * @param name The name; one line, not empty.
    * @param id The commit's full id.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
-   * @throws {ProtocolFieldException} When the name is empty or not one line, or the id isn't a full object id.
+   * @param object The full id of the object the tag names itself, or `null`, the default.
+   * @throws {ProtocolFieldException} When the name is empty or not one line, or an id isn't a full object id.
    */
-  public constructor(name: string, id: string, reader?: JsonReader);
+  public constructor(name: string, id: string, reader?: JsonReader, object?: string | null);
 
   /**
    * Reads the tag from its JSON form.
@@ -4922,7 +5155,7 @@ export declare class GitTag {
   public static fromJson(value: unknown, path?: string): GitTag;
 
   /**
-   * Writes the tag's JSON form, with the fields `name` and `id`.
+   * Writes the tag's JSON form, with the fields `name` and `id`, and `object` when it was read.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;
@@ -6212,14 +6445,20 @@ export declare class GitForcePushParams {
   public readonly basedOn: string;
 
   /**
+   * The {@link GitPushDestination.id} read earlier; the call pushes nothing and fails as `Stale` when a push goes elsewhere by now. Null pushes to wherever the remote says.
+   */
+  public readonly destination: string | null;
+
+  /**
    * Creates the parameters.
    * @param folder The repository's folder.
    * @param expected The commit the person saw on the remote's branch.
    * @param basedOn The status fingerprint.
    * @param reader The reader the values came from, so an error names the field by its path; omitted for values that didn't come from JSON.
+   * @param destination The mark of the destination read earlier, not empty, or null, the default, for none.
    * @throws {ProtocolFieldException} When a field holds a value the protocol refuses.
    */
-  public constructor(folder: string, expected: string, basedOn: string, reader?: JsonReader);
+  public constructor(folder: string, expected: string, basedOn: string, reader?: JsonReader, destination?: string | null);
 
   /**
    * Reads the parameters from their JSON form.
@@ -6232,7 +6471,7 @@ export declare class GitForcePushParams {
   public static fromJson(value: unknown, path?: string): GitForcePushParams;
 
   /**
-   * Writes the parameters' JSON form, with the fields `folder`, `expected` and `basedOn`.
+   * Writes the parameters' JSON form, with the fields `folder`, `expected` and `basedOn`, and `destination` when there is one.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

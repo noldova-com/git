@@ -66,6 +66,7 @@ class TwoRepositories {
         }
         return this.statusOf(folder).toJson();
       }
+      this.isSwitched ||= method === "git.switchBranch";
       if (method === "git.journal" && this.holdsJournal && GitFolderParams.fromJson(params).folder === TwoRepositories.first)
         await new Promise<void>(resolve => this.release = resolve);
       return GitFixtures.answerFor(answers, method);
@@ -73,12 +74,14 @@ class TwoRepositories {
   }
 
   public clean: boolean = false;
+  private isSwitched: boolean = false;
   // Refuses the next discard as stale, and holds the read of the first repository's status after it.
   public refuses: boolean = false;
 
   public statusOf(folder: string): GitStatus {
     const entries = ["src/a.ts", "src/b.ts"].map(t => GitFixtures.entry(t, FileState.Unmodified, FileState.Modified));
-    return GitFixtures.status(this.clean ? [] : entries, new StatusUpstream("origin/main", 1, 1, false, "c".repeat(40)), { fingerprint: `of ${folder}` });
+    return GitFixtures.status(this.clean ? [] : entries, new StatusUpstream("origin/main", 1, 1, false, "c".repeat(40)), { fingerprint: `of ${folder}`,
+      ...this.isSwitched ? { branch: "topic", head: "c".repeat(40) } : {} });
   }
 
   public mount<T>(component: Type<T>, instance: string | null = null): ComponentFixture<T> {
@@ -160,7 +163,7 @@ describe("Git actions that ask before they write", () => {
     await Wait.until(() => document.querySelector<HTMLButtonElement>("nol-git-bulk-branch-dialog .create")?.disabled === false);
     await pressAsync("nol-git-bulk-branch-dialog .create");
   };
-  const branch: readonly unknown[] = [["git.createBranch", { folder: first, name: "topic-2", basedOn }]];
+  const branch: readonly unknown[] = [["git.createBranch", { folder: first, name: "topic-2", basedOn, seen: GitFixtures.seen() }]];
   const asks: readonly (readonly [string, Ask, string, () => Promise<void>, readonly unknown[], readonly unknown[]])[] = [
     ...discards.map(([name, ask]) => [name, ask, "nol-git-discard-dialog", () => pressAsync("nol-git-discard-dialog .discard"), [], left] as const),
     ["New branch in the Git view", async t => void (await t.mountViewAsync()).newBranchAsync(), "nol-git-bulk-branch-dialog", nameAsync, branch, []],
@@ -187,10 +190,10 @@ describe("Git actions that ask before they write", () => {
       chip("topic")?.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true }));
       await pressAsync(".option.merge");
     }, "nol-git-switch-merge-dialog", () => pressAsync("nol-git-switch-merge-dialog .switch-merge"),
-    [["git.switchBranch", { folder: first, name: "topic", basedOn }], ["git.merge", { folder: first, id: "b".repeat(40), basedOn }]], []],
+    [["git.switchBranch", { folder: first, name: "topic", basedOn, commit: "c".repeat(40) }], ["git.merge", { folder: first, id: "b".repeat(40), basedOn }]], []],
     ["Force push", async t => {
       const state: GitViewStateService = await t.mountViewAsync();
-      const offer: GitForcePushOffer | null = GitForcePushOffer.of(first, state.status());
+      const offer: GitForcePushOffer | null = GitForcePushOffer.of(first, state.status(), "to");
       if (Object.isNull(offer))
         throw new Error("The status offers no force push.");
       void state.offerForcePushAsync(offer);

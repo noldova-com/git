@@ -396,7 +396,7 @@ describe("GitHistoryComponent reads and writes", () => {
     await GitFixtures.untilAsync(() => created().length > 0);
 
     expect(cancelled).toEqual([]);
-    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1" }]);
+    expect(created()).toEqual([{ folder: GitFixtures.folder, name: "feature/kit", basedOn: "f1", seen: GitFixtures.seen() }]);
   });
 
   it("says when there are no commits, when Git refused the read and when the read was lost", async () => {

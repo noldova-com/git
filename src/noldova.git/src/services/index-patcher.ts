@@ -54,10 +54,10 @@ export class IndexPatcher {
     return new WholeFileDiff(rows, file.hunks.flatMap(t => t.lines));
   }
 
-  public async applyAsync(folders: RepositoryFolders, hunk: Buffer, signal?: AbortSignal, look: () => Promise<void> = () => Promise.resolve()): Promise<void> {
+  public async applyAsync(folders: RepositoryFolders, hunk: Buffer, signal?: AbortSignal): Promise<void> {
     const options = new GitArguments([...Resources.applyCachedArguments, Resources.standardInput]);
     const run = ProgramRun.writeGit(options, folders.top, folders.gitFolder, folders.commonGitFolder, IndexPatcher.WRITE_LIMITS, signal);
-    const result = await this.runner.runAsync(run.withInput(this.patchOf(hunk)).after(look));
+    const result = await this.runner.runAsync(run.withInput(this.patchOf(hunk)));
     if (result.exit.code !== 0)
       throw new GitFailedException(Resources.applyCommand, { text: result.errors.toString(Resources.utf8Encoding), source: UntrustedSource.Repository });
   }

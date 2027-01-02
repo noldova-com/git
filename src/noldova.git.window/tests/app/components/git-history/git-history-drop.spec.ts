@@ -12,13 +12,14 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { LinkPlace } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
-import { FailureCode, FileState, GitCommit, GitGraph, GitGraphCommit, GitPrediction, GitRef, GitRemote, PredictionOutcome, RefKind, RemoteTransport } from "@noldova/git.protocol";
+import { FailureCode, FileState, GitCommit, GitGraph, GitGraphCommit, GitPrediction, GitRef, GitRemote, GitSeenRepository, type GitStatus, PredictionOutcome, RefKind, RemoteTransport, type StatusEntry, type StatusUpstream } from "@noldova/git.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { GitHistoryComponent } from "../../../../src/app/components/git-history/git-history.component.ts";
 import { GitPullRequests } from "../../../../src/app/services/git-pull-requests.ts";
 import { GitRebaseTarget, GitRebasing } from "../../../../src/app/services/git-rebasing.ts";
-import { GitFixtures } from "../../../fixtures/git-fixtures.fixture.ts";
+import { Resources } from "../../../../src/resources.ts";
+import { GitFixtures, type IFixtureStatusOptions } from "../../../fixtures/git-fixtures.fixture.ts";
 import { GitHeldRequests } from "../../../fixtures/git-held-requests.fixture.ts";
 import { Wait } from "../../../fixtures/wait.fixture.ts";
 
@@ -42,6 +43,10 @@ describe("GitHistoryComponent branch drops", () => {
     commitOf("b", ["c"], "First", [new GitRef(RefKind.Branch, "feature"), new GitRef(RefKind.RemoteBranch, "origin/feature")]),
     commitOf("c", [], "Start", [new GitRef(RefKind.Branch, "topic"), new GitRef(RefKind.RemoteBranch, "origin/other")])
   ], false);
+  // A status of the branch and commit the graph shows checked out.
+  const statusOf = (entries: readonly StatusEntry[] = [], upstream: StatusUpstream | null = null, options: IFixtureStatusOptions = {}): GitStatus =>
+    GitFixtures.status(entries, upstream, { head: "a".repeat(40), repository: "r1", ...options });
+  const seen = new GitSeenRepository("r1", "main", "a".repeat(40)).toJson();
   const clean: JsonValue = new GitPrediction(PredictionOutcome.Clean, []).toJson();
 
   const mount = (context: FakeWindowPartContext): MountedHistory => {
@@ -74,7 +79,7 @@ describe("GitHistoryComponent branch drops", () => {
 
   it("drags only branch chips, drops on another branch's chip, and merges the dropped branch into the current one on its status", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": GitFixtures.status().toJson(), "git.predict": clean, "git.merge": null });
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": statusOf().toJson(), "git.predict": clean, "git.merge": null });
     const { element } = mount(context);
     await readyAsync(element, context);
     await until(() => chip(element, "main").getAttribute("draggable") === "true");
@@ -90,7 +95,7 @@ describe("GitHistoryComponent branch drops", () => {
     await until(() => context.callsOf("requestAsync").some(t => t[0] === "git.merge") && Object.isNull(element.querySelector(".drop")));
 
     expect([context.callsOf("requestAsync").find(t => t[0] === "git.merge")?.[1], element.querySelector(".drop")]).toEqual([
-      { folder: GitFixtures.folder, id: "b".repeat(40), basedOn: "f1" }, null
+      { folder: GitFixtures.folder, id: "b".repeat(40), basedOn: "f1", seen }, null
     ]);
   });
 
@@ -105,7 +110,7 @@ describe("GitHistoryComponent branch drops", () => {
         return `https://example.com/${source}...${target}`;
       }
     }));
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": GitFixtures.status([], null, { remote }).toJson(), "git.predict": clean });
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": statusOf([], null, { remote }).toJson(), "git.predict": clean });
     context.answer("openLinkAsync", () => Promise.reject(new Error("no browser")));
     const { element, handled } = mount(context);
     await readyAsync(element, context);
@@ -129,7 +134,7 @@ describe("GitHistoryComponent branch drops", () => {
 
   it("opens the rebase screen for the current branch dropped on another, onto that branch's commit", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": GitFixtures.status().toJson(), "git.predict": clean });
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": statusOf().toJson(), "git.predict": clean });
     context.allow("openDocument");
     onTestFinished(() => GitRebasing.forget(GitFixtures.folder));
     const { element } = mount(context);
@@ -147,7 +152,7 @@ describe("GitHistoryComponent branch drops", () => {
 
   it("predicts nothing between two branches that aren't current, and ignores a drop on the same branch, a tag, without a drag, or after the drag ended", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
-    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": GitFixtures.status().toJson(), "git.predict": clean });
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.status": statusOf().toJson(), "git.predict": clean });
     const { element } = mount(context);
     await readyAsync(element, context);
 
@@ -177,7 +182,7 @@ describe("GitHistoryComponent branch drops", () => {
         switched = true;
         return null;
       },
-      "git.status": () => (switched ? GitFixtures.status([], null, { branch: "topic", fingerprint: "f2" }) : GitFixtures.status()).toJson() });
+      "git.status": () => (switched ? statusOf([], null, { branch: "topic", head: "c".repeat(40), fingerprint: "f2" }) : statusOf()).toJson() });
     const { element } = mount(context);
     await readyAsync(element, context);
     const dialog = (): HTMLElement | null => document.querySelector("nol-git-switch-merge-dialog");
@@ -200,14 +205,113 @@ describe("GitHistoryComponent branch drops", () => {
 
     expect(asked).toEqual([null, "Git first switches to topic, then merges feature into it. You stay on topic afterwards."]);
     expect(cancelled).toEqual([[], []]);
-    expect([requested("git.switchBranch"), requested("git.merge")]).toEqual([[{ folder: GitFixtures.folder, name: "topic", basedOn: "f1" }],
+    expect([requested("git.switchBranch"), requested("git.merge")]).toEqual([[{ folder: GitFixtures.folder, name: "topic", basedOn: "f1", commit: "c".repeat(40) }],
       [{ folder: GitFixtures.folder, id: "b".repeat(40), basedOn: "f2" }]]);
   });
+
+  it.each([["main", "git.merge", "Merge"], ["topic", "git.switchBranch", "Switch and merge"]] as const)(
+    "sends what the menu showed for a drop onto %s, also once the history shows something newer, and says that it moved when that is refused", async (target, method, title) => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      let status: GitStatus = statusOf();
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean, [method]: GitFixtures.failure(FailureCode.Stale, null, "It changed."),
+        "git.status": () => status.toJson() });
+      context.allow("postNotificationAsync");
+      const { element } = mount(context);
+      await readyAsync(element, context);
+      await until(() => chip(element, "main").getAttribute("draggable") === "true");
+      drag(element, "feature", target);
+      await until(() => !Object.isNull(element.querySelector(".option.merge:enabled")));
+
+      status = statusOf([], null, { branch: "other", head: "d".repeat(40), fingerprint: "f2", repository: "r2" });
+      const reads: number = context.callsOf("requestAsync").filter(t => t[0] === "git.status").length;
+      context.raiseEvent("git.changed", { folder: GitFixtures.folder });
+      await until(() => context.callsOf("requestAsync").filter(t => t[0] === "git.status").length > reads);
+      await Wait.drainedAsync();
+      element.querySelector<HTMLButtonElement>(".option.merge")?.click();
+      if (target === "topic") {
+        await until(() => !Object.isNull(document.querySelector("nol-git-switch-merge-dialog .switch-merge")));
+        document.querySelector<HTMLButtonElement>("nol-git-switch-merge-dialog .switch-merge")?.click();
+      }
+      await until(() => context.callsOf("postNotificationAsync").length > 0);
+
+      expect([context.callsOf("requestAsync").filter(t => t[0] === "git.merge" || t[0] === "git.switchBranch").map(t => [t[0], t[1]]), context.callsOf("postNotificationAsync")])
+        .toEqual([[[method, target === "main" ? { folder: GitFixtures.folder, id: "b".repeat(40), basedOn: "f1", seen }
+          : { folder: GitFixtures.folder, name: "topic", basedOn: "f1", commit: "c".repeat(40) }]], [[GitFixtures.failedNotice(title, Resources.dropMovedMessage)]]]);
+    });
+
+  it("merges nothing into a branch whose row isn't its last commit any more, and says so", async () => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean, "git.merge": null,
+      "git.status": statusOf([], null, { head: "d".repeat(40) }).toJson() });
+    context.allow("postNotificationAsync");
+    const { element } = mount(context);
+    await readyAsync(element, context);
+    await until(() => chip(element, "main").getAttribute("draggable") === "true");
+
+    drag(element, "feature", "main");
+    await until(() => !Object.isNull(element.querySelector(".option.merge:enabled")));
+    element.querySelector<HTMLButtonElement>(".option.merge")?.click();
+    await until(() => context.callsOf("postNotificationAsync").length > 0);
+
+    expect([context.callsOf("requestAsync").filter(t => t[0] === "git.merge"), context.callsOf("postNotificationAsync")])
+      .toEqual([[], [[GitFixtures.failedNotice("Merge", Resources.dropMovedMessage)]]]);
+  });
+
+  it.each([
+    ["files changed", [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)], { branch: "topic", head: "c".repeat(40) }, Resources.formatSwitchMergeFilesChanged("topic")],
+    ["its last commit changed", [], { branch: "topic", head: "d".repeat(40) }, Resources.formatSwitchMergeMoved("topic")],
+    ["another branch came out", [], { branch: "other", head: "c".repeat(40) }, Resources.formatSwitchMergeRepositoryChanged("topic")],
+    ["another repository came in its place", [], { branch: "topic", head: "c".repeat(40), repository: "r2" }, Resources.formatSwitchMergeRepositoryChanged("topic")]
+  ] as const)("merges nothing after Switch and merge switched once %s, and says so", async (_name, entries, options, message) => {
+    const context: FakeWindowPartContext = new FakeWindowPartContext();
+    let isSwitched: boolean = false;
+    GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean, "git.merge": null,
+      "git.switchBranch": () => {
+        isSwitched = true;
+        return null;
+      },
+      "git.status": () => (isSwitched ? statusOf(entries, null, { ...options, fingerprint: "f2" }) : statusOf()).toJson() });
+    context.allow("postNotificationAsync");
+    const { element } = mount(context);
+    await readyAsync(element, context);
+    drag(element, "feature", "topic");
+    await until(() => !Object.isNull(element.querySelector(".option.merge:enabled")));
+    element.querySelector<HTMLButtonElement>(".option.merge")?.click();
+    await until(() => !Object.isNull(document.querySelector("nol-git-switch-merge-dialog .switch-merge")));
+    document.querySelector<HTMLButtonElement>("nol-git-switch-merge-dialog .switch-merge")?.click();
+    await until(() => context.callsOf("postNotificationAsync").length > 0 || context.callsOf("requestAsync").some(t => t[0] === "git.merge"));
+
+    expect([context.callsOf("requestAsync").filter(t => t[0] === "git.merge" || t[0] === "git.switchBranch").map(t => t[0]), context.callsOf("postNotificationAsync")])
+      .toEqual([["git.switchBranch"], [[GitFixtures.failedNotice("Switch and merge", message)]]]);
+  });
+
+  it.each([["it changed again", FailureCode.Stale, Resources.formatSwitchMergeRepositoryChanged("topic")], ["Git refuses it", FailureCode.Git, "Git refused the merge."]] as const)(
+    "says why the merge after a switch failed once %s", async (_name, code, message) => {
+      const context: FakeWindowPartContext = new FakeWindowPartContext();
+      let isSwitched: boolean = false;
+      GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean, "git.merge": GitFixtures.failure(code, null, "Git refused the merge."),
+        "git.switchBranch": () => {
+          isSwitched = true;
+          return null;
+        },
+        "git.status": () => (isSwitched ? statusOf([], null, { branch: "topic", head: "c".repeat(40), fingerprint: "f2" }) : statusOf()).toJson() });
+      context.allow("postNotificationAsync");
+      const { element } = mount(context);
+      await readyAsync(element, context);
+      drag(element, "feature", "topic");
+      await until(() => !Object.isNull(element.querySelector(".option.merge:enabled")));
+      element.querySelector<HTMLButtonElement>(".option.merge")?.click();
+      await until(() => !Object.isNull(document.querySelector("nol-git-switch-merge-dialog .switch-merge")));
+      document.querySelector<HTMLButtonElement>("nol-git-switch-merge-dialog .switch-merge")?.click();
+      await until(() => context.callsOf("postNotificationAsync").length > 0);
+
+      expect(context.callsOf("postNotificationAsync")).toEqual([[GitFixtures.failedNotice("Switch and merge", message)]]);
+    });
 
   it("switches nothing to merge while the folder has local changes, and says so in an error notification", async () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean,
-      "git.status": GitFixtures.status([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson() });
+      "git.status": statusOf([GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)]).toJson() });
     const { element } = mount(context);
     await readyAsync(element, context);
 
@@ -228,7 +332,7 @@ describe("GitHistoryComponent branch drops", () => {
     const context: FakeWindowPartContext = new FakeWindowPartContext();
     GitFixtures.answerWith(context, { ...GitFixtures.watching, "git.graph": graph.toJson(), "git.predict": clean,
       [refused]: GitFixtures.failure(FailureCode.Git, null, "Git refused the merge."),
-      "git.status": GitFixtures.status(isChanged ? [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)] : []).toJson() });
+      "git.status": statusOf(isChanged ? [GitFixtures.entry("a.ts", FileState.Unmodified, FileState.Modified)] : []).toJson() });
     const { element, handled } = mount(context);
     context.answer("postNotificationAsync", async () => await Promise.reject(new Error("posting broke")));
     await readyAsync(element, context);
@@ -249,7 +353,7 @@ describe("GitHistoryComponent branch drops", () => {
     await until(() => element.querySelectorAll(".chip").length > 0);
 
     expect(drag(element, "feature", "main")).toEqual([true, false]);
-    await held.answerAsync("git.status", GitFixtures.status().toJson());
+    await held.answerAsync("git.status", statusOf().toJson());
     await until(() => drag(element, "feature", "main")[1] === true);
     await until(() => !Object.isNull(element.querySelector(".drop")));
     element.querySelector<HTMLElement>(".backdrop")?.click();

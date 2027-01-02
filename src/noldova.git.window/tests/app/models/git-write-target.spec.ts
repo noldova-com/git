@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { GitSeenRepository } from "@noldova/git.protocol";
 import { describe, expect, it } from "vitest";
 
 import { GitWriteTarget } from "../../../src/app/models/git-write-target.ts";
@@ -34,13 +35,9 @@ describe("GitWriteTarget", () => {
     expect(seen).toEqual([target, "/work/alpha"]);
   });
 
-  it.each([
-    ["the same repository on the same branch and commit", "/work/alpha", {}, true], ["another repository", "/work/beta", {}, false],
-    ["another branch", "/work/alpha", { branch: "topic" }, false], ["another commit", "/work/alpha", { head: "a".repeat(40) }, false]
-  ] as const)("takes a newer status only of %s", (_name, folder, options, isTaken) => {
-    const newest: GitWriteTarget = new GitWriteTarget(folder, GitFixtures.status([], null, { fingerprint: "f2", ...options }));
+  it("carries the repository, branch and commit it was asked for, not the files", () => {
+    const seen: GitSeenRepository = new GitWriteTarget("/work/alpha", GitFixtures.status([], null, { repository: "r1" })).seen;
 
-    expect(target.renewed(newest)).toBe(isTaken ? newest : target);
-    expect(target.renewed(null)).toBe(target);
+    expect(seen).toEqual(new GitSeenRepository("r1", "main", "0123456789abcdef0123456789abcdef01234567"));
   });
 });
