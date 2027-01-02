@@ -31,6 +31,7 @@ import { IndexCopies } from "./index-copies.ts";
 import type { Journal } from "./journal.ts";
 import { OperationMark } from "./operation-mark.ts";
 import type { RefSnapshotReader } from "./ref-snapshot.reader.ts";
+import { StatusFingerprint } from "./status-fingerprint.ts";
 import type { StatusReader } from "./status.reader.ts";
 import { WriteGuard } from "./write-guard.ts";
 import { WriteQueue } from "./write-queue.ts";
@@ -178,8 +179,11 @@ export class WriteRunner {
     const status = vouched ?? await (Object.isUndefined(write.times) ? read() : write.times.timeAsync(Resources.statusStep, read));
     if (!Object.isNull(seen))
       WriteRunner.requireSeen(status, seen);
-    else if (status.fingerprint !== basedOn && WriteRunner.isBasedOnStatus(write, folders))
-      throw new StatusMovedException();
+    else if (status.fingerprint !== basedOn && WriteRunner.isBasedOnStatus(write, folders)) {
+      const taken = write.takesStaged?.(status);
+      if (Object.isUndefined(taken) || !StatusFingerprint.isStillStaged(basedOn, status.fingerprint, taken))
+        throw new StatusMovedException();
+    }
     write.refuse(status);
 
     return status;

@@ -38,6 +38,11 @@ export class BranchAtWriter implements IGitWrite {
 
   public refuse(): void {}
 
+  // It touches no file.
+  public takesStaged(): readonly string[] {
+    return [];
+  }
+
   public isOwn(before: RefSnapshot, after: RefSnapshot): boolean {
     return RefSnapshot.haveMovedOnly(before, after, [this.name]);
   }

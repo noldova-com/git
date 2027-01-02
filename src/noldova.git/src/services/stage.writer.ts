@@ -15,6 +15,7 @@ import { GitFailedException } from "../exceptions/git-failed.exception.ts";
 import { StatusMovedException } from "../exceptions/status-moved.exception.ts";
 import { StoppedPartwayException } from "../exceptions/stopped-partway.exception.ts";
 import type { IGitWrite } from "../interfaces/i-git-write.ts";
+import type { IListedFiles } from "../interfaces/i-listed-files.ts";
 import { GitArguments } from "../models/git-arguments.ts";
 import { GitPath } from "../models/git-path.ts";
 import { ProgramLimits } from "../models/program-limits.ts";
@@ -51,6 +52,7 @@ export class StageWriter implements IGitWrite {
   private readonly onProgress: ((done: number, total: number) => void) | null;
   private readonly isCancelled: () => boolean;
   private readonly shown: ShownFileCheck | null;
+  private readonly listed: IListedFiles | null;
 
   public constructor(
     runner: ProgramRunner,
@@ -60,7 +62,8 @@ export class StageWriter implements IGitWrite {
     all: boolean = false,
     onProgress: ((done: number, total: number) => void) | null = null,
     isCancelled: () => boolean = () => false,
-    shown: ShownFileCheck | null = null) {
+    shown: ShownFileCheck | null = null,
+    listed: IListedFiles | null = null) {
     this.runner = runner;
     this.hooks = hooks;
     this.filters = filters;
@@ -69,12 +72,22 @@ export class StageWriter implements IGitWrite {
     this.onProgress = onProgress;
     this.isCancelled = isCancelled;
     this.shown = shown;
+    this.listed = listed;
   }
 
   // Refuses a name more than one file or folder is shown as, one with nothing to stage, or a part of the changes where a file and a folder replaced each other, before
   // anything is sent, so an agent's tool learns that nothing ran.
   public refuse(status: GitStatus): void {
     StatusPaths.requireStageable(status, this.pathsOf(status));
+  }
+
+  // Each file's content may be newer than what was shown, as with `git add`; only the staged version it replaces has to be the one that was shown.
+  public takesStaged(status: GitStatus): readonly string[] {
+    // Without the list that was shown, a file that came after it can't be told from the others, nor what a path named.
+    if (Object.isNull(this.listed))
+      throw new StatusMovedException();
+    StatusPaths.requireStagedAsShown(status, this.paths, this.all, this.listed);
+    return this.pathsOf(status).map(t => GitPath.keyOf(t.text, t.bytes));
   }
 
   public async requestAsync(folders: RepositoryFolders, status: GitStatus, _call: unknown, signal?: AbortSignal): Promise<IPermissionRequest | null> {
@@ -193,6 +206,6 @@ export class StageWriter implements IGitWrite {
   }
 
   private pathsOf(status: GitStatus): readonly GitPath[] {
-    return StatusPaths.toStage(status, this.paths, this.all);
+    return StatusPaths.toStage(status, this.paths, this.all, this.listed);
   }
 }

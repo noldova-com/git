@@ -45,6 +45,11 @@ export class LinesWriter implements IGitWrite {
 
   public refuse(): void {}
 
+  // It compares both sides of its file with the ones that were shown.
+  public takesStaged(): readonly string[] {
+    return [];
+  }
+
   public async requestAsync(): Promise<IPermissionRequest | null> {
     return null;
   }

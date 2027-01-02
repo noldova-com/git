@@ -162,6 +162,8 @@ export class Resources {
   public static readonly messageLabel: string = "Commit message";
   public static readonly messagePlaceholder: string = "Message";
   public static readonly commitLabel: string = "Commit";
+  public static readonly stageMovedMessage: string = "The repository changed since this list was shown, so nothing was staged. Check the list and try again.";
+  public static readonly unstageMovedMessage: string = "The repository changed since this list was shown, so nothing was unstaged. Check the list and try again.";
   public static readonly commitMovedMessage: string = "The changes moved since the view showed them, so nothing was committed. Check them and commit again.";
   public static readonly branchPickerLabel: string = "Find or name a branch";
   public static readonly localBranchesLabel: string = "Local branches";
