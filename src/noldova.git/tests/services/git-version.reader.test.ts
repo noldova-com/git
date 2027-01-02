@@ -16,10 +16,10 @@ import { GitVersion } from "../../src/models/git-version.ts";
 import { GitVersionReader } from "../../src/services/git-version.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
-import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
+import { ExpectedFailureFixture } from "../fixtures/expected-failure.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
-import { ScriptedFailureFixture } from "../fixtures/scripted-failure.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("GitVersionReader", () => {
@@ -116,7 +116,7 @@ describe("GitVersionReader", () => {
     runner.starting = command => commands.push(command);
     runner.failing = "version";
 
-    await assert.rejects(reader.requireAsync(repository.folder), ScriptedFailureFixture.is({
+    await assert.rejects(reader.requireAsync(repository.folder), ExpectedFailureFixture.is({
       name: "GitFailedException",
       code: FailureCode.Unavailable,
       gitCode: null,

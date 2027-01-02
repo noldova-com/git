@@ -22,11 +22,11 @@ import { AppDatabases } from "../../src/services/app-databases.ts";
 import { WorktreeService } from "../../src/services/worktree.service.ts";
 import { WorktreeTable } from "../../src/services/worktree-table.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
-import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { DesktopStorage } from "../fixtures/desktop-storage.fixture.ts";
+import { ExpectedFailureFixture } from "../fixtures/expected-failure.fixture.ts";
 import { PermissionGateFixture } from "../fixtures/permission-gate.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
-import { ScriptedFailureFixture } from "../fixtures/scripted-failure.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 interface IExpectedFailure {
@@ -90,7 +90,7 @@ describe("WorktreeService", () => {
   const failure = (name: string, code: FailureCode, gitCode: GitCode | null = null): IExpectedFailure =>
     ({ name, code, gitCode });
   const gitFailure = (command: string): (error: unknown) => boolean =>
-    ScriptedFailureFixture.is({ ...failure("GitFailedException", FailureCode.Unavailable), message: `git ${command} failed; its output comes with the failure as untrusted text.` });
+    ExpectedFailureFixture.is({ ...failure("GitFailedException", FailureCode.Unavailable), message: `git ${command} failed; its output comes with the failure as untrusted text.` });
   const gitRefusal = (command: string, said: RegExp) => (error: unknown): boolean => {
     assert.ok(error instanceof GitFailedException);
     assert.deepEqual([error.code, error.gitCode, error.message, error.output?.source],

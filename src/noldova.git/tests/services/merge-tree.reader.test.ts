@@ -17,8 +17,8 @@ import { MergeTreeReader } from "../../src/services/merge-tree.reader.ts";
 import { ProgramRunner } from "../../src/services/program-runner.ts";
 import { CleanUps } from "../fixtures/clean-ups.fixture.ts";
 import { DesktopFixture } from "../fixtures/desktop.fixture.ts";
+import { ExpectedFailureFixture } from "../fixtures/expected-failure.fixture.ts";
 import { RepositoryFixture } from "../fixtures/repository.fixture.ts";
-import { ScriptedFailureFixture } from "../fixtures/scripted-failure.fixture.ts";
 import { ScriptedRunnerFixture } from "../fixtures/scripted-runner.fixture.ts";
 
 describe("MergeTreeReader", () => {
@@ -55,7 +55,7 @@ describe("MergeTreeReader", () => {
     await cleanUps.runAsync();
   });
 
-  const failed = (command: string): (error: unknown) => boolean => ScriptedFailureFixture.is({ name: "GitFailedException", code: FailureCode.Unavailable, command });
+  const failed = (command: string): (error: unknown) => boolean => ExpectedFailureFixture.is({ name: "GitFailedException", code: FailureCode.Unavailable, command });
 
   test("finds a merge driver only in the repository's own configuration", async () => {
     assert.equal(await reader.hasMergeDriversAsync(repository.folder), false);

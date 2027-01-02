@@ -6,20 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import assert from "node:assert/strict";
+// A git command a scripted runner fails, and the exit code it fails with.
+export class ScriptedFailure {
+  public readonly command: string;
+  public readonly code: number;
 
-import { UntrustedSource } from "@noldova/git.protocol";
-
-import { GitFailureException } from "../../src/exceptions/git-failure.exception.ts";
-
-export class ScriptedFailureFixture {
-  // Whether an error has these values, with what the scripted runner's failing command printed marked as the repository's.
-  public static is(expected: object): (error: unknown) => boolean {
-    return error => {
-      assert.ok(error instanceof GitFailureException);
-      assert.deepEqual(Object.fromEntries(Object.keys(expected).map(t => [t, Reflect.get(error, t)])), { ...expected });
-      assert.deepEqual([error.output?.text, error.output?.source, error.output?.runs?.map(t => t.text)], ["scripted failure\n", UntrustedSource.Repository, ["scripted failure\n"]]);
-      return true;
-    };
+  public constructor(command: string, code: number) {
+    this.command = command;
+    this.code = code;
   }
 }
